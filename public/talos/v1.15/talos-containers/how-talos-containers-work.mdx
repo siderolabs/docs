@@ -1,0 +1,199 @@
+---
+title: "How Talos Containers Work"
+description: "How Talos Containers run OCI containers from a ContainerConfig document, with or without Kubernetes, how their security model works, and when to use them instead of extension services, static pods, or Kubernetes workloads."
+canonical: https://docs.siderolabs.com/talos/v1.15/talos-containers/how-talos-containers-work
+---
+
+import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
+
+<VersionWarningBanner />
+
+Talos Containers are OCI containers that Talos Linux runs and manages itself, without Kubernetes.
+Each container is declared in a `ContainerConfig` document in the machine configuration.
+Talos starts the container when the document is applied, without an image rebuild or a reboot.
+Talos manages the container for as long as the document exists.
+
+Talos Containers suit a small number of services that belong to the machine rather than to the cluster, whether they run continuously or once at startup.
+Examples include infrastructure agents, infrastructure providers, and storage daemons.
+A machine can run Talos Containers whether or not it is part of a Kubernetes cluster, as described in [Requirements](./requirements).
+
+## Choosing how to run a service
+
+Talos Linux offers four ways to run a service on a machine.
+They differ in where the process is declared, how changes reach the machine, and what must run first.
+
+The following table compares them:
+
+| | Talos Containers | Extension services | Static pods | Kubernetes workloads |
+| --- | --- | --- | --- | --- |
+| Declared in | `ContainerConfig` | A system extension | `KubeStaticPodConfig` | The Kubernetes API |
+| Image | Pulled from a registry | Built into the Talos image | Pulled from a registry | Pulled from a registry |
+| To change it | Apply the document | Build a new Talos image and upgrade | Apply the document | Roll out a Kubernetes update |
+| Can start | Once CRI containerd is running | Early in boot | Once the kubelet is running | Once the cluster is running |
+
+Each option fits a different kind of workload:
+
+- **Talos Containers**: Services that belong to one machine and run independently of Kubernetes. They are a good choice for containerized workloads that don't require complex orchestration.
+- **[Extension services](../build-and-extend-talos/custom-images-and-development/extension-services)**: Software that must start early in boot, before the network and the container runtime are ready, or that must ship inside a signed Talos image.
+- **[Static pods](../configure-your-talos-cluster/images-container-runtime/static-pods)**: Pods that must run before the Kubernetes API server is available but should still appear in Kubernetes.
+- **Kubernetes workloads**: Anything that benefits from scheduling, replicas, rolling updates, and the rest of the Kubernetes API.
+
+## How Talos runs a container
+
+Each `ContainerConfig` document declares one container, and the document's `name` identifies it.
+A machine runs several containers by having several documents.
+
+The following document runs a small web server on port 8080 of the host network, as an unprivileged user:
+
+```yaml
+apiVersion: v1alpha1
+kind: ContainerConfig
+name: whoami
+image: docker.io/traefik/whoami:v1.11.0
+environment:
+  - WHOAMI_PORT_NUMBER=8080
+runAs:
+  uid: 65534
+  gid: 65534
+network:
+  mode: host
+```
+
+If the document does not set the entrypoint, arguments, or working directory, Talos uses the values from the image.
+The user works differently, as described in [Users and root](#users-and-root).
+For environment variables, Talos uses the image's variables plus the document's.
+When both set the same variable, the value in the document wins.
+The [`ContainerConfig` reference](../reference/configuration/container/containerconfig) lists every field.
+
+Talos Containers run on CRI containerd, the same container runtime that Kubernetes uses.
+They live in their own containerd namespace, called `taloscontainers`.
+Talos pulls each container's image from a registry when the document is applied, unless the image is already on the machine.
+
+## Container lifecycle
+
+Talos keeps each container matched to its `ContainerConfig` document.
+A container starts once CRI containerd is running and the conditions in its `lifecycle.dependsOn` field are met.
+A container can wait for a host path to exist, for the network to be ready, for the clock to be synchronized, or for another container to be ready or to have finished successfully.
+[Configure Startup Order](./configure-startup-order) describes these conditions.
+
+### Applying changes
+
+Talos applies changes to a `ContainerConfig` document without a reboot.
+Each kind of change affects the container differently:
+
+- **Adding a document** pulls the image and starts the container.
+- **Changing how the container runs**, such as its image, command, environment, mounts, devices, user, security, network, resource limits, or stop timeout, stops the container and starts a new one with the new settings. When the image changes, the old container keeps running until the new image is pulled.
+- **Changing the restart policy, the start conditions, or the health check** takes effect without restarting the container.
+- **Removing a document** stops the container and deletes it.
+
+<Note>
+Applying a patch merges it into the existing document.
+A single value, such as `image`, is replaced, and so are the `entrypoint` and `args` lists.
+Other lists, such as `environment` and `mounts`, are extended instead, with the new items added to the end.
+To replace one of those lists, delete the document with a `$patch: delete` patch first, then apply the new version.
+</Note>
+
+### Stopping
+
+To stop a container, Talos sends `SIGTERM` to every process in it, which gives them a chance to shut down cleanly.
+If the container is still running when its stop timeout ends, Talos sends `SIGKILL`, which ends the processes immediately.
+The stop timeout is 10 seconds by default, and the `lifecycle.stopTimeout` field sets it, up to 4 minutes.
+
+When the machine shuts down, reboots, or upgrades, Talos stops containers in the reverse order of their dependencies, so a container stops before the containers it depends on.
+
+### Restarting
+
+The `lifecycle.restart.policy` field sets what Talos does when a container exits:
+
+- **`always`**: The default. Talos starts the container again after every exit.
+- **`on-failure`**: Talos starts the container again only when it exits with a non-zero code or fails to start. The `maxRetries` field limits the number of restarts.
+- **`never`**: Talos runs the container once. This suits a job that prepares something for another container.
+
+Talos waits for the `delay`, 5 seconds by default, before it starts a container again.
+When `maxDelay` is longer than `delay`, the wait doubles after each short run, up to `maxDelay`, and returns to `delay` after a run that lasts at least `maxDelay`.
+Changing the restart policy starts the `maxRetries` count over.
+
+Talos runs every container again after a reboot, whatever its restart policy.
+A container that is meant to run once must therefore be safe to run again.
+
+<Note>
+Talos Containers are not Talos services.
+They do not appear in `talosctl services`, and `talosctl service <name> start`, `stop`, and `restart` do not work on them.
+The `ContainerConfig` document is the only way to control a container. To stop the container, remove its `ContainerConfig` document.
+[Inspect and Troubleshoot Talos Containers](./inspect-and-troubleshoot-talos-containers) covers the `talosctl` commands that work on Talos Containers.
+</Note>
+
+## Security model
+
+A Talos Container shares the host kernel and runs with the permissions that its document grants.
+This section covers the user a container runs as, its security profile, its mounts, how Talos isolates it, and how secrets in its document are protected.
+
+### Users and root
+
+Talos Containers do not use user namespaces.
+A process that runs as uid 0 inside a container is root on the host.
+The security profile, the mounts, and the isolation described below are what limit that process.
+
+The `runAs` field sets the user.
+When `runAs` is not set, the container uses the image's `USER`.
+Talos doesn't read the image's `/etc/passwd`, so it can only use a `USER` that is a number.
+A container whose image names its user, such as `USER nobody`, fails to start unless `runAs` sets the uid and gid.
+
+### Security profiles
+
+The `security.profile` field sets the starting permissions for a container.
+
+Talos has two security profiles:
+
+| Profile | Capabilities | Devices | Root filesystem | sysfs |
+| --- | --- | --- | --- | --- |
+| `restricted` (default) | None | Only devices from the `devices` field | Read-only | Read-only |
+| `privileged` | All except `SYS_BOOT` and `SYS_MODULE` | Any device mounted into the container | Writable | Writable |
+
+`privileged` grants the same capabilities and device access that extension services have.
+Individual capabilities can be added to or removed from either profile, as described in [Configure Security](./configure-security).
+
+### Mounts
+
+A container's filesystem holds only its image and the mounts that its document declares.
+
+Talos supports three mount sources:
+
+- **`volume`** mounts a volume by the name of its document. A [`UserVolumeConfig`](../reference/configuration/block/uservolumeconfig), [`ExistingVolumeConfig`](../reference/configuration/block/existingvolumeconfig), or [`ExternalVolumeConfig`](../reference/configuration/block/externalvolumeconfig) volume holds data that must persist. An [`InlineDataVolumeConfig`](../reference/configuration/block/inlinedatavolumeconfig) volume holds read-only configuration files. The container waits for the volume before it starts.
+- **`tmpfs`** mounts an in-memory filesystem for temporary files. Its contents are lost when the container stops.
+- **`hostPath`** mounts an existing path from the host. It gives the widest access of the three, because it can expose any part of the host.
+
+Mounts are writable unless their options include `ro`, except inline data volumes, which are always read-only.
+A raw volume declared by a [`RawVolumeConfig`](../reference/configuration/block/rawvolumeconfig) document can also be given to the container as a block device, through the `devices` field.
+[Add Storage and Configuration Files](./add-storage-and-configuration-files) covers each source.
+
+### Isolation
+
+Each container runs in its own cgroup.
+Every container also runs with the `no_new_privs` flag, whatever its security profile.
+Containers use containerd's default seccomp profile unless the `security.seccompProfile` field sets another.
+
+When [SELinux](../security/selinux) workload categories are enabled, each `restricted` container gets categories derived from its name, so containers can't read each other's files.
+[Configure Security](./configure-security#isolate-containers-with-selinux-categories) describes how to enable them.
+
+### Secrets
+
+Environment variables in a `ContainerConfig` document, and files delivered with an [`InlineDataVolumeConfig`](../reference/configuration/block/inlinedatavolumeconfig) or [`EtcFileConfig`](../reference/configuration/runtime/etcfileconfig) document, are part of the machine configuration.
+They have the same protection as the rest of the machine configuration.
+Through the Talos API, only the `os:admin` role can read them.
+
+Copies of the machine configuration kept outside the machine, such as in version control, carry these values too and need the same protection.
+
+## Current limitations
+
+There is no way to open a shell in a Talos Container, and `talosctl debug` does not support the `taloscontainers` namespace.
+
+## Next steps
+
+The following pages build on this one:
+
+- **[Requirements](./requirements)**
+- **[Run Your First Talos Container](./run-your-first-talos-container)**
+- **[Configure Security](./configure-security)**
+- **[Configure Resource Limits](./configure-resource-limits)**
+- **[Inspect and Troubleshoot Talos Containers](./inspect-and-troubleshoot-talos-containers)**
