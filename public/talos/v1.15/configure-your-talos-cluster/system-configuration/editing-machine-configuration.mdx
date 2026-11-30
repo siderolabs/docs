@@ -43,14 +43,6 @@ It can be used to modify the configuration locally before being applied to the n
 Talos applies the new configuration to the running node, but a few settings are not fully picked up by a node which is already running,
 and need a reboot to take effect:
 
-- **`.cluster.etcd`**: the `etcd` service reads its settings — image, extra arguments, advertised and listen addresses — when it starts.
-  Talos does not restart `etcd` on a configuration change, since restarting a control plane member is disruptive and is not something Talos does implicitly.
-  Reboot the node to pick up the new settings:
-
-  ```bash
-  talosctl -n <IP> reboot
-  ```
-
 - **Environment variables** ([`EnvironmentConfig`](../../reference/configuration/runtime/environmentconfig) or `.machine.env`): Talos picks up the new values on the fly,
   but a service which is already running keeps the environment it was started with, so a variable consumed by a service only takes effect once that service restarts.
   Removing a variable from the configuration does not unset it on a running node either.
