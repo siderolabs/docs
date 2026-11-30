@@ -13,6 +13,29 @@ import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
 > Note: Commands from `talosctl etcd` namespace are functional only on the Talos control plane nodes.
 > Each time you see `<IPx>` in this page, it is referencing IP address of control plane node.
 
+## etcd configuration
+
+The [`EtcdMemberConfig`](../../reference/configuration/etcd/etcdmemberconfig) document configures the etcd member on a control plane node, including its image, extra arguments, and advertised and listen subnets.
+Machine configurations generated for Talos 1.15 and later include this document.
+
+Machine configurations generated before Talos 1.15 set the same fields in the `.cluster.etcd` section.
+The section is deprecated but still supported, and upgrading Talos doesn't replace it with an `EtcdMemberConfig` document.
+
+A machine configuration can't contain both.
+On a node whose machine configuration has a `.cluster.etcd` section, a patch that adds an `EtcdMemberConfig` document fails with `etcd config is already set in v1alpha1 config (.cluster.etcd)`.
+The examples on this page show a patch for each.
+
+To check whether a node's machine configuration contains an `EtcdMemberConfig` document, run:
+
+```bash
+talosctl -n <IP> get machineconfig v1alpha1 -o jsonpath='{.spec}' | grep 'kind: EtcdMemberConfig'
+```
+
+The command prints `kind: EtcdMemberConfig` if the document is present, and nothing if the machine configuration uses `.cluster.etcd`.
+
+Talos restarts etcd without a reboot when the image, extra arguments, or listen subnets change.
+These restarts aren't coordinated across nodes, so apply them to one control plane node at a time.
+
 ## Space quota
 
 `etcd` default database space quota is set to 2 GiB by default.
@@ -40,16 +63,32 @@ This condition can be checked with `talosctl etcd alarm list` command:
 If the Kubernetes database contains lots of resources, space quota can be increased to match the actual usage.
 The recommended maximum size is 8 GiB.
 
-To increase the space quota, edit the `etcd` section in the machine configuration:
+To increase the space quota, set the `quota-backend-bytes` extra argument in the etcd configuration:
 
-```yaml
-cluster:
-  etcd:
-    extraArgs:
-      quota-backend-bytes: 4294967296 # 4 GiB
-```
+<Tabs>
+  <Tab title="EtcdMemberConfig">
 
-Once the node is rebooted with the new configuration, use `talosctl etcd alarm disarm` to clear the `NOSPACE` alarm.
+  ```yaml
+  apiVersion: v1alpha1
+  kind: EtcdMemberConfig
+  extraArgs:
+    quota-backend-bytes: 4294967296 # 4 GiB
+  ```
+
+  </Tab>
+  <Tab title=".cluster.etcd (deprecated)">
+
+  ```yaml
+  cluster:
+    etcd:
+      extraArgs:
+        quota-backend-bytes: 4294967296 # 4 GiB
+  ```
+
+  </Tab>
+</Tabs>
+
+Once etcd restarts with the new configuration, use `talosctl etcd alarm disarm` to clear the `NOSPACE` alarm.
 
 ## Defragmentation
 
@@ -214,14 +253,28 @@ If the server to be downgraded is the leader, you can avoid some downtime by `fo
 talosctl -n <IP1> etcd forfeit-leadership
 ```
 
-Create a file with the patch pointing to desired `etcd` image:
+Create `etcd-patch.yaml` with the new `etcd` image, using the tab that matches the node's machine configuration:
 
-```yaml
-# etcd-patch.yaml
-cluster:
-  etcd:
-    image: gcr.io/etcd-development/etcd:v3.5.22
-```
+<Tabs>
+  <Tab title="EtcdMemberConfig">
+
+  ```yaml
+  apiVersion: v1alpha1
+  kind: EtcdMemberConfig
+  image: gcr.io/etcd-development/etcd:v3.5.22
+  ```
+
+  </Tab>
+  <Tab title=".cluster.etcd (deprecated)">
+
+  ```yaml
+  cluster:
+    etcd:
+      image: gcr.io/etcd-development/etcd:v3.5.22
+  ```
+
+  </Tab>
+</Tabs>
 
 Apply patch to the machine with same configuration but with the new `etcd` version.
 
@@ -243,13 +296,7 @@ Apply patch to the machine with same configuration but with the new `etcd` versi
   </Tab>
 </Tabs>
 
-The `etcd` service picks up the new image only when it starts, and Talos does not restart it on a configuration change, so reboot the node:
-
-```bash
-talosctl -n <IP1> reboot
-```
-
-See [Changes which might need a reboot](../../configure-your-talos-cluster/system-configuration/editing-machine-configuration#changes-which-might-need-a-reboot) for details.
+Talos restarts `etcd` with the new image without a reboot.
 
 Verify that each member, and then the entire cluster, becomes healthy with the new v3.5 `etcd`:
 
