@@ -5,7 +5,7 @@ description: Declare a storage pool on a Talos volume, check its status, and cha
 
 import { version } from '/snippets/custom-variables.mdx';
 
-A storage pool is where a host keeps the writable disks of its virtual machines. The pool is declared in the machine configuration with a [`StoragePoolConfig`](../../talos/v1.15/reference/configuration/storage/storagepoolconfig) document, and Talos creates it in libvirt as a directory on a Talos volume.
+A storage pool holds a host's virtual machine disks, copies of CD-ROM images, and cloud-init ISOs. The pool is declared in the machine configuration with a [`StoragePoolConfig`](../../talos/v1.15/reference/configuration/storage/storagepoolconfig) document, and Talos creates it in libvirt as a directory on a Talos volume.
 
 This page shows how to create a storage pool, check its status, and change or remove it.
 
@@ -72,11 +72,32 @@ The following steps create a storage pool on a directory volume and check that i
    - `ERROR` explains why a pool is not ready.
    - `VOLUME` is the backing volume's ID, which Talos derives from its name. For example, a `UserVolumeConfig` named `vm-disks` has the ID `u-vm-disks`.
 
+## Check the files in a storage pool
+
+Talos reports each disk file and image copy that a virtual machine uses in a `StoragePoolVolumeStatus` resource.
+
+To list them, run:
+
+```bash
+talosctl get storagepoolvolumestatuses --nodes <host-ip>
+```
+
+The output has the following columns:
+
+- `POOL` and `NAME` name the pool and the file.
+- `CAPACITY` is the file's size.
+- `PATH` is the file's path on the host.
+- `PHASE` is `ready` once the file can be attached.
+- `COPY` is the state of an image copy, such as `queued`, `running`, `succeeded`, or `failed`. It is `sourceRequired` while the image is missing from the library, and empty for a file created empty.
+- `ERROR` explains why a file is not ready.
+
+Talos never deletes a disk file or an image copy from a pool. When a disk or virtual machine is removed, these files stay in the pool's directory, but no longer appear in the output. Cloud-init ISOs are the exception, and Talos deletes them when they are no longer used.
+
 ## Change a storage pool's volume
 
 To point a pool at a different volume, change its `volume.name` and apply the change to the host. Talos then uses a directory on the new volume for the pool.
 
-Disk files in the old directory are not moved. A virtual machine disk in the pool gets a new, empty file on the new volume, and its data stays on the old volume.
+Disk files in the old directory are not moved, and their data stays on the old volume. On the new volume, a blank disk gets a new, empty file, and a disk created from an image or a CD-ROM is copied again from the content library.
 
 The change waits until no running virtual machine uses the pool. Until then, the pool's `PHASE` is `notReady`, and its `ERROR` says that the pool is held.
 
@@ -146,6 +167,6 @@ The following steps remove the `pool1` storage pool.
 
 ## Next steps
 
-To add a writable disk in a storage pool to a virtual machine, see [Disks](../virtual-machines/create-and-configure-a-virtual-machine#disks).
+To add a writable disk or a CD-ROM drive in a storage pool to a virtual machine, see [Disks](../virtual-machines/create-and-configure-a-virtual-machine#disks).
 
 To store the images that virtual machines boot from, see [Upload and manage images](./upload-and-manage-images).
