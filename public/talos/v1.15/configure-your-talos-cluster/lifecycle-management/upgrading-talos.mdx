@@ -118,6 +118,39 @@ content: |
     address = "0.0.0.0:11234"
 ```
 
+### Extension service configuration mount paths
+
+<Warning>
+    A node fails to load its machine configuration on boot if an `ExtensionServiceConfig` document has an invalid mount path.
+</Warning>
+
+Talos 1.15 validates the `configFiles[].mountPath` fields of [ExtensionServiceConfig](../../reference/configuration/extensions/extensionserviceconfig) documents.
+Within one document, each mount path must follow these rules:
+
+- It is absolute, ends with a file name, and has no `.` or `..` components and no repeated or trailing slashes.
+- It is unique.
+- It is not under another mount path.
+
+Extension service configuration files are limited to a total size of 1 MiB.
+
+### kube-apiserver webhook settings
+
+<Warning>
+    A node fails to load its machine configuration on boot if it has a kube-apiserver webhook setting that Talos 1.15 rejects.
+</Warning>
+
+Talos 1.15 rejects the following settings, which Talos 1.14 accepted:
+
+- A [KubeAuthorizerConfig](../../reference/configuration/kubernetes/kubeauthorizerconfig) document with `webhook.connectionInfo.type: KubeConfigFile`. kube-apiserver can't read files on the host, so the webhook kubeconfig goes in the document's `kubeconfig` field instead.
+- A `KubeAuthorizerConfig` document whose `name` isn't a valid DNS-1123 subdomain, such as `My_Webhook`. The name can contain only lowercase letters, digits, hyphens, and dots, and must start and end with a letter or digit.
+- `authentication-token-webhook-*` arguments in the `extraArgs` of a [KubeAPIServerConfig](../../reference/configuration/kubernetes/kubeapiserverconfig) document. Webhook token authentication is configured with a [KubeAuthenticationWebhookConfig](../../reference/configuration/kubernetes/kubeauthenticationwebhookconfig) document instead.
+
+### BGP route metric
+
+Talos 1.15 installs routes learned over [native BGP](../../networking/bgp/overview) with metric 20.
+Earlier versions installed them without a metric.
+A route to the same destination with a lower metric, including an IPv4 route without a metric, takes precedence over a learned route.
+
 ### IPVS kernel modules
 
 In Talos 1.15, IPVS is built as kernel modules, which aren't loaded at boot.
@@ -223,13 +256,18 @@ On machines with [SecureBoot](../../platform-specific-installations/bare-metal-p
 
 ## Machine configuration changes
 
-Talos 1.15 adds new configuration documents and settings, and deprecates one `v1alpha1` field.
-A machine configuration written for Talos 1.14 keeps working after the upgrade.
+Talos 1.15 adds new configuration documents and settings, and deprecates two `v1alpha1` fields.
+A machine configuration written for Talos 1.14 still loads after the upgrade, unless it has an invalid [extension service mount path](#extension-service-configuration-mount-paths) or [kube-apiserver webhook setting](#kube-apiserver-webhook-settings).
+Some settings need changes before the upgrade, such as the [multipath](#multipath-configuration) and [containerd](#containerd-configuration-version-4) settings.
 
 ### Deprecated fields
 
 `.machine.seccompProfiles` is deprecated in favor of [SeccompProfileConfig](../../reference/configuration/cri/seccompprofileconfig) documents, one document per profile.
 The deprecated field keeps working, but a `SeccompProfileConfig` document can't reuse the name of a profile declared in it.
+
+`.cluster.etcd` is deprecated in favor of the [EtcdCAConfig](../../reference/configuration/etcd/etcdcaconfig) and [EtcdMemberConfig](../../reference/configuration/etcd/etcdmemberconfig) documents.
+The deprecated section keeps working, but it can't be combined with the new documents.
+Machine configurations generated for Talos 1.15 use the new documents.
 
 ### New configuration documents
 
@@ -238,13 +276,16 @@ Talos 1.15 adds the following configuration documents:
 - [CPUPartitionConfig](../../reference/configuration/runtime/cpupartitionconfig): Declares the host CPUs each Talos workload root may run on.
 - [CPUScalingConfig](../../reference/configuration/hardware/cpuscalingconfig): Configures CPU frequency scaling for the matched cores.
 - [DiskSMARTConfig](../../reference/configuration/block/disksmartconfig): Enables SMART status collection from disks.
+- [EtcdCAConfig](../../reference/configuration/etcd/etcdcaconfig): Holds the etcd certificate authority and the additional CAs etcd accepts.
+- [EtcdMemberConfig](../../reference/configuration/etcd/etcdmemberconfig): Configures the etcd member on a control plane node.
+- [InlineDataVolumeConfig](../../reference/configuration/block/inlinedatavolumeconfig): Defines in-memory files that Talos containers can mount.
 - [KubeAuthenticationWebhookConfig](../../reference/configuration/kubernetes/kubeauthenticationwebhookconfig): Configures kube-apiserver webhook token authentication.
 - [MacVLANConfig](../../reference/configuration/network/macvlanconfig): Creates MACVLAN links.
 - [NetworkLinkIngressConfig](../../reference/configuration/network/networklinkingressconfig): Filters incoming packets on a link by destination address.
 - [SeccompProfileConfig](../../reference/configuration/cri/seccompprofileconfig): Declares a named seccomp profile.
 - [StaticEndpointsConfig](../../reference/configuration/cluster/staticendpointsconfig): Provides a static list of control plane endpoints.
 - [VXLANConfig](../../reference/configuration/network/vxlanconfig): Creates VXLAN links.
-- [WorkloadResourceConfig](../../reference/configuration/runtime/workloadresourceconfig): Sets aggregate memory limits for Kubernetes pods, Talos containers, and virtual machines.
+- [WorkloadResourceConfig](../../reference/configuration/runtime/workloadresourceconfig): Reserves memory for the host and limits the memory of Kubernetes pods, Talos containers, and virtual machines. Without the document, Talos uses a default host reservation.
 
 The hypervisor adds [ContentLibraryConfig](../../reference/configuration/hypervisor/contentlibraryconfig), [StoragePoolConfig](../../reference/configuration/storage/storagepoolconfig), [VirtualMachineConfig](../../reference/configuration/hypervisor/virtualmachineconfig), and [VirtualMachineProfileConfig](../../reference/configuration/hypervisor/virtualmachineprofileconfig).
 
