@@ -70,7 +70,7 @@ The following steps create a storage pool on a directory volume and check that i
    - `PHASE` is `ready` once the pool is defined and active in libvirt.
    - `TARGET` is the pool's directory on the host.
    - `ERROR` explains why a pool is not ready.
-   - `VOLUME` is the backing volume's ID, which Talos derives from its name. For example, a `UserVolumeConfig` named `vm-disks` has the ID `u-vm-disks`.
+   - `VOLUME` is the name of the backing volume.
 
 ## Check the files in a storage pool
 
@@ -99,7 +99,7 @@ To point a pool at a different volume, change its `volume.name` and apply the ch
 
 Disk files in the old directory are not moved, and their data stays on the old volume. On the new volume, a blank disk gets a new, empty file, and a disk created from an image or a CD-ROM is copied again from the content library.
 
-The change waits until no running virtual machine uses the pool. Until then, the pool's `PHASE` is `notReady`, and its `ERROR` says that the pool is held.
+Running virtual machines that use the pool are turned off, and started again once their files are ready on the new volume.
 
 The following steps point `pool1` at a new directory volume named `vm-disks-2`.
 
@@ -132,7 +132,7 @@ The following steps point `pool1` at a new directory volume named `vm-disks-2`.
    talosctl get storagepoolstatuses --nodes <host-ip>
    ```
 
-   The `VOLUME` column shows `u-vm-disks-2`, and `PHASE` shows `ready` once the pool is active on the new volume.
+   The `VOLUME` column shows `vm-disks-2`, and `PHASE` shows `ready` once the pool is active on the new volume.
 
 ## Remove a storage pool
 
