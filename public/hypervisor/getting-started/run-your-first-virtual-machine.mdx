@@ -1,13 +1,13 @@
 ---
 title: Run Your First Virtual Machine
-description: Create a content library, upload a Talos Linux ISO, declare a virtual machine that boots from it, and connect to Talos Linux running inside the virtual machine, on a bare-metal or cloud host.
+description: Create a content library and a storage pool, upload a Talos Linux ISO, declare a virtual machine that boots from it, and connect to Talos Linux running inside the virtual machine, on a bare-metal or cloud host.
 ---
 
 import { version } from '/snippets/custom-variables.mdx';
 
 Talos Hypervisor manages virtual machines through the machine configuration. Each virtual machine is defined in a `VirtualMachineConfig` document. Talos uses libvirt and QEMU to create the virtual machine, maintain its desired state, and report its current state in a `VirtualMachineStatus` resource.
 
-This page runs Talos Linux as the guest. It downloads a Talos Linux ISO, creates a content library, uploads the ISO to it, declares a virtual machine that boots from the ISO, and connects to the guest with `talosctl`. Booted from the ISO, Talos Linux starts in maintenance mode and runs from memory, so the virtual machine needs no disk of its own.
+This page runs Talos Linux as the guest. It creates a content library and a storage pool, uploads a Talos Linux ISO to the library, declares a virtual machine that boots from a copy of the ISO in the pool, and connects to the guest with `talosctl`. Booted from the ISO, Talos Linux runs from memory in maintenance mode, so the virtual machine needs no disk.
 
 ## Before you begin
 
@@ -136,16 +136,16 @@ The following steps use the Image Factory UI to create a schematic with the `con
   </Tab>
 </Tabs>
 
-## Step 2: Create a content library
+## Step 2: Create a content library and a storage pool
 
-A content library stores the images that virtual machines boot from and is kept on a Talos volume.
+A content library stores the images that virtual machines boot from. A storage pool stores virtual machine disks and the image copies they run from. Each uses its own Talos volume.
 
-The following steps declare a content library, apply it to the host, and check that it is ready.
+The following steps create both and check that they are ready.
 
-1. Run the following command to create `content-library.yaml`, which declares a directory volume and a content library backed by it:
+1. Run the following command to create `vm-storage.yaml`, which declares a content library named `images` stored on the `vm-images` volume, and a storage pool named `pool1` stored on the `vm-disks` volume:
 
    ```bash
-   cat <<'EOF' > content-library.yaml
+   cat <<'EOF' > vm-storage.yaml
    apiVersion: v1alpha1
    kind: UserVolumeConfig
    name: vm-images
@@ -156,18 +156,29 @@ The following steps declare a content library, apply it to the host, and check t
    name: images
    backing:
      volume: vm-images
+   ---
+   apiVersion: v1alpha1
+   kind: UserVolumeConfig
+   name: vm-disks
+   volumeType: directory
+   ---
+   apiVersion: v1alpha1
+   kind: StoragePoolConfig
+   name: pool1
+   volume:
+     name: vm-disks
    EOF
    ```
 
-   A <a href={`../../talos/${version}/configure-your-talos-cluster/storage-and-disk-management/disk-management/user`}>directory volume</a> is a directory on the host's `EPHEMERAL` volume, so it does not need a disk of its own. The `backing.volume` field names the volume by the name declared in its `UserVolumeConfig` document.
+   A <a href={`../../talos/${version}/configure-your-talos-cluster/storage-and-disk-management/disk-management/user`}>directory volume</a> is a directory on the host's `EPHEMERAL` volume, so it needs no disk of its own. The library's `backing.volume` and the pool's `volume.name` refer to the volumes by name.
 
 2. Apply the documents to the host:
 
    ```bash
-   talosctl patch machineconfig --nodes $HOST_IP --patch content-library.yaml
+   talosctl patch machineconfig --nodes $HOST_IP --patch vm-storage.yaml
    ```
 
-   Talos mounts the volume and reports the library's state in a `ContentLibraryStatus` resource.
+   Talos mounts the volumes and reports the state of the library and the pool in `ContentLibraryStatus` and `StoragePoolStatus` resources.
 
 3. Confirm that the library is ready:
 
@@ -176,6 +187,14 @@ The following steps declare a content library, apply it to the host, and check t
    ```
 
    The `PHASE` column shows `ready` once the library can accept uploads.
+
+4. Confirm that the pool is ready:
+
+   ```bash
+   talosctl get storagepoolstatuses --nodes $HOST_IP
+   ```
+
+   The `PHASE` column shows `ready` once the pool is active.
 
 ## Step 3: Upload the ISO
 
@@ -234,6 +253,7 @@ The following steps declare the virtual machine and apply it to the host.
    disks:
      - name: install
        type: cdrom
+       pool: pool1
        bootOrder: 1
        provision:
          fromImage:
@@ -247,7 +267,7 @@ The following steps declare the virtual machine and apply it to the host.
    EOF
    ```
 
-   This document gives the virtual machine two virtual CPUs and 2 GiB of memory, the <a href={`../../talos/${version}/getting-started/system-requirements`}>minimum for a Talos Linux control plane node</a>. The `disks` entry attaches the ISO from the `images` library as a read-only CD-ROM and boots from it first. The network interface attaches the guest to the host link named in `link`, where it appears as a separate machine on that network.
+   This document gives the virtual machine two virtual CPUs and 2 GiB of memory, the <a href={`../../talos/${version}/getting-started/system-requirements`}>minimum for a Talos Linux control plane node</a>. The `disks` entry copies the ISO from the `images` library into the `pool1` storage pool, attaches the copy as a read-only CD-ROM, and boots from it first. The network interface attaches the guest to the host link named in `link`, where it appears as a separate machine on that network.
 
    The `hardwareAddr` field gives the guest the MAC address from `MAC_ADDRESS`. Without it, Talos derives an address from the virtual machine and interface names.
 
@@ -300,7 +320,7 @@ talosctl get virtualmachinestatuses --nodes $HOST_IP
 The `STAGE` column shows how far the virtual machine has progressed toward its declared state:
 
 - `unknown` means Talos has not observed the virtual machine yet.
-- `pending` means Talos is still bringing the virtual machine up, or is waiting for something on the host, such as the link named in `link`.
+- `pending` means Talos is still bringing the virtual machine up, or is waiting for something on the host, such as the copy of the ISO in the storage pool or the link named in `link`.
 - `ready` means the observed power state matches the declared `running` state, which the `POWER` column also shows.
 - `error` means something prevents the declaration from being met.
 
@@ -336,12 +356,12 @@ The following steps find the guest's IP address and connect to it.
 
    The output lists the virtual machine's processors, with the manufacturer `QEMU`. The guest is now a Talos Linux machine waiting for a machine configuration, the same as a physical server booted from the ISO.
 
-   The command runs from another machine because the guest is attached to the host link through macvtap, so the host cannot reach the guest through its own address on that link. The `--insecure` flag works because in maintenance mode, the Talos API accepts unauthenticated requests.
+   The command runs from another machine, because a guest attached through macvtap can't be reached from the host's address on that link. A guest attached to a bridge can be reached from the host, as described in [Network interfaces](../virtual-machines/create-and-configure-a-virtual-machine#network-interfaces). In maintenance mode, the Talos API accepts unauthenticated requests, so `--insecure` works.
 
   </Tab>
   <Tab title="Cloud Host">
 
-{/* TODO: Untested. Boot amd64 (console=ttyS0 ISO) and arm64 (default ISO) guests on a cloud hypervisor host and confirm that `talosctl logs --kind=vm` shows the boot log and maintenance mode messages. Then describe the output more specifically. */}
+{/* TODO: Tested on 2026-11-30 with an arm64 guest (default ISO) on a c6g.metal AWS host running v1.15.0-beta.1. The amd64 path with the console=ttyS0 ISO is untested. */}
 
 The guest attaches to the host link with a MAC address of its own. Many cloud networks drop traffic from MAC addresses they did not assign, so a guest on a cloud host receives no IP address and is checked through its serial console instead.
 
@@ -353,16 +373,16 @@ To read the console output, run:
 talosctl logs --kind=vm talos-guest --nodes $HOST_IP
 ```
 
-The output shows the Talos Linux boot log, followed by messages from maintenance mode. The guest is now a Talos Linux machine waiting for a machine configuration, the same as a physical server booted from the ISO. To print new output as it arrives, add `--follow`. For more about the console, see [Access the virtual machine console](../virtual-machines/access-the-virtual-machine-console).
+The output shows the Talos Linux boot log and the line `entering maintenance service`. The guest has no network, so errors about DNS and time synchronization follow. The guest is now a Talos Linux machine waiting for a machine configuration, the same as a physical server booted from the ISO. To print new output as it arrives, add `--follow`. For more about the console, see [Access the virtual machine console](../virtual-machines/access-the-virtual-machine-console).
 
   </Tab>
 </Tabs>
 
 ## Step 7: Clean up
 
-To remove the virtual machine, its document is deleted from the machine configuration. Talos then powers off the virtual machine and removes it from libvirt. The host refuses to delete a file that a virtual machine still uses, so the ISO is deleted only after the virtual machine is gone.
+Deleting the virtual machine's document from the machine configuration powers it off and removes it from libvirt. The copy of the ISO stays in the storage pool, because Talos never deletes disk files or image copies from a pool.
 
-The following steps remove the virtual machine and then the ISO.
+The following steps remove the virtual machine, and then the ISO and its name from the library.
 
 1. Run the following command to create `vm-delete.yaml`, a patch that deletes the `talos-guest` document:
 
@@ -387,13 +407,19 @@ The following steps remove the virtual machine and then the ISO.
    talosctl get virtualmachinedomainstatuses --nodes $HOST_IP
    ```
 
-4. Delete the ISO from the library:
+4. List the library to find the ISO's checksum, shown in the `SHA256` column in the form `sha256:<checksum>`:
 
    ```bash
-   talosctl hypervisor content-library delete images metal-${ARCH}.iso --nodes $HOST_IP
+   talosctl hypervisor content-library list images --nodes $HOST_IP
    ```
 
-   If the host still reports the file as in use, retry after a few seconds.
+5. Delete the ISO and its name, replacing `<digest>` with the `SHA256` value for `metal-${ARCH}.iso`:
+
+   ```bash
+   talosctl hypervisor content-library delete images <digest> --force --nodes $HOST_IP
+   ```
+
+   The `--force` option also deletes the names that point at the ISO, here `metal-${ARCH}.iso`. Without it, the delete fails while a name still points at the ISO.
 
 To learn more about adding and removing machine configuration documents, see <a href={`../../talos/${version}/configure-your-talos-cluster/system-configuration/patching`}>Patching</a>.
 
