@@ -135,6 +135,7 @@ The remaining fields control session behavior:
 | `holdTime` | Configures the negotiated BGP hold time. Zero uses the implementation default.                       |
 | `bfd`      | Enables BFD and optionally configures transmit interval, receive interval, and detection multiplier. |
 | `authPassword` | Password for the session, up to 80 bytes. The neighbor must use the same password. Talos uses it for TCP MD5 authentication (RFC 2385). |
+| `gracefulRestart` | With `enabled: true`, enables BGP graceful restart (RFC 4724) in helper mode. The neighbor must enable graceful restart as well. When the neighbor restarts, Talos keeps the routes learned from it until the neighbor re-establishes the session and sends End-of-RIB, or until its advertised restart time expires. Enabling or disabling it resets the session. |
 
 The kernel matches `authPassword` by peer address, so unnumbered neighbors that share a link-local address on different links must all use the same password, or none.
 
@@ -179,6 +180,8 @@ Advertised addresses and `routeSource` must also be in the same routing domain.
 
 `installRoutes` defaults to `true`.
 Talos publishes learned best paths as desired Linux routes in the instance's main or VRF routing table.
+The routes are installed with metric 20.
+A route to the same destination with a lower metric, including an IPv4 route without a metric, takes precedence over a learned route.
 
 Set `installRoutes: false` to keep learned paths only in the instance BGP RIB.
 Those paths remain eligible for `importRoutes`, but Talos does not install them into the Linux FIB.
