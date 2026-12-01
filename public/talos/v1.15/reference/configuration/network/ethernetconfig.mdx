@@ -21,7 +21,7 @@ Do not edit manually. For more information, see https://github.com/siderolabs/do
 ```yaml
 apiVersion: v1alpha1
 kind: EthernetConfig
-name: enp0s2 # Name of the link (interface).
+name: enp0s2 # Name or alias of the link to configure.
 # Configuration for Ethernet features.
 features:
     tx-tcp-segmentation: false
@@ -35,6 +35,23 @@ channels:
 flowControl:
     rx: true # Whether to enable RX flow control (accepting pause frames from the link peer).
     tx: false # Whether to enable TX flow control (sending pause frames to the link peer).
+
+# # Wake-on-LAN modes to enable.
+# wakeOnLan:
+#     - unicast
+#     - magic
+```
+
+```yaml
+apiVersion: v1alpha1
+kind: EthernetConfig
+name: virtio-features # Name or alias of the link to configure.
+# Selector to match the links to configure.
+selector:
+    match: link.driver == "virtio_net" # The Common Expression Language (CEL) expression to match the link.
+# Configuration for Ethernet features.
+features:
+    tx-nocache-copy: true
 
 # # Wake-on-LAN modes to enable.
 # wakeOnLan:
@@ -56,7 +73,13 @@ flowControl:
     <tr>
       <td>`name`</td>
       <td>string</td>
-      <td>Name of the link (interface).</td>
+      <td>Name or alias of the link to configure.<br /><br />If `selector` is set, a descriptive name of the config instead.</td>
+      <td></td>
+    </tr>
+    <tr>
+      <td>`selector`</td>
+      <td><a href="#selector">LinkSelector</a></td>
+      <td>Selector to match the links to configure.<br />If omitted, the link is matched by `name`.<br /><br />Only physical links are matched.<br />If several configs match the same link, their settings are merged in this order, later ones overriding earlier ones:<br />configs matching by a selector, then by link alias, then by exact link name.</td>
       <td></td>
     </tr>
     <tr>
@@ -91,6 +114,36 @@ flowControl:
     </tr>
   </tbody>
 </table>
+
+
+
+## selector
+
+LinkSelector selects links using a CEL expression.
+
+
+
+
+<table>
+  <thead>
+    <tr>
+      <th>Field</th>
+      <th>Type</th>
+      <th>Description</th>
+      <th>Value(s)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>`match`</td>
+      <td>Expression</td>
+      <td>The Common Expression Language (CEL) expression to match the link.</td>
+      <td></td>
+    </tr>
+  </tbody>
+</table>
+
+
 
 
 

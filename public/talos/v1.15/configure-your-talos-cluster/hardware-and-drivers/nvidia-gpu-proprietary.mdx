@@ -16,13 +16,17 @@ import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
 
 We will be using the following NVIDIA system extensions:
 
-- `nonfree-kmod-nvidia`: the NVIDIA proprietary kernel modules.
-- `nvidia-container-toolkit`: the NVIDIA driver userspace libraries and the NVIDIA persistence daemon. Despite its name, this extension no longer includes the NVIDIA Container Toolkit; the [NVIDIA GPU Operator](#deploying-nvidia-gpu-operator) installs the toolkit.
+- `nonfree-kmod-nvidia-production`: the NVIDIA proprietary kernel modules.
+- `nvidia-container-toolkit-production`: the NVIDIA driver userspace libraries and the NVIDIA persistence daemon. Despite its name, this extension no longer includes the NVIDIA Container Toolkit; the [NVIDIA GPU Operator](#deploying-nvidia-gpu-operator) installs the toolkit.
+
+The proprietary kernel modules are available only for the production driver branch.
+From driver 620, the LTS branch has only the open kernel modules (`nvidia-open-gpu-kernel-modules-lts`), covered in [NVIDIA GPU (OSS drivers)](./nvidia-gpu).
+Image Factory doesn't offer `nonfree-kmod-nvidia-lts` for Talos 1.15. Replace it with `nvidia-open-gpu-kernel-modules-lts` in the schematic before upgrading.
 
 Create the [boot assets](../../platform-specific-installations/boot-assets) which includes the system extensions mentioned above (or create a custom installer and perform a machine upgrade if Talos is already installed).
 
-> Make sure the driver version matches for both the `nonfree-kmod-nvidia` and `nvidia-container-toolkit` extensions.
-> The `nonfree-kmod-nvidia` extension is versioned as `<nvidia-driver-version>-<talos-release-version>` and the `nvidia-container-toolkit` extension is versioned as `<nvidia-driver-version>`.
+> Make sure the driver version matches for both the `nonfree-kmod-nvidia-production` and `nvidia-container-toolkit-production` extensions.
+> The `nonfree-kmod-nvidia-production` extension is versioned as `<nvidia-driver-version>-<talos-release-version>` and the `nvidia-container-toolkit-production` extension is versioned as `<nvidia-driver-version>`.
 
 ## Proprietary vs OSS Nvidia driver support
 
@@ -89,9 +93,9 @@ talosctl get extensions
 which should produce an output similar to below:
 
 ```text
-NODE           NAMESPACE   TYPE              ID   VERSION   NAME                           VERSION
-172.31.41.27   runtime     ExtensionStatus   0    1         nonfree-kmod-nvidia-lts        580.178.04-v1.15.0-alpha.2
-172.31.41.27   runtime     ExtensionStatus   1    1         nvidia-container-toolkit-lts   580.178.04
+NODE           NAMESPACE   TYPE              ID   VERSION   NAME                                  VERSION
+172.31.41.27   runtime     ExtensionStatus   0    1         nonfree-kmod-nvidia-production        595.112.13-v1.15.0-beta.1
+172.31.41.27   runtime     ExtensionStatus   1    1         nvidia-container-toolkit-production   595.112.13
 ```
 
 ```bash

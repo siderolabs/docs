@@ -37,7 +37,7 @@ environment:
     - NGINX_PORT=8080
 # Filesystems to mount into the container.
 mounts:
-    - # Mount a user, existing or external volume by name.
+    - # Mount a user, existing, external or inline data volume by name.
       volume:
         name: web-content # Name of the volume to mount.
         destination: /usr/share/nginx/html # Absolute path inside the container's mount namespace.
@@ -208,13 +208,13 @@ ContainerRunAs overrides the image's user and group.
   <tbody>
     <tr>
       <td>`uid`</td>
-      <td>int32</td>
+      <td>uint32</td>
       <td>UID to run the container's entrypoint as.<br /><br />Unset means use the image's own USER. There are no user namespaces, so uid 0 is host<br />root.<br /><br />Required when the image's USER names its user rather than giving a numeric uid<br />(e.g. `app` or `app:app`): Talos does not read the image's /etc/passwd, and rejects<br />such a container instead of running it as root.</td>
       <td></td>
     </tr>
     <tr>
       <td>`gid`</td>
-      <td>int32</td>
+      <td>uint32</td>
       <td>GID to run the container's entrypoint as.<br /><br />Unset means use the image's own USER.<br /><br />Required when the image's USER names its group (e.g. `app:app`), or names only a user<br />(e.g. `app`), whose primary group would come from the image's /etc/passwd: Talos does<br />not read it, and rejects such a container instead of running it as root.</td>
       <td></td>
     </tr>
@@ -249,7 +249,7 @@ typed so that Talos can reason about what a container is allowed to reach.
     <tr>
       <td>`volume`</td>
       <td><a href="#volume">VolumeMount</a></td>
-      <td>Mount a user, existing or external volume by name.<br /><br />The name is that of a `UserVolumeConfig`, `ExistingVolumeConfig` or<br />`ExternalVolumeConfig` document. Volume names are unique across those kinds, so the<br />name resolves to one volume. The volume must be declared in the same configuration.<br /><br />The volume is mounted from `/var/mnt/<name>` on the host. Declaring this mount also<br />makes the container wait for the volume to be mounted before it starts.</td>
+      <td>Mount a user, existing, external or inline data volume by name.<br /><br />The name is that of a `UserVolumeConfig`, `ExistingVolumeConfig`, `ExternalVolumeConfig`<br />or `InlineDataVolumeConfig` document. Volume names are unique across those kinds, so the<br />name resolves to one volume. The volume must be declared in the same configuration.<br /><br />The volume is mounted from `/var/mnt/<name>` on the host; an inline data volume is a read-only bind<br />under `/run/inline-data-volumes`, which picks up file updates live. The container waits for the<br />volume to be ready before it starts.</td>
       <td></td>
     </tr>
     <tr>
@@ -289,7 +289,7 @@ VolumeMount mounts a volume by name.
     <tr>
       <td>`name`</td>
       <td>string</td>
-      <td>Name of the volume to mount.<br /><br />The name of a `UserVolumeConfig`, `ExistingVolumeConfig` or `ExternalVolumeConfig` document.</td>
+      <td>Name of the volume to mount.<br /><br />The name of a `UserVolumeConfig`, `ExistingVolumeConfig`, `ExternalVolumeConfig` or `InlineDataVolumeConfig` document.<br /><br />Ownership of a user volume is set by its `mount.owner`, `mount.group` and `mount.mode`.<br />With SELinux categories enabled, files written by one `restricted` container can't be read by another.</td>
       <td></td>
     </tr>
     <tr>
@@ -301,7 +301,7 @@ VolumeMount mounts a volume by name.
     <tr>
       <td>`options`</td>
       <td>[]string</td>
-      <td>Mount options. Volume mounts are writable by default (`rw`).<br /><br />A volume whose `ExistingVolumeConfig` or `ExternalVolumeConfig` declares it<br />read-only must be mounted with `ro`.</td>
+      <td>Mount options. Volume mounts are writable by default (`rw`).<br /><br />A volume whose `ExistingVolumeConfig` or `ExternalVolumeConfig` declares it<br />read-only must be mounted with `ro`.<br /><br />An inline data volume is always mounted `ro`, `nosuid`, `nodev`, `noexec` and `rprivate`,<br />so `ro` may be omitted, and `rw` and `rshared` are rejected.</td>
       <td>`ro`<br />`rw`<br />`noexec`<br />`nosuid`<br />`nodev`<br />`noatime`<br />`rbind`<br />`rshared`<br /></td>
     </tr>
   </tbody>
@@ -494,7 +494,7 @@ ContainerSecurity configures the container's security posture.
     <tr>
       <td>`profile`</td>
       <td>ContainerSecurityProfile</td>
-      <td>Security profile.<br /><br />`restricted` drops all capabilities, allows no device access, and mounts the rootfs<br />and sysfs read-only. `privileged` grants all grantable capabilities and all devices,<br />and mounts sysfs read-write.</td>
+      <td>Security profile.<br /><br />`restricted` drops all capabilities, allows no device access, and mounts sysfs<br />read-only. `privileged` grants all grantable capabilities and all devices, and mounts<br />sysfs read-write.<br /><br />The profile also sets the default of `readOnlyRootFS`.</td>
       <td>`restricted`<br />`privileged`<br /></td>
     </tr>
     <tr>
@@ -513,6 +513,12 @@ ContainerSecurity configures the container's security posture.
       <td>`seccompProfile`</td>
       <td><a href="#seccompprofile">ContainerSeccomp</a></td>
       <td>Seccomp profile applied to the container.<br /><br />Unset means the containerd default seccomp profile, independently of the security<br />profile: even a `privileged` container is filtered by it.</td>
+      <td></td>
+    </tr>
+    <tr>
+      <td>`readOnlyRootFS`</td>
+      <td>bool</td>
+      <td>Mounts the container's root filesystem read-only.<br /><br />Defaults to `true` with `profile: restricted`, and to `false` with `profile: privileged`.<br />Paths the workload writes to need a `tmpfs` or volume mount when the root filesystem is<br />read-only.<br /><br />This only affects the root filesystem: sysfs stays read-only unless `profile` is<br />`privileged`, regardless of this setting.</td>
       <td></td>
     </tr>
   </tbody>

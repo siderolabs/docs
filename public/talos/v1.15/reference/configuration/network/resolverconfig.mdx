@@ -54,6 +54,9 @@ hostDNS:
     enabled: true # Enable host DNS caching resolver.
     forwardKubeDNSToHost: true # Use the host DNS resolver as upstream for Kubernetes CoreDNS pods.
     resolveMemberNames: true # Resolve member hostnames using the host DNS resolver.
+
+    # # Log level for the host DNS resolver.
+    # logLevel: warn
 ```
 
 ```yaml
@@ -96,7 +99,7 @@ nameservers:
     <tr>
       <td>`nameservers`</td>
       <td><a href="#nameservers%5B%5D">NameserverConfig</a></td>
-      <td>A list of nameservers (DNS servers) to use for resolving domain names.<br /><br />Nameservers are used to resolve domain names on the host, and they are also<br />propagated to Kubernetes DNS (CoreDNS) for use by pods running on the cluster.<br /><br />This overrides any nameservers obtained via DHCP or platform configuration.<br />Default configuration is to use 1.1.1.1 and 8.8.8.8 as nameservers.</td>
+      <td>A list of nameservers (DNS servers) to use for resolving domain names.<br /><br />Nameservers are used to resolve domain names on the host, and they are also<br />propagated to Kubernetes DNS (CoreDNS) for use by pods running on the cluster.<br /><br />This overrides any nameservers obtained via DHCP or platform configuration.<br />Default configuration is to use 1.1.1.1, 8.8.8.8 (IPv4), and their IPv6<br />counterparts 2606:4700:4700::1111, 2001:4860:4860::8888 as nameservers.</td>
       <td></td>
     </tr>
     <tr>
@@ -228,6 +231,12 @@ HostDNSConfig represents host DNS configuration.
       <td>bool</td>
       <td>Resolve member hostnames using the host DNS resolver.<br /><br />When enabled, cluster member hostnames and node names are resolved using the host DNS resolver.<br />This requires service discovery to be enabled.</td>
       <td></td>
+    </tr>
+    <tr>
+      <td>`logLevel`</td>
+      <td>string</td>
+      <td>Log level for the host DNS resolver.<br /><br />The default log level is `debug`, which logs every DNS request and response.<br />Raise the log level to reduce the verbosity of the host DNS resolver logs.</td>
+      <td>`debug`<br />`info`<br />`warn`<br />`error`<br /></td>
     </tr>
   </tbody>
 </table>

@@ -4,7 +4,9 @@ description: |
   User volume is automatically allocated as a partition on the specified disk
   and mounted under `/var/mnt/<name>`.
   The partition label is automatically generated as `u-<name>`.
-  The name must not be taken by an existing or external volume.
+  The name must not be taken by an existing, external or inline data volume.
+  A `tmpfs` user volume is backed by memory, its size is set with `provisioning.maxSize`
+  (in bytes, or in percents of the memory), and its content is lost on unmount.
 title: UserVolumeConfig
 canonical: https://docs.siderolabs.com/talos/v1.14/reference/configuration/block/uservolumeconfig
 ---
@@ -157,6 +159,79 @@ encryption:
     #     - no_write_workqueue
 ```
 
+```yaml
+apiVersion: v1alpha1
+kind: UserVolumeConfig
+name: local-data # Name of the volume.
+volumeType: tmpfs # Volume type.
+# The provisioning describes how the volume is provisioned.
+provisioning:
+    maxSize: 64MiB # The maximum size of the volume, if not specified the volume can grow to the size of the
+
+    # # The minimum size of the volume.
+    # minSize: 2.5GiB
+
+# # The encryption describes how the volume is encrypted.
+# encryption:
+#     provider: luks2 # Encryption provider to use for the encryption.
+#     # Defines the encryption keys generation and storage method.
+#     keys:
+#         - slot: 0 # Key slot number for LUKS2 encryption.
+#           # Key which value is stored in the configuration file.
+#           static:
+#             passphrase: exampleKey # Defines the static passphrase value.
+#
+#           # # KMS managed encryption key.
+#           # kms:
+#           #     endpoint: https://192.168.88.21:4443 # KMS endpoint to Seal/Unseal the key.
+#         - slot: 1 # Key slot number for LUKS2 encryption.
+#           # KMS managed encryption key.
+#           kms:
+#             endpoint: https://example-kms-endpoint.com # KMS endpoint to Seal/Unseal the key.
+#     cipher: aes-xts-plain64 # Cipher to use for the encryption. Depends on the encryption provider.
+#     blockSize: 4096 # Defines the encryption sector size.
+#     # Additional --perf parameters for the LUKS2 encryption.
+#     options:
+#         - no_read_workqueue
+#         - no_write_workqueue
+```
+
+```yaml
+apiVersion: v1alpha1
+kind: UserVolumeConfig
+name: local-data # Name of the volume.
+volumeType: directory # Volume type.
+# The mount describes additional mount options.
+mount:
+    owner: 1000 # The user ID owning the mount point of the volume (`/var/mnt/<name>`).
+    group: 2000 # The group ID owning the mount point of the volume (`/var/mnt/<name>`).
+    mode: 0o2770 # The permissions of the mount point of the volume (`/var/mnt/<name>`) in octal.
+
+# # The encryption describes how the volume is encrypted.
+# encryption:
+#     provider: luks2 # Encryption provider to use for the encryption.
+#     # Defines the encryption keys generation and storage method.
+#     keys:
+#         - slot: 0 # Key slot number for LUKS2 encryption.
+#           # Key which value is stored in the configuration file.
+#           static:
+#             passphrase: exampleKey # Defines the static passphrase value.
+#
+#           # # KMS managed encryption key.
+#           # kms:
+#           #     endpoint: https://192.168.88.21:4443 # KMS endpoint to Seal/Unseal the key.
+#         - slot: 1 # Key slot number for LUKS2 encryption.
+#           # KMS managed encryption key.
+#           kms:
+#             endpoint: https://example-kms-endpoint.com # KMS endpoint to Seal/Unseal the key.
+#     cipher: aes-xts-plain64 # Cipher to use for the encryption. Depends on the encryption provider.
+#     blockSize: 4096 # Defines the encryption sector size.
+#     # Additional --perf parameters for the LUKS2 encryption.
+#     options:
+#         - no_read_workqueue
+#         - no_write_workqueue
+```
+
 
 <table>
   <thead>
@@ -178,7 +253,7 @@ encryption:
       <td>`volumeType`</td>
       <td>VolumeType</td>
       <td>Volume type.</td>
-      <td>`directory`<br />`disk`<br />`partition`<br /></td>
+      <td>`directory`<br />`disk`<br />`partition`<br />`tmpfs`<br /></td>
     </tr>
     <tr>
       <td>`provisioning`</td>
@@ -695,6 +770,24 @@ UserMountSpec describes how the volume is mounted.
       <td>`secure`</td>
       <td>bool</td>
       <td>Enable secure mount options (nosuid, nodev, noexec).<br /><br />Defaults to true for better security.</td>
+      <td></td>
+    </tr>
+    <tr>
+      <td>`owner`</td>
+      <td>uint32</td>
+      <td>The user ID owning the mount point of the volume (`/var/mnt/<name>`).<br /><br />Only the mount point itself is changed, not the files and directories under it.<br />Containers running as different users can share the volume through a common `group`.<br /><br />Defaults to `0` (root).</td>
+      <td></td>
+    </tr>
+    <tr>
+      <td>`group`</td>
+      <td>uint32</td>
+      <td>The group ID owning the mount point of the volume (`/var/mnt/<name>`).<br /><br />Only the mount point itself is changed, not the files and directories under it.<br /><br />Defaults to `0` (root).</td>
+      <td></td>
+    </tr>
+    <tr>
+      <td>`mode`</td>
+      <td>UserVolumeMountMode</td>
+      <td>The permissions of the mount point of the volume (`/var/mnt/<name>`) in octal.<br /><br />The value must be written in octal notation (`0o2770` or `02770`): an unprefixed<br />number such as `2770` is rejected, as YAML would read it as decimal.<br /><br />The setuid (`0o4000`), setgid (`0o2000`) and sticky (`0o1000`) bits may be set:<br />with setgid, files created in the volume inherit the group of the mount point.<br /><br />Defaults to `0o755`.</td>
       <td></td>
     </tr>
   </tbody>
