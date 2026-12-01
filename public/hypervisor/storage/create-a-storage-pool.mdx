@@ -24,7 +24,7 @@ A storage pool is stored on a Talos volume. The volume is declared in its own do
 The volume has two requirements:
 
 - It must be writable and have a filesystem.
-- It can back only one storage pool. Each storage pool and each content library needs its own volume.
+- It can back only one storage pool.
 
 Talos stores the pool in a directory with the pool's name, inside the volume.
 
@@ -99,7 +99,7 @@ To point a pool at a different volume, change its `volume.name` and apply the ch
 
 Disk files in the old directory are not moved, and their data stays on the old volume. On the new volume, a blank disk gets a new, empty file, and a disk created from an image or a CD-ROM is copied again from the content library.
 
-Running virtual machines that use the pool are turned off, and started again once their files are ready on the new volume.
+Running virtual machines that use the pool are turned off, and started again once their files are ready on the new volume. Until they are off, the pool's `PHASE` is `notReady`, `VOLUME` still shows the old volume, and `ERROR` says the pool is held.
 
 The following steps point `pool1` at a new directory volume named `vm-disks-2`.
 
