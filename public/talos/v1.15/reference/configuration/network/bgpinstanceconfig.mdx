@@ -52,7 +52,7 @@ neighbors:
         receiveInterval: 300ms # Required minimum receive interval. Zero uses the implementation default.
         detectMultiplier: 3 # BFD detection multiplier. Zero uses the implementation default.
 
-# # BGP router-id. If not set, it is derived from the first advertised address.
+# # BGP router-id. If not set, it is derived from the lowest IPv4 address on the advertised links.
 # routerID: 10.0.0.1
 
 # # Preferred source address set on routes installed from BGP (the kernel route `src` / RTA_PREFSRC,
@@ -91,7 +91,7 @@ neighbors:
     <tr>
       <td>`routerID`</td>
       <td>Addr</td>
-      <td>BGP router-id. If not set, it is derived from the first advertised address.</td>
+      <td>BGP router-id. If not set, it is derived from the lowest IPv4 address on the advertised links.<br />A derived router-id is kept while a neighbor session is established or opening, as changing it resets all sessions.<br />It switches to the newly derived address once no session is up, when its address leaves the advertised links, or when the instance is restarted for another change.</td>
       <td></td>
     </tr>
     <tr>
@@ -115,7 +115,7 @@ neighbors:
     <tr>
       <td>`maxPaths`</td>
       <td>uint8</td>
-      <td>Maximum number of ECMP next-hops to install. Zero uses the implementation default.</td>
+      <td>Maximum number of ECMP next-hops to install. Zero installs all best paths.</td>
       <td></td>
     </tr>
     <tr>
@@ -127,7 +127,7 @@ neighbors:
     <tr>
       <td>`importRoutes`</td>
       <td><a href="#importroutes%5B%5D">BGPImportRoute</a></td>
-      <td>Selected routes to import from other BGP instances. Imports are one-way: matching best paths<br />learned from each source instance are preserved and advertised by this instance with its own<br />next hop. Locally originated and previously imported paths are not recursively imported.<br />Selectors in a single target instance must not overlap, giving each imported prefix one source.</td>
+      <td>Selected routes to import from other BGP instances. Imports are one-way: matching best paths<br />learned from each source instance are preserved and advertised by this instance with its own<br />next hop. Locally originated and previously imported paths are not recursively imported, so<br />imports do not chain: importing from an instance gives only the routes it learned from its own neighbors.<br />Selectors in a single target instance must not overlap, giving each imported prefix one source.</td>
       <td></td>
     </tr>
     <tr>
@@ -227,7 +227,7 @@ BGPNeighborConfig configures a concrete BGP neighbor.
     <tr>
       <td>`holdTime`</td>
       <td>Duration</td>
-      <td>BGP hold time for this neighbor. Zero uses the implementation default.</td>
+      <td>BGP hold time for this neighbor. Zero uses the implementation default.<br />The hold time is negotiated when the session is established: a change applies to the next session.</td>
       <td></td>
     </tr>
     <tr>
@@ -246,6 +246,12 @@ BGPNeighborConfig configures a concrete BGP neighbor.
       <td>`ebgpMultiHop`</td>
       <td>uint32</td>
       <td>TTL To be set on BGP packet for eBGPMultiHop feature.<br />Value must be between 2 and 255.</td>
+      <td></td>
+    </tr>
+    <tr>
+      <td>`gracefulRestart`</td>
+      <td><a href="#gracefulrestart">BGPGracefulRestartConfig</a></td>
+      <td>BGP graceful restart (RFC 4724) settings for this neighbor.<br />Talos acts as a helper only: when the session with a neighbor that advertised graceful restart ends<br />without a hard reset, routes learned from it are retained as stale (they stay installed and imported into<br />other instances) until the neighbor re-establishes the session and sends End-of-RIB, or until the restart time<br />advertised by the neighbor expires.<br />Talos does not ask its neighbors to retain its own routes when it restarts (restarting speaker mode).<br />The neighbor must enable graceful restart too, and only the address families it lists are retained.<br />Changing these settings resets the session with the neighbor.</td>
       <td></td>
     </tr>
   </tbody>
@@ -286,6 +292,42 @@ BGPBFDConfig configures BFD for a BGP neighbor.
       <td>`detectMultiplier`</td>
       <td>uint8</td>
       <td>BFD detection multiplier. Zero uses the implementation default.</td>
+      <td></td>
+    </tr>
+  </tbody>
+</table>
+
+
+
+
+
+### gracefulRestart
+
+BGPGracefulRestartConfig configures BGP graceful restart helper mode for a BGP neighbor.
+
+
+
+
+<table>
+  <thead>
+    <tr>
+      <th>Field</th>
+      <th>Type</th>
+      <th>Description</th>
+      <th>Value(s)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>`enabled`</td>
+      <td>bool</td>
+      <td>Enable graceful restart helper mode for this neighbor.</td>
+      <td></td>
+    </tr>
+    <tr>
+      <td>`notification`</td>
+      <td>bool</td>
+      <td>Also retain routes when the session ends with a BGP NOTIFICATION message other than a hard reset (RFC 8538).<br />It takes effect only when the neighbor supports it as well. Without it, routes are retained only when the<br />TCP connection fails or the hold timer expires.<br />A session torn down by BFD never triggers graceful restart, and routes are withdrawn immediately.<br />Defaults to true.</td>
       <td></td>
     </tr>
   </tbody>
