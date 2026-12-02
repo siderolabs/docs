@@ -1,0 +1,47 @@
+---
+title: Put a Host into Maintenance Mode
+description: Take a Talos Director host out of service, migrate its VMs to other hosts in the cluster, and bring the host back when your work is done.
+---
+
+import DirectorLimitedAvailability from '/snippets/director-limited-availability.mdx';
+
+<DirectorLimitedAvailability />
+
+Maintenance mode takes a host out of service. Put a host into maintenance mode before anything that stops the host's VMs, such as a reboot, a power-off, or a system update.
+
+## Before you start
+
+Confirm that the other hosts in the same cluster have enough CPU and memory for the VMs on this host. VMs can only migrate within the cluster.
+
+## Put a host into maintenance mode
+
+1. In the left menu, select **Compute** > **Hosts** > **All Hosts**.
+2. Select the host's check box. A bar appears above the table showing how many hosts are selected and how many VMs run on them. To act on several hosts at once, select them all.
+3. Select **Maintenance Mode** in that bar.
+
+   <Note>
+   For a single host, you can instead select the **Actions** button on its row and select **Enter Maintenance Mode** from the menu.
+   </Note>
+
+4. In the **Enter Maintenance Mode** dialog box, select **Evacuate VMs first** to live-migrate the host's VMs to other hosts in the cluster. Migration happens before maintenance mode begins.
+5. Confirm. When migration has finished, do the work you need to do, such as a reboot or an update from the host's **Updates** tab.
+
+<Warning>
+Rebooting or powering off a host without migrating its VMs first stops every VM on it.
+</Warning>
+
+While the host is in maintenance mode, its status is `Quarantined`.
+
+## Take a host out of maintenance mode
+
+When you have finished the work, take the host out of maintenance mode.
+
+1. Select the **Actions** button on the host's row and select **Exit Maintenance Mode**. The **Exit Maintenance Mode** dialog box appears.
+2. Select **Exit Maintenance Mode** in the dialog box.
+
+The host leaves maintenance mode and its status changes to `Connected`.
+
+## Related pages
+
+- [Hosts](/director/compute/hosts): the Hosts view, host health, and the host detail screen.
+- [Clusters](/director/compute/clusters): the cluster boundary for VM placement and High Availability.
