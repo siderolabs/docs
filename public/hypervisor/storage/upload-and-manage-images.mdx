@@ -5,7 +5,13 @@ description: Declare a content library, then upload, verify, list, replace, and 
 
 import { version } from '/snippets/custom-variables.mdx';
 
-A content library stores the images that virtual machines boot from, such as installation ISOs. The library is declared in the machine configuration with a [`ContentLibraryConfig`](../../talos/v1.15/reference/configuration/hypervisor/contentlibraryconfig) document. The files in it are managed over the Talos API with `talosctl hypervisor content-library`.
+A content library stores the images that virtual machines boot from, such as installation ISOs and disk images. The library is declared in the machine configuration with a [`ContentLibraryConfig`](../../talos/v1.15/reference/configuration/hypervisor/contentlibraryconfig) document. The files in it are managed over the Talos API with `talosctl hypervisor content-library`.
+
+The library stores each file once, identified by its SHA-256 checksum. A name is a label that points at a stored file, and one file can have several names. Talos copies the images that virtual machines use into a storage pool, so virtual machines never read the library's files directly.
+
+<Note>
+Images uploaded with Talos v1.15.0-alpha.2 or earlier are stored as plain files and are not part of the content library after an upgrade. They do not appear in `list`, cannot be deleted or replaced by name, and virtual machines cannot boot from them. Upload them again under a new name or into a new library.
+</Note>
 
 This page shows how to create a library, and how to upload, verify, list, replace, and delete its files.
 
@@ -62,7 +68,7 @@ The following steps declare a content library on a directory volume and check th
    - `PHASE` is `ready` once the volume is mounted and the library accepts uploads.
    - `PATH` is where the library's files are stored on the host.
    - `ERROR` explains why a library is not ready.
-   - `VOLUME` is the volume's ID, which Talos derives from its name. For example, a `UserVolumeConfig` named `vm-images` has the ID `u-vm-images`.
+   - `VOLUME` is the name of the volume.
 
 ## Manage images
 
@@ -76,7 +82,7 @@ To upload a file into a content library, pass the library name and the path to t
 talosctl hypervisor content-library upload images metal-amd64.iso --nodes <host-ip>
 ```
 
-When the upload finishes, `talosctl` prints the SHA-256 and SHA-512 digests of the file the host received.
+When the upload finishes, `talosctl` prints the SHA-256 digest of the file the host received. Uploading an identical file under another name adds the name to the stored file, without storing the file again.
 
 The file keeps its own name in the library. To change the name or the source, add these options:
 
@@ -91,30 +97,28 @@ A library has no folders, so a file name follows these rules:
 
 ### Verify an upload
 
-To have the host check an upload, add `--digest` with the file's expected digest. The digest takes the form `sha256:<checksum>` or `sha512:<checksum>`, where `<checksum>` is the file's checksum in hexadecimal.
-
-The following example verifies a replacement of the file uploaded in the previous section, so it also includes `--overwrite`:
+To have the host check the file, add `--digest sha256:<checksum>`, where `<checksum>` is the file's SHA-256 checksum:
 
 ```bash
 talosctl hypervisor content-library upload images metal-amd64.iso \
-  --overwrite \
   --digest sha256:<checksum> \
   --nodes <host-ip>
 ```
 
-The host stores the file only if its contents match the digest. If they don't match, the host refuses the upload, and `talosctl` prints the digests of what the host received. Comparing those digests with the expected one shows whether the download was corrupted or the digest was mistyped.
+If the file doesn't match the checksum, the host refuses the upload, and `talosctl` prints the checksum of the file the host received.
 
 ### Replace an image
 
-The host refuses an upload whose name already exists in the library.
+An upload fails if the library already has a file with that name, even when the files are identical.
 
-To replace the existing file, add `--overwrite`:
+To replace a file, [delete its name](#delete-an-image) and upload the new file under the same name.
 
-```bash
-talosctl hypervisor content-library upload images metal-amd64.iso --overwrite --nodes <host-ip>
-```
+The change affects the virtual machines that use the name as follows:
 
-A file that a running virtual machine uses cannot be replaced. To learn how a file is released, see [Delete an image](#delete-an-image).
+- A CD-ROM gets a copy of the new file. A running virtual machine is turned off while Talos copies the file, then started again.
+- A writable disk created from the old file keeps its data.
+
+To keep a virtual machine on the old file, [pin it to a digest](#pin-an-image-to-a-digest).
 
 ### List images
 
@@ -124,27 +128,31 @@ To list the files in a library, run:
 talosctl hypervisor content-library list images --nodes <host-ip>
 ```
 
-The output shows each file's name, size, and modification time.
+The output shows each stored file's SHA-256 digest, the names that point at it, and its size.
 
 ### Delete an image
 
-To delete a file from a library, run:
+To delete a name from a library, run:
 
 ```bash
 talosctl hypervisor content-library delete images metal-amd64.iso --nodes <host-ip>
 ```
 
-A file that a running virtual machine uses cannot be deleted. Talos releases the file when the virtual machine stops using it, which happens in any of these cases:
+Deleting a name keeps the stored file. Talos never deletes a stored file on its own.
 
-- The virtual machine is removed.
-- The virtual machine's `powerState` is set to `stopped`.
-- The disk that uses the file is removed, or changed to use a different file.
+To delete the stored file, pass the digest that the list shows, in the form `sha256:<checksum>`:
 
-The file is released only after Talos updates the virtual machine in libvirt. A delete that runs right after one of these changes can still be refused because the file is in use. If that happens, retry after a few seconds.
+```bash
+talosctl hypervisor content-library delete images sha256:<checksum> --nodes <host-ip>
+```
+
+The delete fails while names still point at the file. To delete those names as well, add `--force`.
+
+Virtual machines read copies of images in storage pools, so deleting a name or a stored file does not affect a virtual machine whose copy is complete.
 
 ## Pin an image to a digest
 
-A virtual machine refers to a library file by name, in the `provision.fromImage` section of a disk. A file can be replaced while no running virtual machine uses it, so a virtual machine can start with a different file under the same name.
+A virtual machine refers to a library file by name, in the `provision.fromImage` section of a disk. A name can be deleted and uploaded again with a different file, so a virtual machine can get a different file under the same name.
 
 To make sure a virtual machine uses one exact file, add the file's digest to the disk. Replace `<checksum>` with the file's SHA-256 checksum:
 
@@ -152,6 +160,7 @@ To make sure a virtual machine uses one exact file, add the file's digest to the
 disks:
   - name: install
     type: cdrom
+    pool: pool1
     bootOrder: 1
     provision:
       fromImage:
@@ -160,10 +169,7 @@ disks:
         digest: sha256:<checksum>
 ```
 
-Talos checks the file against the digest before it starts the virtual machine, and again whenever it reconciles the disk. If the file does not match, the disk is not ready:
-
-- A virtual machine that is not running does not start.
-- A running virtual machine is stopped.
+Talos checks the file against the digest before it copies the file into the storage pool. If the file does not match, Talos makes no copy and the disk is not ready, so the virtual machine does not start. Changing the digest of a running virtual machine turns it off until Talos has a copy that matches. Once the copy is made, the virtual machine keeps it, even if the name later points at a different file.
 
 ## Next steps
 
