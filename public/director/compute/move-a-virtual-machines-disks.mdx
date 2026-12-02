@@ -1,0 +1,48 @@
+---
+title: Move a Virtual Machine's Disks
+description: Move a VM's disks from one storage pool to another in Talos Director with storage migration, then verify that the VM runs from the new pool.
+---
+
+import DirectorLimitedAvailability from '/snippets/director-limited-availability.mdx';
+
+<DirectorLimitedAvailability />
+
+Storage migration moves a virtual machine's (VM's) disks from one [storage pool](/director/compute/storage-pools) to another. You can use storage migration to retire a pool, rebalance capacity, or move a VM to a different storage tier.
+
+Storage migration changes where the VM's disks live. It does not change which host runs the VM. To move the VM to another host, use live migration. See [vSphere Concepts](/director/overview/vsphere-concepts).
+
+## Before you start
+
+This section describes what you need to know and have before you start to move a VM's disks.
+
+- Confirm that the destination pool is `active` and that every host that can run the VM shows it as `mounted` with compliant options. See [Add Shared Storage](/director/compute/add-shared-storage#verify-the-pool).
+- Confirm that the destination pool has enough free capacity for the VM's disks. The VM's **Allocated Space** and **Consumed Space** columns on the **Virtual Machines** page show how large its disks are.
+- Check the disk format. **Raw** disks are fully allocated, so the destination needs room for the full provisioned size. **QCOW2** disks are thin-provisioned.
+- Decide whether the VM can stay powered on.
+
+## Move the disks
+
+The following instructions explain how to move the VM's disks.
+
+1. In the left menu, select **Compute** > **Virtual Machines** > **All VMs**.
+2. Select the VM name to open its detail screen.
+3. Select the **Actions** menu at the top right of the screen and choose **Migrate Storage** to migrate the VM's storage to another pool. The **Migrate VM Storage** dialog box appears.
+4. Under **Target storage pool**, select the destination pool.
+5. Click **Start migration** to start the migration.
+
+The VM's **Events** tab records the storage migration.
+
+## Verify the move
+
+The following instructions explain how to verify that the VM's disks have been properly moved.
+
+1. Open the VM's detail screen, as described in [Move the disks](#move-the-disks), and select the **Hardware** tab. Check that each disk is in the destination pool.
+2. In the left menu, select **Compute** > **Storage** > **Storage Pools**.
+3. On the **Storage Pools** page, open the source pool and confirm that the VM no longer appears as a dependent VM.
+4. Check that the guest status is still `Running` and that the VM's IP address is reported.
+
+## Related pages
+
+- [Virtual Machines](/director/compute/virtual-machines): the VM detail screen, including the **Hardware** tab.
+- [Storage Pools](/director/compute/storage-pools): pool capacity, host mounts, and dependent VMs.
+- [Add Shared Storage](/director/compute/add-shared-storage): add a pool to use as a destination.
