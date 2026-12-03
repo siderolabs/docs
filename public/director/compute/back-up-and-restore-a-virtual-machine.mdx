@@ -1,0 +1,162 @@
+---
+title: Back Up and Restore a Virtual Machine
+description: Back up a virtual machine in Talos Director to an S3-compatible bucket, on demand or on a schedule, and restore it from a backup.
+---
+
+import DirectorLimitedAvailability from '/snippets/director-limited-availability.mdx';
+
+<DirectorLimitedAvailability />
+
+A backup copies a virtual machine's (VM's) disks to an S3-compatible bucket, away from the host that runs the VM. Back up a VM so that you can recover it after the loss of a disk, a host, or a site, or after ransomware encrypts it. Restore the VM from a backup to its original cluster, or to another cluster as a new VM.
+
+This page shows how to add a backup target, back up a VM on demand or on a schedule, and restore the VM from the Talos Director console.
+
+<Note>
+To save a VM's state for a short time, such as before a risky change, [take a snapshot](/director/compute/manage-virtual-machine-snapshots) instead. A snapshot is faster to take and revert, but it stays on the VM's own storage.
+</Note>
+
+## Before you begin
+
+Ensure you have the following:
+
+- A role that grants backup permissions. The built-in roles are as follows:
+  - **Backup Admin** grants every backup permission, including adding targets and creating policies. The **Administrator** role grants the same.
+  - **Backup Operator** grants starting backups and restores, and cancelling them. It can't add targets or create policies.
+  - **Backup Viewer** grants read-only access to backups, restores, and targets.
+- An S3-compatible bucket, with an access key and a secret key that can write to it. To use Object Lock, create the bucket with Object Lock enabled. You can't turn on Object Lock for an existing bucket.
+
+## Step 1: Add a backup target
+
+A backup target is the S3-compatible bucket that receives the backups. If the **Targets** tab already lists a target you can use, skip to [Step 2](#step-2-back-up-the-vm).
+
+To add a backup target:
+
+1. Go to **Storage** > **Backups** and select the **Targets** tab.
+2. Select **Add target**, then fill in the following fields:
+
+   - **Name**: A name for the target, for example `prod-backups-us-east-1`.
+   - **Endpoint**: The S3 service's URL, not the bucket's, for example `https://s3.us-west-2.amazonaws.com`. The endpoint must match the region.
+   - **Region (optional)**: The bucket's region, for example `us-east-1`.
+   - **Bucket**: The bucket's name.
+   - **Access key** and **Secret key**: The keys of an account that can write to the bucket, such as an AWS IAM user's access key ID and secret access key. Talos Director never shows them again after you save them.
+   - **Skip TLS certificate verification (optional)**: Accepts an endpoint whose certificate Talos Director can't verify, such as a self-signed certificate.
+   - **Bandwidth cap (Mbps) (optional)**: The most bandwidth that backups to this target use. Leave it empty for no limit.
+   - **Concurrent job cap (optional)**: The most backups that run against this target at once. Leave it empty for no limit.
+   - **Object Lock (optional)**: Writes every backup with a retention period, so that no one with the keys can delete it early. This protects backups from ransomware. Choose **Governance** to let privileged users override the lock, or **Compliance** to stop anyone from shortening it. Set **Retention (days)** to how long the lock lasts.
+
+3. Select **Add target**.
+
+The target appears in the list with its health, Object Lock setting, caps, and credential status.
+
+## Step 2: Back up the VM
+
+Back up the VM once, on demand, or create a backup policy that backs up the VM on a schedule.
+
+<Note>
+A VM with **QCOW2** disks supports incremental backups, which copy only the blocks that changed since the last backup. A backup of a **Raw** disk reads the whole disk every time.
+</Note>
+
+<Tabs>
+  <Tab title="On demand">
+    An on-demand backup runs once, as soon as you start it.
+
+    To back up the VM on demand:
+
+    1. Go to **Compute** > **Virtual Machines** and select the VM's name.
+    2. Select **Protection** > **Backups**, then select **Create backup**.
+    3. In the **New backup job** dialog, check that **Virtual machine** shows the VM, then select a **Backup target**.
+    4. Select **Start backup**.
+
+    You can also start an on-demand backup from **Storage** > **Backups** > **New backup**. In that case, select the VM from the **Virtual machine** list.
+  </Tab>
+  <Tab title="On a schedule">
+    A backup policy backs up every VM that matches it, on a cron schedule. The policy checks which VMs match on every run, so new VMs that match are backed up too.
+
+    To back up VMs on a schedule:
+
+    1. Go to **Storage** > **Backups** and select the **Policies** tab.
+    2. Select **New policy**, then fill in the following fields:
+
+       - **Name**: A name for the policy, for example `prod-database-nightly`.
+       - **Binding mode**: How the policy picks VMs. **Tag selector** matches VMs by name, tag, or guest domain, through one or more criteria sets. **Explicit VM list** names each VM. **Namespace label selector** matches Kubernetes namespaces, not VMs.
+       - **Backup target**: The target that receives the backups.
+       - **Retention policy (optional)**: How many backups to keep. The default, **Keep every backup**, deletes nothing. To delete old backups, select **New** and set how many daily, weekly, and monthly backups to keep.
+       - **Schedule (cron, UTC)**: When the policy runs, as a five-field cron expression in UTC. The default, `0 2 * * *`, runs every day at 02:00 UTC.
+       - **Consistency level**: **Crash consistent** copies the disks as they are, like a power cut. **App consistent (quiesce guest)** asks the guest to flush its writes first, so databases and other applications restore cleanly. App consistency needs the guest agent in the VM.
+       - **Max concurrent per host** and **Max concurrent per target**: The most backups that run at once on one host, or against one target. `0` means no limit.
+       - **Catch-up mode**: What happens when the policy misses a run, for example because a host was down. **Skip missed windows** waits for the next run. **Run once for the missed window** runs one backup when the policy resumes. **Replay all missed windows** runs one backup for each missed run, which can queue many backups after a long outage.
+       - **Enable immediately**: Starts the schedule as soon as you create the policy.
+
+    3. Select **Create policy**.
+    4. To check which VMs the policy matches, select **Preview matches** for the policy on the **Policies** tab.
+
+    The VM's **Protection** > **Backups** tab shows the policy's schedule under **Protection schedule**, marked **via policy**, with the next run's time.
+  </Tab>
+</Tabs>
+
+## Step 3: Check the backup
+
+Each backup is a job that the **Backups** tab tracks from start to finish.
+
+To check the backup:
+
+1. Go to **Storage** > **Backups**.
+
+   The **Backups** tab lists every backup with its source, consistency, phase, retention, progress, and start time. Filter the list by phase, such as **Running**, **Completed**, or **Failed**.
+
+2. Select a backup to open its details, including its status, progress, consistency, and any error.
+
+A backup's **Actions** menu also has the following options:
+
+- **Cancel backup**: Stops a running backup. A cancelled backup keeps no restore point.
+- **Delete**: Removes the backup from the target. You can't restore from it afterwards.
+
+To keep a backup from being deleted or pruned, open its details and select **Place hold**. The console refuses to delete a backup under a hold until someone selects **Release hold**.
+
+## Step 4: Restore the VM
+
+The **Restore wizard** restores a VM from a completed backup in four steps: **Select backup**, **Restore options**, **Pre-flight**, and **Confirm**.
+
+To restore the VM:
+
+1. Go to **Storage** > **Backups**, select the **Restores** tab, then select **New restore**.
+
+   To start from a specific backup instead, select **Restore** from the backup's **Actions** menu on the **Backups** tab.
+
+2. On **Select backup**, select the backup to restore from, then select **Next**.
+
+   The list shows each completed backup with its source VM, chain, consistency, and completion time.
+
+3. On **Restore options**, choose where to restore the VM in one of the following ways:
+
+   <Tabs>
+     <Tab title="In place">
+       An in-place restore restores the VM to its original cluster.
+
+       To restore the VM in place, select **In-place** under **Restore mode**. Leave **Target cluster** unset to use the source cluster.
+     </Tab>
+     <Tab title="To another cluster">
+       An alternate restore creates a copy of the VM in a cluster you choose. The source VM stays as it is.
+
+       To restore the VM to another cluster:
+
+       1. Select **Alternate** under **Restore mode**.
+       2. Select the **Target cluster**.
+       3. Enter a **New VM name** for the copy. The default is the source VM's name followed by `-restored`.
+       4. Optionally, select a **Cross-cluster mapping**. A mapping translates the VM's VLANs and storage pools to ones in the target cluster. Without a mapping, the restore still works, and you assign the networks and storage yourself. To create a mapping, go to the **Cluster mappings** tab.
+     </Tab>
+   </Tabs>
+
+4. Choose a **Power-on policy**, then select **Next**:
+
+   - **Boot**: Powers on the VM as soon as the restore finishes.
+   - **Hold**: Restores the VM and leaves it powered off.
+   - **Attach only**: Attaches the disks without starting the VM.
+
+5. On **Pre-flight**, wait for the checks to finish.
+
+   The checks report **Passed**, **Warnings**, or **Blocking failures**. Review any warnings, and resolve every blocking failure before you continue. If the checks can't run, select **Retry**.
+
+6. On **Confirm**, review the backup, restore mode, target cluster, and power-on policy, then select **Start restore**.
+
+The **Restores** tab lists the restore with its mode, new VM, target cluster, status, and start time. To stop a running restore, open it and select **Cancel restore**. A cancelled restore can leave a partly written VM behind.
