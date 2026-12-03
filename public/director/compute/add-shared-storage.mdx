@@ -1,0 +1,130 @@
+---
+title: Add Shared Storage
+description: Add an NFS or Fibre Channel storage pool that every host in a Talos Director cluster shares, or an iSCSI pool for a single host.
+---
+
+import DirectorLimitedAvailability from '/snippets/director-limited-availability.mdx';
+
+<DirectorLimitedAvailability />
+
+A storage pool holds virtual machine (VM) disks. A shared pool is one that every host in a cluster can open. Live migration and High Availability both need shared storage, because they start a VM on another host that must reach the same disks.
+
+This page shows how to add a storage pool from the Talos Director console, then check that every host mounted it. To see the pools you already have, see [Storage Pools](/director/compute/storage-pools).
+
+## Before you begin
+
+Ensure you have the following:
+
+- A role that grants the **Storage - Create** permission (`storage-pools:create`). Of the built-in roles, only **Administrator** grants it.
+- A cluster with hosts. See [Clusters](/director/compute/clusters).
+- Storage that the cluster's hosts can reach:
+  - **NFS**: An export that every host can mount, with the NFS server reachable from each host's network.
+  - **Fibre Channel**: A LUN zoned and presented to every host in the cluster.
+  - **iSCSI**: A LUN that already holds an ext4 or xfs filesystem. Talos Director never reformats it.
+
+See [Requirements](/director/overview/requirements) for which storage types are validated and which are supported.
+
+## Step 1: Add the storage pool
+
+Choose the tab for your storage type.
+
+<Tabs>
+  <Tab title="NFS">
+    Every host in the cluster shares an NFS pool, and each host mounts the export with the same options.
+
+    To add an NFS pool:
+
+    1. Go to **Storage** > **Storage Pools** and select **Add Storage Pool**.
+    2. Fill in the following fields:
+
+       - **Pool Name**: A name for the pool, for example `nfs-pool-01`.
+       - **Type**: **NFS**.
+       - **Cluster**: The cluster whose hosts mount the pool.
+       - **NFS Server**: The NFS server's hostname or IP address, for example `nfs.example.com`.
+       - **NFS Export Path**: The exported path on the server, for example `/export/vms`.
+
+    3. Optionally, change the mount options. The defaults suit most NFS servers:
+
+       - **NFS Version**: **3** is the default and the recommended version.
+       - **Hard mount**: On by default. Hosts retry NFS operations instead of returning I/O errors to VMs.
+       - **Export uses root_squash**: Turn this on when the export maps the root user to `nobody`.
+
+       For every mount option, see [Add a storage pool](/director/compute/storage-pools#add-a-storage-pool).
+
+    4. Select **Create Storage Pool**.
+  </Tab>
+  <Tab title="Fibre Channel">
+    A Fibre Channel pool is a shared LUN that every host in its cluster can see. Talos Director scans the cluster's hosts for the LUNs they share.
+
+    To add a Fibre Channel pool:
+
+    1. Go to **Storage** > **Storage Pools** and select **Add Storage Pool**.
+    2. Set **Type** to **Fibre Channel (shared LUN)**, then select the **Cluster**.
+
+       The dialog lists the shared LUNs the cluster's hosts can see, with each LUN's WWID, array, size, how many hosts see it, its active paths on each host, and its contents.
+
+    3. Select the LUN in one of the following ways:
+
+       - If the LUN already holds a storage pool, select **Import**.
+       - If the LUN is new, select **Format…**. In the **Format LUN** dialog, enter a **Pool name**, type the LUN's WWID to confirm, then select **Format LUN**. If the LUN holds data from another system, also confirm that you understand formatting destroys it.
+
+       The LUN appears under **Selected LUN**.
+
+    4. Check the **Pool Name**, and optionally enter a **Description**.
+    5. Select **Create Storage Pool**.
+
+    <Warning>
+    Formatting a LUN destroys everything on it. Check the WWID and the **Contents** column before you format.
+    </Warning>
+  </Tab>
+  <Tab title="iSCSI">
+    An iSCSI pool is a single LUN with a filesystem. Only one host in the cluster mounts it at a time, so it isn't shared. A second host that mounted it at the same time would corrupt it.
+
+    To add an iSCSI pool:
+
+    1. Go to **Storage** > **Storage Pools** and select **Add Storage Pool**.
+    2. Fill in the following fields:
+
+       - **Pool Name**: A name for the pool.
+       - **Type**: **iSCSI**.
+       - **Cluster**: The cluster the pool belongs to.
+       - **Portal**: The iSCSI portal, as `host:port`, for example `172.31.11.50:3260`. The port defaults to `3260`.
+       - **Target IQN**: The target's IQN, for example `iqn.2003-01.org.example:storage.lun0`.
+       - **LUN**: The LUN number. The default is `0`.
+       - **CHAP Username** and **CHAP Password (optional)**: The CHAP credentials, if the target requires them.
+
+    3. Select **Create Storage Pool**.
+    4. Attach the pool to a host:
+       1. Select the pool's name to open its detail screen.
+       2. Under **Attached host**, select the host in **Host to attach**, then select **Attach**.
+
+    To move the pool to another host, select **Detach** first, then attach it to the new host.
+  </Tab>
+</Tabs>
+
+## Step 2: Check the pool
+
+After you create the pool, each host mounts it. Check that every host mounted the pool before you place VM disks on it.
+
+To check the pool:
+
+1. Go to **Storage** > **Storage Pools**.
+
+   The pool appears in the list with its type, cluster, usage, and state. A shared pool shows **Shared** in the **Host** column.
+
+2. Select the pool's name to open its **Overview** tab.
+
+   The **Host Mounts** table lists each host with its mount state, its mount options, and whether those options comply with the pool's settings. Every host should show **mounted** and **compliant**.
+
+If a host shows **remount pending**, the host applies the pool's current mount options at its next mount. Running VMs keep running.
+
+## Configure the pool (optional)
+
+Pool settings help Talos Director place VM disks on the right pool. Set them after you create the pool.
+
+To configure the pool, select **Configure Pool** from the pool's **Actions** menu, then set any of the following:
+
+- **Purpose**: What the pool is for, such as **Database** or **Archive**. Talos Director places Kubernetes node VMs on pools marked for Kubernetes first.
+- **Storage Tier**: The pool's performance class, from **Platinum** to **Archive**. The Storage Resource Scheduler uses the tier to place VMs.
+- **Rated IOPS** and **Throughput (MB/s)**: The pool's expected performance.
+- **Replication Settings**: Whether your storage system replicates the pool to a disaster recovery site, with its type, target, RPO, and RTO. VMs that require replication are placed only on replicated pools.
