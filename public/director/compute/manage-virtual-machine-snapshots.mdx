@@ -1,0 +1,68 @@
+---
+title: Manage Virtual Machine Snapshots
+description: Take, revert to, delete, and place legal holds on virtual machine snapshots in Talos Director.
+---
+
+import DirectorLimitedAvailability from '/snippets/director-limited-availability.mdx';
+
+<DirectorLimitedAvailability />
+
+A snapshot saves a virtual machine's (VM's) disks at a point in time, and optionally its memory. Take a snapshot before a risky change, such as a kernel update or a software upgrade. If the change goes wrong, revert the VM to the snapshot. If the change works, delete the snapshot.
+
+This page shows how to take, revert to, delete, and hold a snapshot from the Talos Director console.
+
+<Note>
+A snapshot stays on the same storage as the VM, so it's lost if that storage or host is lost. To keep a copy that survives the loss of the host, [back up the VM](/director/compute/back-up-and-restore-a-virtual-machine).
+</Note>
+
+## Before you begin
+
+Ensure you have a role that grants the **VMs - Snapshot** permission (`vms:snapshot`). The built-in **Administrator**, **Operator**, **VM Admin**, **Project administrator**, and **Project member** roles grant it.
+
+## Take a snapshot
+
+The **Create Snapshot** dialog saves the VM's current state under a name you choose.
+
+To take a snapshot:
+
+1. Go to **Compute** > **Virtual Machines** and select the VM's name.
+2. Select **Protection** > **Snapshots**.
+
+   The tab shows how many snapshots the VM has and its maximum, for example **0 of 16**. When the VM reaches the maximum, delete a snapshot before you create another.
+
+3. Select **Create Snapshot**, then fill in the following fields:
+
+   - **Name**: A name that's unique within this VM, for example `before-kernel-update`. The console suggests the current date and time.
+   - **Description (optional)**: What the snapshot is for.
+   - **Include memory state (optional)**: Saves the VM's memory (RAM) as well as its disks. A snapshot with memory is larger and slower to take.
+   - **Reason (optional)**: Why you took the snapshot.
+
+4. Select **Create**.
+
+The snapshot appears in the list with its name, whether it captured memory, its state, its retention, its size, and when it was created.
+
+## Revert to a snapshot
+
+Reverting returns the VM's disks to the snapshot and discards every change made after it. You can't undo a revert.
+
+To revert the VM to a snapshot:
+
+1. If the guest must shut down cleanly, power off the VM first. A revert can interrupt a running VM.
+2. On the **Snapshots** tab, select **Revert** on the snapshot's row.
+3. In the **Revert to Snapshot** dialog, confirm the revert.
+
+## Delete a snapshot
+
+Delete a snapshot once you no longer need it, such as after a change works. Deleting merges the snapshot's disk changes into the previous layer and removes the restore point. You can't undo a delete.
+
+To delete a snapshot, select the delete icon on the snapshot's row, then select **Delete** in the **Delete Snapshot** dialog.
+
+The console refuses to delete a snapshot under a legal hold. To lock a snapshot this way, see [Place a legal hold on a snapshot](#place-a-legal-hold-on-a-snapshot).
+
+## Place a legal hold on a snapshot
+
+A legal hold locks a snapshot so that no one can delete it, or revert past it, until the hold is released. Use a hold to keep a snapshot as evidence, or to protect a known-good state.
+
+To place a legal hold, select the hold icon on the snapshot's row.
+
+To release a legal hold, select **Release hold** on the snapshot's row. Releasing a hold needs a role that manages backups, such as the built-in **Administrator** or **Backup Admin** role. The audit log records every release.
