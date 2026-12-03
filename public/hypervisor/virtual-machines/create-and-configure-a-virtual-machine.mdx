@@ -5,8 +5,8 @@ description: The settings in a VirtualMachineConfig document, including power st
 
 import { version } from '/snippets/custom-variables.mdx';
 
-{/* TODO: Writable disks (type: disk) are documented from the v1.15.0-alpha.1 source and release notes and are untested on a host. A disk provisioned fromImage is not supported yet; document it when it lands. */}
-{/* TODO: UEFI boots on amd64 (tested 2026-10-10 on a hypervisor host). Secure boot and UEFI on arm64 are untested. */}
+{/* TODO: Tested on 2026-11-30 on an arm64 c6g.metal AWS host running v1.15.0-beta.1: writable disks (blank and from a raw image, compressed images rejected), pool copies of CD-ROM images, empty CD-ROM drives, bridge attachment and the attachment mismatch error, arm64 profiles, the HPET on arm64, bios on arm64, the PID limit, cloud-init in a pool, files kept after removal, and host shutdown. Untested: trustGuestRxFilters (needs IPv6), the amd64 profiles and timers, and macvtap reachability from the host. */}
+{/* TODO: UEFI boots on amd64 (tested 2026-10-10) and arm64 (tested 2026-11-30 on v1.15.0-beta.1). Secure boot is untested. */}
 
 Each virtual machine is described by a [`VirtualMachineConfig`](../../talos/v1.15/reference/configuration/hypervisor/virtualmachineconfig) document in the host's machine configuration. Talos creates the virtual machine from the document and keeps it matching the document.
 
@@ -16,7 +16,7 @@ This page describes each setting in the document, how to check a virtual machine
 
 ## Example configuration
 
-The following document describes a virtual machine named `vm1`. It has two virtual CPUs and 2 GiB of memory, boots from an ISO in the content library `images`, has its serial console enabled, and connects to the host link `eth0`:
+The following document describes a virtual machine named `vm1`. It has two virtual CPUs and 2 GiB of memory, boots from an ISO in the content library `images`, which Talos copies into the storage pool `pool1`, has its serial console enabled, and connects to the host link `eth0`:
 
 ```yaml
 apiVersion: v1alpha1
@@ -32,6 +32,7 @@ firmware:
 disks:
   - name: install
     type: cdrom
+    pool: pool1
     bootOrder: 1
     provision:
       fromImage:
@@ -94,6 +95,8 @@ cpu:
 
 To choose which host CPUs to pin, see <a href={`../../talos/v1.15/configure-your-talos-cluster/system-configuration/numa`}>NUMA Topology and VM Placement</a>.
 
+Talos caps the total number of processes and threads that all virtual machines on a host can use, so they don't run the host out of process IDs. The cap is the smaller of the `kernel.pid_max` and `kernel.threads-max` sysctls, minus 100.
+
 ### Memory
 
 The `memory.size` field sets how much memory the guest has when it boots, such as `2GiB`. The other memory settings are optional:
@@ -126,11 +129,13 @@ To boot the guest with secure boot, set `firmware.secureBoot.enabled` to `true`.
 
 ### Hardware profile
 
-The `profile` field sets the hardware the guest sees: its machine type, which is the emulated chipset, and its CPU model. Talos includes three profiles on amd64 hosts:
+The `profile` field sets the hardware the guest sees: its machine type, which is the emulated chipset, and its CPU model. Talos uses the following hardware profiles:
 
-- `host`, the default when `profile` is not set, uses the `q35` machine type and a CPU model that matches the host's CPU, with libvirt's `host-model` mode.
-- `passthrough` uses the `q35` machine type and shows the guest the host's CPU as it is, with libvirt's `host-passthrough` mode.
-- `legacy` uses the older `pc-i440fx-9.2` machine type and the basic `kvm64` CPU model, for guests that need a traditional PC chipset.
+- `host`, the default when `profile` is not set, uses the `q35` machine type and a CPU model that matches the host's CPU, with libvirt's `host-model` mode. On arm64 hosts, it is the same as `passthrough`.
+- `passthrough` uses the `q35` machine type, or `virt` on arm64 hosts, and shows the guest the host's CPU as it is, with libvirt's `host-passthrough` mode.
+- `legacy` (amd64 hosts only) uses the older `pc-i440fx-9.2` machine type and the basic `kvm64` CPU model, for guests that need a traditional PC chipset.
+
+On amd64 hosts, the included profiles turn off the emulated HPET timer. A guest that needs one can use a [custom profile](#custom-profiles) that turns it on.
 
 For example, the following setting gives a guest the host's CPU as it is:
 
@@ -164,13 +169,17 @@ cpu:
 The document has the following fields:
 
 - `name` is the name that virtual machines use in their `profile` field. The names `host`, `legacy`, and `passthrough`, and names that start with `compat-`, are reserved.
-- `machine` is `q35`, `pc`, or a versioned machine type that starts with `pc-q35-` or `pc-i440fx-`, such as `pc-q35-9.2`. A versioned machine type keeps the guest's hardware the same when QEMU is updated, while `q35` and `pc` follow the newest version.
+- `machine` is `q35`, `pc`, or a versioned machine type that starts with `pc-q35-` or `pc-i440fx-`, such as `pc-q35-9.2`. On arm64 hosts, it is `virt` or a versioned machine type that starts with `virt-`. A versioned machine type keeps the guest's hardware the same when QEMU is updated, while `q35`, `pc`, and `virt` follow the newest version.
 - `cpu.mode` is `host-model`, `host-passthrough`, or `custom`. The other `cpu` fields work only with `custom`:
   - `model` names the CPU model, and is required.
   - `fallback` is `forbid`, the default, or `allow`. With `allow`, libvirt can use a different CPU model if the host cannot provide the one named.
   - `features` turns individual CPU features on or off. Each entry has a `name` and a `policy`: `require`, `disable`, `optional`, `force`, or `forbid`. For what each policy does, see the [libvirt CPU model documentation](https://libvirt.org/formatdomain.html#cpu-model-and-topology).
+- `timers` sets the timers the guest sees. These timers exist only on amd64 hosts. It has three fields:
+  - `hpet.enabled` adds an emulated HPET timer. It is `false` by default. On an arm64 host, a profile with the HPET turned on can't be used, and a virtual machine that uses it waits at the `pending` stage.
+  - `rtc.tickPolicy` sets how the guest receives clock ticks it missed. With `catchup`, the default, they arrive faster until the guest catches up. With `delay`, they arrive at the normal rate.
+  - `pit.tickPolicy` sets the same for the PIT timer. With `delay`, the default, missed ticks arrive at the normal rate. With `discard`, they are dropped.
 
-Talos checks only that the document is valid. It does not check that the host's CPU supports the model or features.
+Talos checks only that the document is valid, not that the host's CPU supports the model or features. A profile whose machine type doesn't match the host's architecture, such as `q35` on an arm64 host, can't be used on that host.
 
 To list the profiles available on a host, including custom ones, run the following command, replacing `<host-ip>` with the host's IP address:
 
@@ -183,14 +192,17 @@ talosctl get virtualmachineprofilespecs --nodes <host-ip>
 Each entry in `disks` attaches a disk to the virtual machine. The `type` field sets the kind of disk:
 
 - `disk`, the default, is a writable disk stored in a storage pool.
-- `cdrom` is a read-only CD-ROM that attaches an image from a content library.
+- `cdrom` is a read-only CD-ROM drive, loaded with a copy of a content library image or left empty.
 
 Every disk has the following fields:
 
 - `name` identifies the disk within the virtual machine. It can contain only ASCII letters, digits, and hyphens, and can be up to 63 characters long.
 - `bootOrder` sets the disk's place in the boot order, lowest first. Each value must be unique within the virtual machine. Set it on the disk the guest boots from.
+- `provision` sets how the disk starts. `blank` creates it empty, and `fromImage` copies a file from a content library. Set exactly one of them.
 
 To install an operating system, attach the installer ISO as a CD-ROM and a writable disk to install it to. Any ISO built for the host's processor architecture works, because a virtual machine runs on the same architecture as its host.
+
+Removing a disk or a virtual machine doesn't delete its disk files. The files stay in the storage pool. If a disk with the same virtual machine name and disk name is added to the same pool later, it uses the existing file. To see the files in a pool, see [Check the files in a storage pool](../storage/create-a-storage-pool#check-the-files-in-a-storage-pool).
 
 #### Writable disks
 
@@ -208,23 +220,44 @@ disks:
 The fields work as follows:
 
 - `pool` names the storage pool that stores the disk. The pool must be declared in the host's machine configuration. To declare one, see [Create a storage pool](../storage/create-a-storage-pool).
-- `size` sets the size of the disk, such as `20GiB`.
-- `provision.blank` creates the disk empty. A writable disk cannot be created from a content library image.
+- `size` sets the size of the disk, such as `20GiB`. It is required.
+- `provision.blank` creates the disk empty, and `provision.fromImage` creates it from a disk image, as described in [Writable disks from an image](#writable-disks-from-an-image).
 - `format` sets the file format of the disk, `qcow2` by default or `raw`.
 - `bus` sets the controller the disk connects to, `virtio` by default, or `scsi` or `sata`. A guest without virtio drivers needs `sata`.
 
-Talos stores the disk as a file named `<vm-name>__<disk-name>.<format>` in the pool. The file is kept when the disk or the virtual machine is removed, and a disk with the same virtual machine name and disk name in the same pool attaches the existing file again.
+Talos stores an empty disk as a file named `<vm-name>__<disk-name>.<format>` in the pool.
 
 The size of a disk can only grow. A larger `size` takes effect the next time no running virtual machine uses the disk, and a smaller `size` is ignored.
 
+#### Writable disks from an image
+
+A writable disk can start as a copy of a disk image in a content library, such as a cloud image of a Linux distribution:
+
+```yaml
+disks:
+  - name: root
+    pool: pool1
+    size: 20GiB
+    bootOrder: 1
+    provision:
+      fromImage:
+        library: images
+        file: ubuntu-24.04.qcow2
+```
+
+The image needs to be an uncompressed raw or qcow2 file without a backing file. Talos doesn't accept compressed files, such as `.gz`, `.xz`, and `.zst` files, or other formats, such as VMDK, VHDX, and VDI. The `size` needs to be at least the image's virtual size, and the pool's filesystem needs to support `user.*` extended attributes.
+
+Talos copies the image once, into a file named `<vm-name>__<disk-name>.img` in the pool. After that, the disk no longer depends on the library, so changing `file` or `digest`, or deleting the image, leaves the disk as it is. A larger `size` grows the disk, and the guest's filesystem is then grown from inside the guest.
+
 #### CD-ROM disks
 
-A CD-ROM disk attaches an image from a content library, read-only:
+A CD-ROM drive is loaded with a copy of an image from a content library:
 
 ```yaml
 disks:
   - name: install
     type: cdrom
+    pool: pool1
     bootOrder: 1
     provision:
       fromImage:
@@ -235,10 +268,25 @@ disks:
 
 The fields work as follows:
 
+- `pool` names the storage pool that stores the copy of the image. It is required, and the pool must be declared in the host's machine configuration.
 - `provision.fromImage` names the content library and the file in it. The library must be declared in the host's machine configuration. The optional `digest` pins the file to a checksum. See [Upload and manage images](../storage/upload-and-manage-images#pin-an-image-to-a-digest).
-- `bus` sets the controller the disk connects to. A CD-ROM uses `sata` by default, and can also use `scsi`. It cannot use `virtio` or `nvme`.
+- `bus` sets the controller the disk connects to. A CD-ROM uses `sata` by default on amd64 hosts and `scsi` on arm64 hosts. It cannot use `virtio` or `nvme`.
 
-The image is used in place in the library, not copied. A CD-ROM disk does not accept `pool`, `size`, `format`, or `provision.fromImage.mode`.
+Talos copies the image into the pool before the virtual machine starts, and the virtual machine uses the copy. Once the copy is complete, deleting the file from the library doesn't affect it.
+
+Talos makes a new copy when `file` or `digest` changes, or, for a disk without a `digest`, when the name points at a different file in the library. A running virtual machine is turned off while Talos makes the copy, then started again. Old copies stay in the pool.
+
+A CD-ROM drive can also be left empty:
+
+```yaml
+disks:
+  - name: media
+    type: cdrom
+    provision:
+      blank: {}
+```
+
+An empty drive doesn't take a `pool`. Switching a drive between empty and loaded restarts the virtual machine.
 
 ### Consoles
 
@@ -285,10 +333,40 @@ networking:
 ```
 
 - `name` identifies the interface within the virtual machine. It is not the device name inside the guest, which the guest operating system chooses.
-- `link` is the name or alias of an Ethernet link on the host, such as a physical interface, a bond, or a VLAN. It can be up to 15 characters long.
+- `link` is the name or alias of an Ethernet link on the host, such as a physical interface, a bond, a VLAN, or, with the `bridge` attachment, a bridge. It can be up to 15 characters long.
 - `hardwareAddr` sets the interface's MAC address. It must be a unicast address.
+- `attachment` sets how the interface connects to the host link, `macvtap` by default or `bridge`. If the link doesn't match the attachment, the virtual machine doesn't start, and the `ERROR` column of its [status](#virtual-machine-status) names the link.
+- `trustGuestRxFilters` lets the guest set the receive filters of a `macvtap` interface, as described in [IPv6 with macvtap](#ipv6-with-macvtap). It is `false` by default.
 
-The interface connects to the host link through macvtap, so the guest appears on that network as a separate machine. Virtual machines on the same link can reach each other, but the host cannot reach them through that link's address.
+The following sections describe the two attachments, IPv6 with `macvtap`, and the interface's MAC address.
+
+#### Connect with macvtap
+
+With `macvtap`, the default, the guest connects directly to the host link and appears on the network as a separate machine. Virtual machines on the same link can reach each other, but the host can't reach them through that link.
+
+The link can't be a member of a bridge or a bond.
+
+#### Connect with a bridge
+
+With `bridge`, the guest connects to a bridge on the host, like a port on a switch, so the host and the other devices on the bridge can reach it. The bridge is declared with a <a href={`../../talos/v1.15/reference/configuration/network/bridgeconfig`}>`BridgeConfig`</a> document, and `link` names it:
+
+```yaml
+networking:
+  interfaces:
+    - name: nic0
+      link: br0
+      attachment: bridge
+```
+
+Guest traffic on the bridge goes through the host's <a href={`../../talos/v1.15/networking/ingress-firewall`}>ingress firewall</a>. If the firewall's default action is `block`, that traffic is dropped.
+
+#### IPv6 with macvtap
+
+By default, a `macvtap` interface passes only broadcast traffic and traffic for the guest's own MAC address. IPv6 neighbor discovery, router advertisements, and DHCPv6 don't reach the guest, so IPv6 address setup doesn't work.
+
+Setting `trustGuestRxFilters: true` lets this traffic through. It also lets the guest change the interface's MAC address and turn on promiscuous or all-multicast mode, which affects the host link and the other guests on it.
+
+#### MAC address
 
 By default, the MAC address is based on the virtual machine and interface names. It does not depend on the host, so virtual machines with the same names on different hosts get the same address. Set `hardwareAddr` when:
 
@@ -298,14 +376,14 @@ By default, the MAC address is based on the virtual machine and interface names.
 
 ### Guest setup with cloud-init
 
-The `guest.cloudInit` section passes settings to the guest for its first boot, so the guest can set itself up without manual steps. Talos packs the settings into a small ISO labeled `CIDATA`, stores it in a content library as `cloud-init-<hash>.iso`, and attaches it to the virtual machine as a CD-ROM. The guest reads it with cloud-init. Talos replaces the ISO when the settings change, which restarts a running guest, and deletes it when the virtual machine is removed.
+The `guest.cloudInit` section passes settings to the guest for its first boot, so the guest can set itself up without manual steps. Talos packs the settings into a small ISO labeled `CIDATA`, stores it in a storage pool as `cloud-init-<hash>.iso`, and attaches it to the virtual machine as a CD-ROM. The guest reads it with cloud-init. Talos replaces the ISO when the settings change, which restarts a running guest, and deletes it when the virtual machine is removed.
 
 The following example sets the guest's hostname, an administrator account, and a fixed IP address:
 
 ```yaml
 guest:
   cloudInit:
-    library: images
+    pool: pool1
     metaData: |
       instance-id: vm1-001
       local-hostname: vm1
@@ -324,7 +402,7 @@ guest:
           gateway4: 192.168.1.1
 ```
 
-- `library` names the content library that stores the ISO. It is required, and the library must be declared in the host's machine configuration.
+- `pool` names the storage pool that stores the ISO. It is required, and the pool must be declared in the host's machine configuration.
 - `metaData` holds the guest's identity. Include an `instance-id`: cloud-init uses it to tell a reboot from a new virtual machine. Changing it makes the guest run its setup again. Without it, changes to `userData` may not take effect.
 - `userData` holds what to set up. For most Linux distributions, this is a cloud-config document that starts with `#cloud-config`. For a Talos Linux guest, it is the guest's machine configuration.
 - `networkConfig` holds network settings, for guests that cannot get them over DHCP.
@@ -333,7 +411,7 @@ At least one of `metaData`, `userData`, and `networkConfig` must be set, and tog
 
 A Talos Linux guest reads these settings only when it boots the `nocloud` image from Image Factory, not the `metal` image. It uses them as follows:
 
-- `userData` is the guest's machine configuration. A document that starts with `#cloud-config` is ignored. Without a machine configuration, the guest keeps waiting for one and does not enter maintenance mode.
+- `userData` is the guest's machine configuration. A document that starts with `#cloud-config` is ignored, and the guest boots into maintenance mode.
 - The hostname in `metaData` is applied only when `networkConfig` is also set.
 
 For more on how a Talos Linux machine uses these settings, see <a href={`../../talos/v1.15/platform-specific-installations/cloud-platforms/nocloud`}>NoCloud</a>.
@@ -351,8 +429,10 @@ If a change alters a running virtual machine's definition, Talos replaces the vi
 
 Talos stops a running virtual machine when it can no longer build its definition. For example, this happens when:
 
-- A disk's content library file is removed, or no longer matches its pinned digest.
+- A CD-ROM disk's image changes. The virtual machine starts again once Talos has copied the new image.
 - The host link named in `link` no longer exists.
+
+Deleting a file from the content library doesn't stop a virtual machine whose copy is complete.
 
 ## Check a virtual machine's status
 
@@ -373,7 +453,7 @@ The `STAGE` column shows the progress:
 - `unknown` means Talos has not seen the virtual machine in libvirt yet.
 - `pending` means Talos is still starting or stopping the virtual machine, or is waiting for something on the host, such as a host link or a disk that is not ready.
 - `ready` means the virtual machine is in its declared state.
-- `error` means something stops the virtual machine from reaching its declared state. For example, a writable disk is set to be provisioned from an image, the host link is not an Ethernet link, the power state is not supported, or the name is already used by a libvirt domain that Talos did not create.
+- `error` means something stops the virtual machine from reaching its declared state. For example, the host link isn't an Ethernet link or doesn't match the interface's `attachment`, the power state isn't supported, or a libvirt domain that Talos didn't create already uses the name.
 
 The `ADDRESSES` column shows the guest's IP addresses. Talos reads them from the QEMU guest agent, so the column stays empty for a guest that does not run it.
 
@@ -390,9 +470,9 @@ talosctl get virtualmachinediskstatuses --nodes <host-ip>
 The output has the following columns:
 
 - `MACHINE` and `DISK` name the virtual machine and the disk.
-- `POOL` is the storage pool that holds a writable disk. It is empty for a CD-ROM.
+- `POOL` is the storage pool that holds the disk, or the copy of a CD-ROM's image. It is empty for an empty CD-ROM drive.
 - `PHASE` is `ready` once the disk can be attached.
-- `SOURCE` is the file on the host that the disk is attached from.
+- `SOURCE` is the file in the pool that the disk is attached from.
 - `ERROR` explains why a disk is not ready, for example because its content library file is missing or does not match its pinned digest.
 
 A virtual machine with a disk that is not ready does not start, and a running one is stopped.
@@ -449,11 +529,13 @@ To see the overrides in place, run:
 talosctl get virtualmachinepoweroverrides --nodes <host-ip>
 ```
 
+When the host reboots, shuts down, or upgrades, Talos first asks each running guest to shut down, pressing its power button every 30 seconds. Talos waits up to 10 minutes, and turns off any guest that is still running just before then.
+
 The `reboot` command does not change the power state. A graceful reboot does not apply a change of [hardware profile](#hardware-profile), but `--graceful=false` does, because Talos starts the virtual machine again from its current definition.
 
 ## Remove a virtual machine
 
-To remove a virtual machine, delete its document with a patch. Talos turns the virtual machine off immediately and removes it from libvirt. Its most recent console output stays readable with `talosctl logs --kind=vm`.
+To remove a virtual machine, delete its document with a patch. Talos turns the virtual machine off immediately and removes it from libvirt. Its most recent console output stays readable with `talosctl logs --kind=vm`. Its disks and the copies of its CD-ROM images stay in their storage pools, and its cloud-init ISO is deleted.
 
 Run the following command to create `vm1-delete.yaml`, a patch that deletes the `vm1` document:
 
