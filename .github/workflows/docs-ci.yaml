@@ -1,19 +1,13 @@
 name: Docs CI
 
+# Runs on every PR so that `docs-checks` can be a required status check: a
+# workflow skipped by a `paths:` filter never reports, and a required check that
+# never reports blocks the merge forever. Instead, the first step works out
+# whether the PR touches anything these checks cover, and the job passes
+# straight away when it doesn't.
 on:
   pull_request:
-    paths:
-      - "public/**"
-      - "omni/**"
-      - "talos/**"
-      - "**/*.md"
-      - "**/*.mdx"
-      - "**/*.yaml"
-      - "Makefile"
-      - "tools/docs-gen/**"
-      - "tools/docs-validate/**"
-      - "tools/frontmatter-check/**"
-      - "tools/canonical-gen/**"
+
 jobs:
   docs-checks:
     runs-on: ubuntu-latest
@@ -25,7 +19,24 @@ jobs:
           # Full history so the style checker can diff against the PR base branch.
           fetch-depth: 0
 
+      - name: Check whether the PR changes anything these checks cover
+        id: changes
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        # Keep this pattern in step with the paths the checks below read: the
+        # content folders, Markdown and MDX anywhere, the nav YAML files, the
+        # Makefile, and the tools these checks build.
+        run: |
+          pattern='^(public|omni|talos)/|\.mdx?$|\.yaml$|^Makefile$|^tools/(docs-gen|docs-validate|frontmatter-check|canonical-gen)/'
+          if git diff --name-only "origin/${BASE_REF}...HEAD" | grep -qE "$pattern"; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "No docs, nav, or docs tooling changes; skipping the docs checks." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Install Go
+        if: steps.changes.outputs.run == 'true'
         uses: actions/setup-go@v5
         with:
           # Read the version from go.mod so the installed toolchain can't drift
@@ -37,27 +48,34 @@ jobs:
           go-version-file: tools/frontmatter-check/go.mod
 
       - name: Check broken links
+        if: steps.changes.outputs.run == 'true'
         run: make broken-links
 
       - name: Validate nav configs match content directories
+        if: steps.changes.outputs.run == 'true'
         run: make validate-docs-nav
 
       - name: Check canonical links
+        if: steps.changes.outputs.run == 'true'
         run: make canonical-links-check
 
       - name: Check required frontmatter fields on changed files
+        if: steps.changes.outputs.run == 'true'
         run: make check-frontmatter-changed FRONTMATTER_CHECK_BASE=origin/${{ github.base_ref }}
 
       - name: Build style checker image
+        if: steps.changes.outputs.run == 'true'
         run: make build-style-check-container
 
       - name: Check documentation style on changed files
+        if: steps.changes.outputs.run == 'true'
         run: make style-check-changed STYLE_CHECK_BASE=origin/${{ github.base_ref }} STYLE_CHECK_ARGS="-format github"
         # Non-blocking for now (large legacy backlog): findings show as PR
         # annotations but don't fail the build. Remove this line to enforce.
         continue-on-error: true
 
       - name: Generate docs.json (must be committed)
+        if: steps.changes.outputs.run == 'true'
         # Built from the in-tree source rather than the published container, so
         # a PR that changes the generator is checked against its own version.
         run: |
