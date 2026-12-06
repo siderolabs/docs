@@ -10,11 +10,15 @@ import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
 
 <VersionWarningBanner />
 
+import { release_v1_13 } from '/snippets/custom-variables.mdx';
+
 ## Creating a cluster via the CLI
 
 In this guide we will create an HA Kubernetes cluster with 1 worker node.
-We assume existing [Blob Storage](https://docs.microsoft.com/en-us/azure/storage/blobs/), and some familiarity with Azure.
-If you need more information on Azure specifics, please see the [official Azure documentation](https://docs.microsoft.com/en-us/azure/).
+We assume existing [Blob Storage](https://learn.microsoft.com/en-us/azure/storage/blobs/), and some familiarity with Azure.
+If you need more information on Azure specifics, please see the [official Azure documentation](https://learn.microsoft.com/en-us/azure/).
+
+For details on how Talos discovers its configuration, network settings, and external IPs on Azure, see [Microsoft Azure](../../learn-more/talos-platform-configuration#microsoft-azure).
 
 ### Environment setup
 
@@ -43,18 +47,32 @@ export CONNECTION=$(az storage account show-connection-string \
 
 ### Create the image
 
-First, download the Azure image from [Image Factory](https://factory.talos.dev/).
-Once downloaded, untar with `tar -xvf /path/to/azure-amd64.tar.gz`
+Download the Azure image from [Image Factory](https://factory.talos.dev/) and decompress it:
+
+<CodeBlock lang="sh">
+{`curl -L https://factory.talos.dev/image/376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba/${release_v1_13}/azure-amd64.vhd.xz | xz -d > talos-azure.vhd`}
+</CodeBlock>
+
+The image is a fixed-size VHD, which is the format Azure requires, so no conversion is needed.
+
+The schematic ID in the URL above produces an image without any system extensions.
+If you need system extensions, create your own schematic in [Image Factory](../../learn-more/image-factory) and replace the schematic ID in the URL.
+
+<Note>
+  For Arm64 virtual machines, download `azure-arm64.vhd.xz` instead.
+  Azure Arm64 virtual machines only support Generation 2 images, so pass `--hyper-v-generation V2` when you [register the image](#register-the-image).
+</Note>
 
 #### Upload the VHD
 
-Once you have pulled down the image, you can upload it to blob storage with:
+Once you have pulled down the image, upload it to blob storage as a page blob:
 
 ```bash
 az storage blob upload \
   --connection-string $CONNECTION \
   --container-name $STORAGE_CONTAINER \
-  -f /path/to/extracted/talos-azure.vhd \
+  --type page \
+  -f ./talos-azure.vhd \
   -n talos-azure.vhd
 ```
 
@@ -71,6 +89,8 @@ az image create \
 ```
 
 ### Network infrastructure
+
+Next, create the network resources for the cluster.
 
 #### Virtual networks and security groups
 
@@ -125,21 +145,36 @@ az network nsg rule create \
   --direction inbound
 ```
 
+<Note>
+  Virtual networks created with recent Azure APIs use private subnets by default, so virtual machines without a public IP have no outbound internet access.
+  Talos needs outbound access to pull container images.
+  Every virtual machine in this guide has a public IP, which provides outbound access.
+  If you create nodes without a public IP, attach a [NAT gateway](https://learn.microsoft.com/en-us/azure/nat-gateway/nat-overview) to the subnet:
+
+  ```bash
+  az network public-ip create -g $GROUP -n talos-nat-ip --sku Standard --allocation-method static
+  az network nat gateway create -g $GROUP -n talos-nat --public-ip-addresses talos-nat-ip
+  az network vnet subnet update -g $GROUP --vnet-name talos-vnet -n talos-subnet --nat-gateway talos-nat
+  ```
+</Note>
+
 #### Load balancer
 
-We will create a public ip, load balancer, and a health check that we will use for our control plane.
+We will create a public IP, load balancer, and a health check that we will use for our control plane.
 
 ```bash
 # Create public ip
 az network public-ip create \
   --resource-group $GROUP \
   --name talos-public-ip \
+  --sku Standard \
   --allocation-method static
 
 # Create lb
 az network lb create \
   --resource-group $GROUP \
   --name talos-lb \
+  --sku Standard \
   --public-ip-address talos-public-ip \
   --frontend-ip-name talos-fe \
   --backend-pool-name talos-be-pool
@@ -175,6 +210,7 @@ for i in $( seq 0 1 2 ); do
   az network public-ip create \
     --resource-group $GROUP \
     --name talos-controlplane-public-ip-$i \
+    --sku Standard \
     --allocation-method static
 
   # Create nic
@@ -184,19 +220,18 @@ for i in $( seq 0 1 2 ); do
     --vnet-name talos-vnet \
     --subnet talos-subnet \
     --network-security-group talos-sg \
-    --public-ip-address talos-controlplane-public-ip-$i\
+    --public-ip-address talos-controlplane-public-ip-$i \
     --lb-name talos-lb \
     --lb-address-pools talos-be-pool
 done
-
-# NOTES:
-# Talos can detect PublicIPs automatically if PublicIP SKU is Basic.
-# Use `--sku Basic` to set SKU to Basic.
 ```
+
+Azure retired Basic SKU public IPs, so this guide uses Standard SKU public IPs.
+Talos might not detect the public IPs attached to the control plane NICs automatically, so the next step adds them to the certificate SANs of the control plane nodes.
 
 ### Cluster configuration
 
-With our networking bits setup, we'll fetch the IP for our load balancer and create our configuration files.
+With our networking bits setup, we'll fetch the public IPs of the load balancer and the control plane nodes, and create our configuration files.
 
 ```bash
 LB_PUBLIC_IP=$(az network public-ip show \
@@ -205,18 +240,25 @@ LB_PUBLIC_IP=$(az network public-ip show \
               --query "ipAddress" \
               --output tsv)
 
-talosctl gen config talos-k8s-azure-tutorial https://${LB_PUBLIC_IP}:6443
+CONTROL_PLANE_IPS=$(for i in $( seq 0 1 2 ); do
+  az network public-ip show \
+    --resource-group $GROUP \
+    --name talos-controlplane-public-ip-$i \
+    --query "ipAddress" \
+    --output tsv
+done | paste -sd, -)
+
+talosctl gen config talos-k8s-azure-tutorial https://${LB_PUBLIC_IP}:6443 \
+  --additional-sans ${LB_PUBLIC_IP},${CONTROL_PLANE_IPS}
 ```
 
 ### Compute creation
 
-We are now ready to create our azure nodes.
+We are now ready to create our Azure nodes.
 Azure allows you to pass Talos machine configuration to the virtual machine at bootstrap time via
 `user-data` or `custom-data` methods.
 
-Talos supports only `custom-data` method, machine configuration is available to the VM only on the first boot.
-
-#### Manual image upload
+Talos supports only the `custom-data` method, and the machine configuration is available to the VM only on the first boot.
 
 ```bash
 # Create availability set
@@ -242,20 +284,21 @@ for i in $( seq 0 1 2 ); do
 done
 
 # Create worker node
-  az vm create \
-    --name talos-worker-0 \
-    --image talos \
-    --vnet-name talos-vnet \
-    --subnet talos-subnet \
-    --custom-data ./worker.yaml \
-    -g $GROUP \
-    --admin-username talos \
-    --generate-ssh-keys \
-    --verbose \
-    --boot-diagnostics-storage $STORAGE_ACCOUNT \
-    --nsg talos-sg \
-    --os-disk-size-gb 20 \
-    --no-wait
+az vm create \
+  --name talos-worker-0 \
+  --image talos \
+  --vnet-name talos-vnet \
+  --subnet talos-subnet \
+  --custom-data ./worker.yaml \
+  -g $GROUP \
+  --admin-username talos \
+  --generate-ssh-keys \
+  --verbose \
+  --boot-diagnostics-storage $STORAGE_ACCOUNT \
+  --nsg talos-sg \
+  --public-ip-sku Standard \
+  --os-disk-size-gb 20 \
+  --no-wait
 
 # NOTES:
 # `--admin-username` and `--generate-ssh-keys` are required by the az cli,
