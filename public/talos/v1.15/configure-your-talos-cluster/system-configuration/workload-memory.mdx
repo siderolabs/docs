@@ -1,0 +1,106 @@
+---
+title: "Workload Memory Limits"
+description: "Split host memory between Kubernetes pods, Talos containers and virtual machines."
+canonical: https://docs.siderolabs.com/talos/v1.15/configure-your-talos-cluster/system-configuration/workload-memory
+---
+
+import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
+
+<VersionWarningBanner />
+
+The [`WorkloadResourceConfig`](../../reference/configuration/runtime/workloadresourceconfig) document splits host memory between the Talos workload roots.
+`reserved.memory` stays with the host: `machined`, system services, the pod runtime and the kernel.
+Each root gets an aggregate memory ceiling out of the rest.
+
+The document limits the following roots:
+
+| Root | Cgroup | Workloads |
+| --- | --- | --- |
+| `kubepods` | `/kubepods` | Kubernetes pods |
+| `taloscontainers` | `/taloscontainers` | Containers declared with `ContainerConfig` |
+| `virtualMachines` | `/virtualmachines.partition` | Virtual machines |
+
+Unlike [CPU partitioning](./cpu-partitioning), changes apply without a reboot.
+
+## Configure limits
+
+The following example keeps 2GiB for the host and splits the rest between the roots:
+
+```yaml
+apiVersion: v1alpha1
+kind: WorkloadResourceConfig
+reserved:
+  memory: 2GiB
+kubepods:
+  memory:
+    limit: 50%
+taloscontainers:
+  memory:
+    limit: 10%
+virtualMachines:
+  memory:
+    limit: 40%
+```
+
+- A limit is either an absolute size, such as `16GiB`, or a whole percentage, such as `50%`.
+  A percentage applies to the host memory left after `reserved.memory`.
+- Percentages must not add up to more than 100%. They follow memory hotplug.
+- Every root is optional. A root without a limit is capped at the host memory minus `reserved.memory`, even without the document.
+- `reserved.memory` defaults to the kubelet's default `systemReserved.memory`: 512Mi on control plane nodes, 384Mi on workers.
+  Newly generated configurations include the document with only this value.
+- Limits are ceilings, not reservations. They bound RAM, including page cache charged to the root, but not swap or hugepages.
+- Limits on individual pods, containers and virtual machines still apply.
+
+Apply the document as a [configuration patch](./patching), replacing `NODE_IP` with the machine's address:
+
+```bash
+talosctl --nodes NODE_IP patch machineconfig --patch @workload-memory.yaml
+```
+
+Check the resolved limits in bytes:
+
+```bash
+talosctl --nodes NODE_IP get workloadmemoryspecs -o yaml
+```
+
+<Warning>
+Lowering a limit below the current usage makes the kernel reclaim memory and OOM-kill within that root.
+This can terminate containers, virtual machines and Kubernetes pods, including control plane static pods.
+</Warning>
+
+## Kubernetes pods
+
+The kubelet stays the only writer of the `kubepods` cgroup, so Talos applies the `kubepods` limit through the kubelet:
+
+- Without a `kubepods` limit, Talos passes `reserved.memory` to the kubelet as `systemReserved.memory`.
+- With a `kubepods` limit, Talos derives `systemReserved.memory` from the limit, so the kubelet applies the cap and lowers Node Allocatable.
+  Schedulable memory is the limit minus the hard eviction threshold and any hugepage capacity.
+
+Changing `reserved.memory` or the `kubepods` limit restarts the kubelet once.
+With a `kubepods` limit, each memory hotplug also restarts the kubelet once, after the change settles.
+
+With a `kubepods` limit, the machine configuration must not set:
+
+- `systemReserved.memory` or `kubeReserved.memory` in `machine.kubelet.extraConfig`, or the equivalent flags;
+- the `Static` memory manager policy.
+
+Without a `kubepods` limit, an explicit `systemReserved.memory`, the `--system-reserved` flag or a kubelet drop-in file overrides `reserved.memory`.
+Keeping them consistent is your responsibility.
+Removing the `kubepods` limit restores the original kubelet configuration.
+
+On a node without Kubernetes, the `kubepods` limit is inactive; the other limits still apply.
+
+## Kubelet reservation enforcement
+
+Talos owns `memory.max` on `/taloscontainers` and `/virtualmachines.partition`, and `pids.max` on `/system/extensions`.
+
+- With the document, kubelet `system-reserved` and `kube-reserved` enforcement on these cgroups is rejected, including the `-compressible` variants.
+- Without the document, only enforcing a memory reservation on these cgroups is rejected.
+- Reservations enforced on other cgroups still work.
+
+Kubelet drop-in directories are rejected while the document sets any limit, because Talos can't inspect their contents.
+
+## Container mode
+
+In container mode, the cgroups are nested, so Talos does not apply the limits.
+`reserved.memory` still sets the kubelet `systemReserved.memory`.

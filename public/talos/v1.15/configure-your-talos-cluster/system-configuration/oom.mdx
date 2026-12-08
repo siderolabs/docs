@@ -64,8 +64,8 @@ they are considered for killing:
 
 | Class        | Cgroups                                                                          | Killed by the default configuration                        |
 |--------------|----------------------------------------------------------------------------------|------------------------------------------------------------|
-| `Besteffort` | `kubepods/besteffort/*` — Kubernetes pods of the BestEffort QoS class             | yes, first                                                  |
-| `Burstable`  | `kubepods/burstable/*` — Kubernetes pods of the Burstable QoS class               | yes, but only if the pod cgroup has no memory limit         |
+| `Besteffort` | `kubepods/besteffort/*` — Kubernetes pods of the BestEffort QoS class; `taloscontainers/*` — containers declared with `ContainerConfig` | yes, first |
+| `Burstable`  | `kubepods/burstable/*` — Kubernetes pods of the Burstable QoS class; `virtualmachines.partition/*` — virtual machines | yes, but only if the cgroup has no memory limit |
 | `Guaranteed` | `kubepods/*` — Kubernetes pods of the Guaranteed QoS class                        | no                                                          |
 | `Podruntime` | `podruntime/*` — `containerd`, CRI shims, `kubelet`, `etcd`                       | no                                                          |
 | `System`     | `system/*` — Talos services such as `apid`, `trustd`, `udevd`, extension services | no                                                          |
@@ -77,7 +77,9 @@ The `init` cgroup (`machined` itself) is accounted as `System` when metrics are 
 but it is never considered as a kill candidate.
 
 Candidates are always the *immediate children* of the cgroups listed above.
-For Kubernetes this means a whole pod with all of its containers, and for Talos a single service.
+For Kubernetes this means a whole pod with all of its containers, and for Talos a single service, container or virtual machine.
+Virtual machines in a [CPU partitioning](./cpu-partitioning) slice are one level deeper, under `virtualmachines.partition/<slice>.partition`, and each is still a separate candidate.
+A killed container, or a killed virtual machine whose `powerState` is `running`, is restarted.
 
 ## Trigger
 
