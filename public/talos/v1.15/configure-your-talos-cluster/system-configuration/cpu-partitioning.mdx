@@ -1,0 +1,183 @@
+---
+title: "CPU Partitioning"
+description: "Split host CPUs between Talos services, Kubernetes pods, Talos containers and virtual machines."
+canonical: https://docs.siderolabs.com/talos/v1.15/configure-your-talos-cluster/system-configuration/cpu-partitioning
+---
+
+import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
+
+<VersionWarningBanner />
+
+The [`CPUPartitionConfig`](/talos/v1.15/reference/configuration/runtime/cpupartitionconfig) document bounds each Talos workload root to a set of host CPUs.
+Talos applies the policy once per boot, before the workloads it governs start.
+A change takes effect only after the next reboot.
+
+The document bounds the following roots:
+
+| Root | Workloads |
+| --- | --- |
+| `init` | `machined` and the early boot services |
+| `system` | Talos system services, such as `apid`, `trustd` and `udevd` |
+| `podruntime` | Kubernetes runtime components: `containerd`, the kubelet and `etcd` |
+| `kubepods` | Kubernetes pods |
+| `taloscontainers` | Containers declared with `ContainerConfig` |
+| `virtualMachines` | Virtual machines, optionally divided into named slices |
+
+A root left out of the document can run on every CPU.
+Roots may overlap, except for exclusive virtual machine slices.
+CPU IDs are the kernel's logical CPU numbers, SMT threads included.
+
+## Partition a Kubernetes node
+
+This use case needs no virtual machines or `libvirtd` extension.
+The following example assumes a node with online CPUs `0-7`.
+It keeps host services on CPUs `0-1` and gives pods CPUs `2-7`:
+
+```yaml
+apiVersion: v1alpha1
+kind: CPUPartitionConfig
+init:
+  cpus: "0-1"
+system:
+  cpus: "0-1"
+podruntime:
+  cpus: "0-1"
+kubepods:
+  cpus: "2-7"
+```
+
+1. Read the online CPUs and their NUMA nodes, replacing `NODE_IP` with the machine's address:
+
+   ```bash
+   talosctl --nodes NODE_IP get numa -o yaml
+   ```
+
+   See [NUMA Topology and VM Placement](/talos/v1.15/configure-your-talos-cluster/system-configuration/numa) for the inventory fields.
+
+2. Apply the document as a [configuration patch](/talos/v1.15/configure-your-talos-cluster/system-configuration/patching):
+
+   ```bash
+   talosctl --nodes NODE_IP patch machineconfig --patch @cpu-partition.yaml
+   ```
+
+   The command prints a warning that the change takes effect only after a reboot.
+
+3. Reboot the node:
+
+   ```bash
+   talosctl --nodes NODE_IP reboot
+   ```
+
+4. Check the applied policy:
+
+   ```bash
+   talosctl --nodes NODE_IP get cpupartitionstatuses -o yaml
+   ```
+
+   `ready: true` means every bounded cgroup was set and verified.
+   `kubeletReservedCPUs` lists the CPUs the kubelet reserves, `0-1` in this example.
+   On failure, `error` holds the reason.
+
+### Kubelet CPU manager
+
+Bounding `kubepods` switches the kubelet to the `static` CPU manager policy.
+Talos sets `reservedSystemCPUs` to the online CPUs outside `kubepods`, so at least one online CPU must stay outside it.
+Pods in the Guaranteed QoS class with integer CPU requests get exclusive CPUs from `kubepods`; every other pod shares the rest of `kubepods`.
+
+Talos derives these settings, so the machine configuration must not set them through `machine.kubelet.extraConfig` or `extraArgs`:
+
+- `reservedSystemCPUs` or `--reserved-cpus`;
+- a `cpuManagerPolicy` other than `static`;
+- `systemReservedCgroup`, `kubeReservedCgroup` or their flags, because the kubelet refuses them with `reservedSystemCPUs`.
+
+Talos also removes `system-reserved` and `kube-reserved` enforcement, including the `-compressible` variants, from `enforceNodeAllocatable`.
+When the configuration changes before the reboot, the kubelet keeps following the policy of the current boot and logs a warning.
+Talos discards a kubelet CPU manager state which no longer matches the policy before the kubelet starts.
+
+## Partition virtual machine CPUs
+
+Virtual machines need the `libvirtd` [system extension](/talos/v1.15/build-and-extend-talos/custom-images-and-development/system-extensions).
+The `virtualMachines` root can be divided into named, pairwise disjoint slices:
+
+```yaml
+apiVersion: v1alpha1
+kind: CPUPartitionConfig
+init:
+  cpus: "0-1"
+system:
+  cpus: "0-1"
+podruntime:
+  cpus: "0-1"
+kubepods:
+  cpus: "2-3"
+taloscontainers:
+  cpus: "0-1"
+virtualMachines:
+  cpus: "4-7"
+  slices:
+    - name: database
+      cpus: "6-7"
+      exclusive: true
+```
+
+A virtual machine selects a slice with `cpu.slice` in its `VirtualMachineConfig`:
+
+```yaml
+cpu:
+  count: 2
+  slice: database
+```
+
+- Without `cpu.slice`, a virtual machine runs on the CPUs of the root outside every slice, `4-5` in this example.
+  If the slices take every CPU of the root, such a virtual machine is rejected.
+- Host CPU pins in `cpu.topology.pinning` must stay within the CPUs of the selected slice.
+- An `exclusive` slice keeps its CPUs out of every other root, so every other root must be bounded explicitly.
+  Talos makes it a cgroup v2 partition root.
+- `shared` and `cgroup` are reserved slice names.
+- A configuration patch replaces the `slices` list as a whole.
+
+A virtual machine waits until the policy of the boot is applied.
+If the slice it selects is not part of that policy, for example because the slice was added without a reboot, it does not start.
+A running virtual machine keeps its last definition until its slice becomes available again; stop requests still reach it.
+Check the reason with:
+
+```bash
+talosctl --nodes NODE_IP get virtualmachinestatuses.hypervisor.talos.dev VM_NAME -o yaml
+```
+
+`virtualMachinePools` in `cpupartitionstatuses` lists the CPUs and cgroup of each slice, including the `shared` remainder.
+
+### Nodes without Kubernetes
+
+An exclusive slice requires every other root to be bounded, including `podruntime` and `kubepods`.
+On a node without Kubernetes, bound them to the CPUs of the host services, for example `0-1`.
+
+## Boot-time behavior
+
+Talos applies the policy once and never re-applies it:
+
+- It does not watch or repair the CPU masks after boot.
+- It never restarts or moves running processes, pods or virtual machines.
+- Adding, changing or removing the document takes effect only after a reboot.
+
+The whole policy fails if any of the following is true at boot:
+
+- A root names a CPU that is offline, for example after SMT is disabled or the machine is resized.
+- An exclusive slice names CPUs isolated with the `isolcpus` kernel argument; the kernel refuses to make it a partition root.
+- The `virtualMachines` root already runs tasks started before the policy.
+
+A failed policy does not start the kubelet, Talos containers or virtual machines.
+The Talos API stays available: fix the document, then reboot.
+Applying a document which names offline CPUs prints a warning, not an error, because the CPUs online at the next boot may differ.
+
+## Limits
+
+CPU partitioning has the following limits:
+
+- The policy sets `cpuset` masks on Talos cgroups only.
+  Kernel threads and interrupt handlers are not bounded; use kernel arguments such as `irqaffinity` for them.
+- Only exclusive slices keep other roots off their CPUs.
+  Overlapping roots share CPUs under the kernel scheduler.
+- A process which changes the cgroup masks after boot is not corrected until the next reboot.
+- CPUs brought online after boot are not added to any bounded root.
+- In container mode, Talos validates the document but applies no policy.
