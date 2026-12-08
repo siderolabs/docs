@@ -1,0 +1,56 @@
+---
+title: Create a Kubernetes Cluster
+description: Create a Kubernetes workload cluster in Talos Director by choosing its versions, zones, networking, nodes, and add-ons, then verify that the cluster is healthy and download its kubeconfig.
+---
+
+import DirectorLimitedAvailability from '/snippets/director-limited-availability.mdx';
+
+<DirectorLimitedAvailability />
+
+A Talos Director Kubernetes cluster is a set of Talos Linux virtual machines (VMs) that run on your compute clusters. The **Create Cluster** workflow provisions the control-plane nodes, the worker node pools, and the add-ons in one operation.
+
+This page walks through creating a cluster and verifying that it is healthy. For a description of every field and of the cluster detail screen, see [Kubernetes Clusters](/director/kubernetes/kubernetes-clusters).
+
+## Before you start
+
+This section describes what you need to have before you create a cluster.
+
+- Confirm that the Kubernetes management service is online. The **Kubernetes Overview** dashboard shows its status in the fleet summary tiles.
+- Confirm that the zone, or zones, where the nodes will run have enough free vCPUs, memory, and storage for every control-plane and worker node you plan to create.
+- Choose the virtual network the nodes will attach to. See [Virtual Networks](/director/networking/virtual-networks).
+- Confirm that the network has a node IP pool and a VIP IP pool with enough free addresses. The VIP pool provides the cluster's API-server endpoint and the load-balancer service addresses.
+- Choose a pod CIDR and a service CIDR. The two ranges must not overlap each other or the node network.
+
+## Create the cluster
+
+The following instructions explain how to create a cluster.
+
+1. In the left menu, select **Kubernetes** > **Clusters**.
+2. Select **+ Create Cluster**. You can also select **Create Cluster** on the **Kubernetes Overview** dashboard.
+3. Under **Cluster details**, enter a **Cluster Name** and an optional description. Select the **OS Version** and the **Kubernetes Version**.
+4. Under **Infrastructure**, select one or more zones. To place the control-plane VMs on a specific host, select a **Preferred Host**. Leave it as **Any** to let the scheduler choose.
+5. Under **Networking**, select the **Network**, the **Node IP Pool**, and the **VIP IP Pool**. Select the **CNI** and the **Load Balancer**, then enter the **Pod CIDR** and the **Service CIDR**.
+6. Under **Node configuration**, set the control-plane **Node Count**, **vCPUs**, **Memory (GB)**, and **Disk (GB)**. Use three control-plane nodes for production so that etcd keeps quorum when a node fails. Leave **Control Plane Anti-Affinity** on to keep the control-plane VMs on separate hosts.
+7. Select **Add Pool** to add a worker node pool. Enter a **Pool Name**, the **Node Count**, and the resources for each node. To let the cluster autoscaler resize the pool, enable **Enable Autoscaling** and set the **Minimum Nodes** and **Maximum Nodes**. Repeat this step to add more pools.
+8. Under **Add-ons**, select the add-ons to install. **Metrics Server** is required. You can install other add-ons later from the cluster's **Add-ons** tab.
+9. Under **Cluster settings**, choose whether to turn on **Automatic Backups** and **Deletion Protection**, and configure **Registry Mirrors** if the nodes need them.
+10. Under **Review and create**, check the configuration. Select **Back** to change a previous step.
+11. Select **Create Cluster**.
+
+## Verify the cluster
+
+The following instructions explain how to verify that the cluster is healthy.
+
+1. In the **Clusters** table, find the new cluster. Wait until its **Status** is `Ready`, its **Nodes** column shows every node as ready, and its **Health** is `Healthy`.
+2. Select the cluster name to open its detail screen.
+3. Select the **Nodes** tab and check that every control-plane and worker node is ready and has an IP address from the node IP pool.
+4. Select the **Monitoring** tab and check that each component under **System Health** is healthy.
+5. Select **Kubeconfig** to download the kubeconfig. Then run `kubectl --kubeconfig <path-to-kubeconfig> get nodes` to confirm that you can reach the cluster. Alternatively, open the **kubectl Console** from the detail screen.
+
+If the cluster does not reach `Ready`, open the **Events** tab to see what happened during provisioning, or open the **Diagnostics** tab and select **Run All Checks**.
+
+## Related pages
+
+- [Kubernetes Clusters](/director/kubernetes/kubernetes-clusters): every field in the creation workflow and the cluster detail screen.
+- [Virtual Networks](/director/networking/virtual-networks): the networks and IP pools that the cluster's nodes use.
+- [How Talos Director works](/director/overview/how-talos-director-works#virtual-machines-and-kubernetes-together): how cluster creation, upgrades, and `kubectl` access work.
