@@ -243,7 +243,7 @@ There is a hidden `talosctl debug air-gapped` command which launches two compone
 The command also writes down Talos machine configuration patch to enable the HTTP proxy and add a self-signed certificate
 to the list of trusted certificates:
 
-```shell
+```shellsession
 $ talosctl debug air-gapped --advertised-address 172.20.0.1
 2022/08/04 16:43:14 writing config patch to air-gapped-patch.yaml
 2022/08/04 16:43:14 starting HTTP proxy on :8002
@@ -440,3 +440,10 @@ Some specific parts not being a service in the Talos terms are:
   - Service-specific types and typeattributes in service policy files.
 - General:
   - `any_f_any_p` - any file or any process, the widest typeattribute.
+
+### SELinux labels in the Talos code
+
+Every label Talos applies at runtime to a process, file, mount or socket is defined in the `internal/pkg/selinux/selabel` package.
+The package is a directory of structured entries (user, role, type and level), with one entry per policy type Talos uses.
+The directory (`internal/pkg/selinux/selabel/selabel.go`) is unexported, so callers cannot modify a label, and `Labels()` returns a copy of the whole struct.
+The getters (`internal/pkg/selinux/selabel/getters.go`) let a call site read a single label without that copy.
