@@ -69,6 +69,43 @@ link: enp0s2
 
 Virtual IP's can also be configured on a logical link (such as a VLAN); just update the configuration accordingly.
 
+## Advertise a VIP through BGP
+
+A Layer2 VIP can also serve as an election-backed BGP route.
+Place the VIP on a dummy link without addresses and advertise that link from a [native BGP](../bgp/overview) instance on each control plane node:
+
+```yaml
+apiVersion: v1alpha1
+kind: DummyLinkConfig
+name: viplo
+---
+apiVersion: v1alpha1
+kind: Layer2VIPConfig
+name: 10.0.50.1
+link: viplo
+---
+apiVersion: v1alpha1
+kind: BGPInstanceConfig
+name: fabric
+localASN: 65001
+routerID: 192.168.0.10
+advertise:
+  - enp0s2
+  - viplo
+neighbors:
+  - address: 192.168.0.1
+    peerASN: 65000
+```
+
+The node that wins the election adds the VIP to `viplo` as a `/32` and advertises it; gratuitous ARP is skipped because the link is not Ethernet.
+When that node shuts down gracefully, the next holder advertises the VIP within a fraction of a second.
+Set `routerID` to the node's own address, because a derived router ID can select the VIP.
+
+## Talos hypervisor guests
+
+A VIP on a Talos hypervisor guest whose interface uses `macvtap` needs `trustGuestRxFilters: true` on that interface in the [`VirtualMachineConfig`](../../reference/configuration/hypervisor/virtualmachineconfig).
+Without it, the host keeps the macvtap multicast filter it set at boot, and drops IPv6 neighbor solicitations for the VIP and for any other address the guest adds later.
+
 ## Caveats
 
 Since VIP functionality relies on `etcd` for elections, the shared IP will not come

@@ -58,6 +58,8 @@ neighbors:
 
 `routerID` must be an IPv4 address.
 If it is omitted, Talos derives it from the first address on an advertised link.
+Set `routerID` explicitly when an advertised link carries a [Layer2 VIP](../advanced/vip) or an anycast address.
+A derived router ID can follow that address to another node, and every change of the router ID resets all sessions of the instance.
 
 `routeSource` sets the preferred source address on routes that Talos installs in Linux.
 This is equivalent to setting `RTA_PREFSRC`, or using an FRR route map with `set src`.
@@ -203,6 +205,9 @@ neighbors:
     peerASN: 4200000003
     passive: true
 ```
+
+The VRF `table` must be a number from `1` to `252`.
+Tables `0`, `253` (`default`), `254` (`main`), and `255` (`local`) are reserved, and larger numbers are rejected.
 
 An interface used by a VRF-bound instance must belong to that VRF.
 Advertised addresses and `routeSource` must also be in the same routing domain.
