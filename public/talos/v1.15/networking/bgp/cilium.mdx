@@ -13,6 +13,8 @@ Talos can then import selected routes into its fabric instance and advertise the
 
 This design separates the workload speaker from the host fabric and prevents Cilium-learned routes from being installed in the host's main routing table.
 
+A simpler topology, with Cilium peering with the fabric instance over `127.0.0.1`, is described in [Peer Cilium over the loopback address](#peer-cilium-over-the-loopback-address).
+
 ## Prerequisites
 
 Complete the following prerequisites before configuring the BGP peers:
@@ -203,3 +205,68 @@ kubectl --namespace kube-system logs --selector k8s-app=cilium --all-containers
 ```
 
 Check for a source-interface mismatch, node-selector mismatch, peer ASN mismatch, missing advertisement labels, or an import prefix that does not contain the advertised route.
+
+## Peer Cilium over the loopback address
+
+Cilium can also peer with the default-domain `fabric` instance over `127.0.0.1`, without a veth pair or a VRF.
+This matches node-local designs that peer Cilium with a routing daemon such as BIRD on the same host.
+
+Cilium runs in the host network namespace, so it cannot peer with a second Talos instance: only one instance can use the default routing domain.
+Configure Cilium as a passive neighbor of the fabric instance and set a separate `localASN` for that neighbor:
+
+```yaml
+apiVersion: v1alpha1
+kind: DummyLinkConfig
+name: bgplo
+addresses:
+  - address: 10.0.0.10/32
+---
+apiVersion: v1alpha1
+kind: BGPInstanceConfig
+name: fabric
+localASN: 4200000001
+routerID: 10.0.0.10
+routeSource: 10.0.0.10
+multipath: true
+advertise:
+  - bgplo
+neighbors:
+  - address: 192.0.2.1
+    peerASN: 65000
+    bfd: {}
+  - address: 127.0.0.1
+    peerASN: 4200000003
+    localASN: 4200000002
+    passive: true
+```
+
+The Cilium side peers with `127.0.0.1`. Its `peerASN` is the neighbor `localASN`, not the instance `localASN`:
+
+```yaml
+apiVersion: cilium.io/v2
+kind: CiliumBGPClusterConfig
+metadata:
+  name: talos-loopback
+spec:
+  nodeSelector: {}
+  bgpInstances:
+    - name: talos-loopback
+      localASN: 4200000003
+      peers:
+        - name: talos
+          peerASN: 4200000002
+          peerAddress: 127.0.0.1
+          peerConfigRef:
+            name: talos-loopback
+```
+
+`ebgpMultiHop` is not required.
+Create a `CiliumBGPPeerConfig` named `talos-loopback` like the one in [Configure the Cilium peer](#configure-the-cilium-peer), without `transport.sourceInterface`, and use the same `CiliumBGPAdvertisement`.
+
+Talos re-advertises the Pod CIDRs and Service VIPs that Cilium announces to the fabric neighbors, with its own next hop.
+Because native BGP has no per-neighbor policy, this topology differs from a BIRD configuration with import and export filters:
+
+- Talos advertises everything it learns from the fabric, including a default route, and its own loopback to Cilium. Cilium does not install these routes.
+- Talos installs the Cilium routes in the main routing table, via `127.0.0.1` on `lo` with metric 20. Cilium's own routes take precedence.
+- The fabric receives the Cilium routes with the AS path `<fabric localASN> <Cilium localASN>`. The Cilium ASN is not removed.
+- Talos accepts every route the fabric sends, not only a default route.
