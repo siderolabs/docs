@@ -8,7 +8,7 @@ import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
 
 <VersionWarningBanner />
 
-The [`CPUPartitionConfig`](/talos/v1.15/reference/configuration/runtime/cpupartitionconfig) document bounds each Talos workload root to a set of host CPUs.
+The [`CPUPartitionConfig`](../../reference/configuration/runtime/cpupartitionconfig) document bounds each Talos workload root to a set of host CPUs.
 Talos applies the policy once per boot, before the workloads it governs start.
 A change takes effect only after the next reboot.
 
@@ -52,9 +52,9 @@ kubepods:
    talosctl --nodes NODE_IP get numa -o yaml
    ```
 
-   See [NUMA Topology and VM Placement](/talos/v1.15/configure-your-talos-cluster/system-configuration/numa) for the inventory fields.
+   See [NUMA Topology and VM Placement](./numa) for the inventory fields.
 
-2. Apply the document as a [configuration patch](/talos/v1.15/configure-your-talos-cluster/system-configuration/patching):
+2. Apply the document as a [configuration patch](./patching):
 
    ```bash
    talosctl --nodes NODE_IP patch machineconfig --patch @cpu-partition.yaml
@@ -96,7 +96,7 @@ Talos discards a kubelet CPU manager state which no longer matches the policy be
 
 ## Partition virtual machine CPUs
 
-Virtual machines need the `libvirtd` [system extension](/talos/v1.15/build-and-extend-talos/custom-images-and-development/system-extensions).
+Virtual machines need the `libvirtd` [system extension](../../build-and-extend-talos/custom-images-and-development/system-extensions).
 The `virtualMachines` root can be divided into named, pairwise disjoint slices:
 
 ```yaml
