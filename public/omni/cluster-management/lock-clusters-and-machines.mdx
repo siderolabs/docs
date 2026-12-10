@@ -1,0 +1,336 @@
+---
+title: Lock Clusters and Machines
+description: Stop Omni from applying configuration changes and upgrades with cluster and machine locks, and check pending configs with a Talos dry run before you unlock.
+---
+
+A lock stops Omni from applying configuration changes, upgrades, and downgrades. A cluster lock applies to every machine in the cluster. A machine lock applies to one worker machine.
+
+While a lock is in place, Omni sends the pending config of each locked machine to Talos Linux as a **dry run**. The dry run shows whether Talos would accept the config and whether the machine would reboot, without applying anything. A config patch that Talos would reject can then be fixed before the unlock.
+
+<Note>The dry run of locked clusters and machines requires Omni v1.15.0 or later.</Note>
+
+## Prerequisites
+
+Before you get started, you must have the following:
+
+- An Omni account with the **Operator** or **Admin** role.
+- `omnictl` installed and configured, for the command-line steps. See [Install and configure omnictl](../getting-started/install-and-configure-omnictl).
+
+## What a lock blocks
+
+A cluster lock blocks changes on every machine in the cluster, and a machine lock blocks the same changes on one worker machine.
+
+### Cluster locks
+
+A locked cluster keeps every machine on its current config and Talos version. While the cluster is locked:
+
+- Omni does not apply configuration changes, Talos upgrades, or Kubernetes upgrades.
+- Omni pauses Kubernetes manifest sync and secret rotation.
+- Omni rejects changes to the cluster, its machine sets, and its machine set nodes. This blocks scaling, adding or removing machines, and changing machine set settings.
+- Omni rejects deleting the cluster.
+- Config patches can still be created, updated, and deleted, and the Talos config contract can still be changed. Omni applies these changes after the unlock.
+
+A cluster lock is the only way to lock control plane machines.
+
+### Machine locks
+
+A machine lock stops Omni from applying configuration changes, upgrades, and downgrades to one worker machine. The other machines keep updating, but a cluster-wide Talos or Kubernetes upgrade does not finish until the machine is unlocked. A Kubernetes upgrade shows `waiting for a machine from ["<node-name>"] to be unlocked`, with the node names of the locked machines in the list, and a Talos upgrade shows `waiting for machines to be unlocked` once only locked machines are left. Secret rotation also pauses until the machine is unlocked.
+
+Omni also rejects removing a locked machine from its machine set, and does not pick a locked machine when it scales a machine set down.
+
+Control plane machines cannot be locked individually. To lock them, lock the cluster. Omni rejects a machine lock on a control plane machine with `locking controlplanes is not allowed`, because running a worker on a newer Kubernetes version than the control plane is unsupported.
+
+### Machine locks in a locked cluster
+
+A machine lock and a cluster lock are separate settings. A worker machine that was locked individually, before its cluster was locked, stays locked after the cluster is unlocked.
+
+In the UI, while the cluster is locked, an individually locked worker machine shows a disabled lock icon in its row, with a tooltip saying that unlocking the cluster does not unlock it. The cluster alert and the cluster unlock confirmation leave these machines out, because the cluster unlock does not apply their pending config.
+
+A machine cannot be locked or unlocked while its cluster is locked, because the cluster lock rejects changes to machine set nodes.
+
+## How the dry run works
+
+Omni generates a new config for a machine whenever a config patch, the Talos config contract, or another cluster setting changes. On a locked machine, Omni does not apply the new config. The difference between the new config and the config the machine runs is its pending change.
+
+For each locked machine with a pending change, Omni sends the new config to Talos as a dry run apply in `auto` mode. Talos checks the config against the running machine and returns the result without applying it.
+
+Omni runs the dry run once for each pending config, and again whenever the config changes, for example after a config patch is edited. Machines with no pending changes are not checked. Omni compares configs with their secrets removed, so a change to secrets alone shows as no pending changes. Omni removes the results when the lock is removed.
+
+The dry run reports one of the following results:
+
+| Result | UI | `omnictl cluster status` | Meaning |
+|:-------|:---|:-------------------------|:--------|
+| Passed | `would apply` | `Dry run: passed` | Talos accepts the pending config. |
+| Passed with a reboot | `would reboot` | `Dry run: passed, reboots on unlock` | Talos accepts the pending config and reboots the machine to apply it. |
+| Failed | `would fail` | `Dry run: failed` | Talos rejects the pending config, or Omni cannot generate it. The error is shown with the result. |
+| No pending changes | No result | `Dry run: no pending changes` | The applied config and the pending config are the same. |
+| Not checked | `not checked` | `Dry run: not checked (<reason>)` | Omni could not run the dry run. The reason is shown with the result. |
+
+Talos v1.14 and later apply config changes without rebooting, so only machines on earlier versions report a reboot.
+
+A not checked result shows one of the following reasons:
+
+| Reason | Meaning |
+|:-------|:--------|
+| `disconnected` | The machine is not connected to Omni. |
+| `maintenance mode` | The machine runs in maintenance mode. |
+| `not running` | The machine is neither booting nor running, for example while it installs, upgrades, reboots, or shuts down. |
+| `config try in flight` | A config that Omni applied in try mode is still within its rollback window. On Talos up to v1.14.0, a dry run would cancel the rollback. |
+| `check failed` | The dry run itself failed, for example because the machine did not answer in time. Omni retries after one minute. |
+
+## Lock a cluster
+
+A cluster can be locked with `omnictl`, from the UI, or from a cluster template.
+
+<Tabs>
+<Tab title="CLI">
+
+To lock a cluster, run the following command, replacing `<cluster-name>` with the name of the cluster:
+
+```bash
+omnictl cluster lock <cluster-name>
+```
+
+The command prints the new lock status:
+
+```text
+cluster "<cluster-name>" lock status: true
+```
+
+</Tab>
+<Tab title="UI">
+
+The following steps lock a cluster from the Omni UI:
+
+1. Open **Clusters** from the left navigation and select the cluster.
+2. Click **Lock Cluster** in the cluster panel.
+
+The cluster overview shows a **Cluster is Locked** alert. The Talos and Kubernetes update, cluster scaling, and cluster deletion controls are disabled.
+
+</Tab>
+<Tab title="Cluster template">
+
+To lock a cluster managed by a cluster template, set `locked: true` in the [`Cluster` document](../reference/cluster-templates#cluster):
+
+```yaml
+kind: Cluster
+name: my-cluster
+locked: true
+kubernetes:
+  version: v1.37.4
+talos:
+  version: v1.14.8
+```
+
+Then sync the template:
+
+```bash
+omnictl cluster template sync -f cluster-template.yaml
+```
+
+The template is the source of truth for the lock, so a later sync without `locked: true` unlocks the cluster. For a complete example, see [Roll out a change through a cluster template](#roll-out-a-change-through-a-cluster-template).
+
+</Tab>
+</Tabs>
+
+## Lock a machine
+
+A worker machine can be locked with `omnictl`, from the UI, or from a cluster template.
+
+<Tabs>
+<Tab title="CLI">
+
+To lock a machine, run the following command, replacing `<machine-id>` with the ID of the machine:
+
+```bash
+omnictl cluster machine lock <machine-id>
+```
+
+The command prints the new lock status:
+
+```text
+machine "<machine-id>" lock status: true
+```
+
+</Tab>
+<Tab title="UI">
+
+To lock a machine, open the cluster's overview page from **Clusters**, and click the lock icon at the right end of the machine's row in the **Machines** section. Only worker rows have a lock icon.
+
+</Tab>
+<Tab title="Cluster template">
+
+To lock a machine in a cluster managed by a cluster template, set `locked: true` in the [`Machine` document](../reference/cluster-templates#machine) of the machine:
+
+```yaml
+kind: Machine
+name: <machine-id>
+locked: true
+```
+
+Then sync the template:
+
+```bash
+omnictl cluster template sync -f cluster-template.yaml
+```
+
+The template is the source of truth for machine locks too, so a later sync without `locked: true` in the `Machine` document unlocks the machine, even when it was locked in the UI or with `omnictl`.
+
+</Tab>
+</Tabs>
+
+## Read the dry run results
+
+The dry run results are shown in the output of `omnictl cluster status` and in the Omni UI.
+
+<Tabs>
+<Tab title="CLI">
+
+To view the dry run results, run the following command, replacing `<cluster-name>` with the name of the cluster. The `--wait 0s` flag prints the current status and exits. Without it, the command waits up to five minutes for the cluster to be ready, and a locked cluster with pending changes can stay not ready:
+
+```bash
+omnictl cluster status <cluster-name> --wait 0s
+```
+
+The output shows the result of each locked machine under the machine. In the following example, Talos rejects the pending config of one worker machine:
+
+```text
+Cluster "dryrun-demo" RUNNING Ready (3/3) (healthy/total)
+├── Kubernetes Upgrade Done
+├── Control Plane "dryrun-demo-control-planes" Running Ready (1/1)
+│   ├── Load Balancer Ready
+│   ├── Status Checks OK
+│   └── Machine "9b4b1a60-3729-4023-a510-beacb69547ca"(machine-9b4b1a60-3729-4023-a510-beacb69547ca) RUNNING Ready Locked Config Outdated Pending Config Update
+│       └── Dry run: passed
+└── Workers "dryrun-demo-workers" Running Ready (2/2)
+    ├── Machine "a1c35dd2-ac7b-4566-9bc5-d5569d4c1c83"(machine-a1c35dd2-ac7b-4566-9bc5-d5569d4c1c83) RUNNING Ready Locked Config Outdated Pending Config Update
+    │   └── Dry run: failed
+    │       1 error occurred:
+    │       	* kubelet config is already set in v1alpha1 config (.machine.kubelet)
+    └── Machine "fd5a577b-5049-4110-9f3d-bcb940bbec84"(machine-fd5a577b-5049-4110-9f3d-bcb940bbec84) RUNNING Ready Locked Config Outdated Pending Config Update
+        └── Dry run: passed
+```
+
+</Tab>
+<Tab title="UI">
+
+The UI shows the dry run results in the following places:
+
+- In the **Machines** section of the cluster's overview page, each locked machine with a pending config update shows its result next to its **Pending Config Update** link.
+
+  A machine whose config Omni cannot generate shows **Pending config would fail** without a **Pending Config Update** link. Hovering over a failed or unchecked result shows the error or the reason.
+- On the cluster overview, the **Cluster is Locked** alert lists up to five machines whose pending config would fail, each linked to its pending updates page.
+- On the pending updates page of a machine, opened from its **Pending Config Update** link, the result and the error are shown above the config diff.
+
+</Tab>
+</Tabs>
+
+## Fix a failing dry run
+
+A failed dry run means Talos would reject the pending config on unlock. The error comes from Talos and names the config field it rejected.
+
+In the example above, a config patch sets kubelet arguments in the `machine.kubelet` section of the `v1alpha1` config:
+
+```yaml
+machine:
+  kubelet:
+    extraArgs:
+      max-pods: "150"
+```
+
+The config Omni generates for this cluster already has a `KubeletConfig` document, so Talos rejects the second definition. A patch that sets the same argument in the `KubeletConfig` document fixes it:
+
+```yaml
+apiVersion: v1alpha1
+kind: KubeletConfig
+extraArgs:
+  max-pods: "150"
+```
+
+Editing a config patch changes the pending config, so Omni runs the dry run again and replaces the old result. To find the document that replaces a `v1alpha1` field, see the Talos [configuration document map](../../talos/v1.14/reference/configuration/document-map).
+
+## Unlock a cluster or a machine
+
+Unlocking a cluster or a machine applies its pending changes.
+
+<Tabs>
+<Tab title="CLI">
+
+To unlock a cluster, run the following command, replacing `<cluster-name>` with the name of the cluster:
+
+```bash
+omnictl cluster unlock <cluster-name>
+```
+
+To unlock a machine, run the following command, replacing `<machine-id>` with the ID of the machine:
+
+```bash
+omnictl cluster machine unlock <machine-id>
+```
+
+`omnictl` does not check the dry run results before unlocking.
+
+</Tab>
+<Tab title="UI">
+
+To unlock a cluster, click **Unlock Cluster** in the cluster panel. To unlock a machine, click its lock icon in the **Machines** section of the cluster's overview page.
+
+When a dry run failed, the UI asks for confirmation first. The confirmation lists each machine whose pending config would fail, with its error and a link to its pending updates page. When no dry run failed, the unlock takes effect immediately.
+
+</Tab>
+<Tab title="Cluster template">
+
+To unlock a cluster or a machine managed by a cluster template, remove `locked: true` from its `Cluster` or `Machine` document, and sync the template:
+
+```bash
+omnictl cluster template sync -f cluster-template.yaml
+```
+
+</Tab>
+</Tabs>
+
+Unlocking applies the pending config even when a dry run failed. A machine that rejects it keeps its current config and shows `Config Apply Failed`, and its machine set stays in the `Reconfiguring` phase. Omni rolls out configuration changes a few machines at a time, so the rejected machine also stops the rollout to the other machines in its machine set. The rollout continues after the config patch is fixed.
+
+## Roll out a change through a cluster template
+
+In a cluster template, the `locked` field of the [`Cluster` document](../reference/cluster-templates#cluster) sets the cluster lock. The template is the source of truth for the lock, so a sync without `locked: true` unlocks the cluster, even when it was locked in the UI or with `omnictl`.
+
+The following steps roll out a change through a template with a dry run:
+
+1. Set `locked: true` in the `Cluster` document, and make the change, for example to a config patch:
+
+   ```yaml
+   kind: Cluster
+   name: dryrun-demo
+   locked: true
+   kubernetes:
+     version: v1.37.4
+   talos:
+     version: v1.14.8
+   patches:
+     - idOverride: 400-dryrun-demo-sysctl
+       inline: |
+         machine:
+           sysctls:
+             net.core.somaxconn: "32768"
+   ```
+
+2. Sync the template. `omnictl` writes the lock before the other changes, so Omni does not apply the change:
+
+   ```bash
+   omnictl cluster template sync -f cluster-template.yaml
+   ```
+
+3. Check the dry run results, as described in [Read the dry run results](#read-the-dry-run-results), and fix any failing config patch in the template.
+
+4. Remove `locked: true` from the `Cluster` document and sync the template again. The sync unlocks the cluster and applies the change.
+
+While the template locks the cluster, a sync that changes the cluster, its machine sets, or its machine set nodes fails before Omni writes anything:
+
+```text
+Error: failed to sync template "cluster-template.yaml": the cluster "dryrun-demo" is locked, unlock it before changing the cluster, machine sets and machine set nodes: MachineSets.omni.sidero.dev(default/dryrun-demo-workers)
+```
+
+Config patches are not part of this check, so a sync that only changes config patches succeeds while the cluster is locked.
+
+A template cannot create a cluster that is already locked. Sync a new cluster without `locked: true` first. Deleting the template of a locked cluster also fails before Omni deletes anything.
