@@ -1,0 +1,79 @@
+---
+title: Create Your First Kubernetes Cluster
+description: Create a Kubernetes cluster in Talos Director, confirm that it is healthy, and connect to it with kubectl. This takes about 10 minutes.
+---
+
+import DirectorLimitedAvailability from '/snippets/director-limited-availability.mdx';
+
+<DirectorLimitedAvailability />
+
+This quickstart starts with an onboarded Talos Director environment and ends with a running Kubernetes cluster that you can reach with `kubectl`. Talos Director creates the cluster's nodes as virtual machines on your compute hosts. It takes about 10 minutes.
+
+By the end, you will know where the main Kubernetes screens live in the console. For a full description of every field and tab, see [Kubernetes Clusters](/director/kubernetes/kubernetes-clusters).
+
+## Prerequisites
+
+This section describes what you ned before you can begin creating your first Kubernetes cluster.
+
+Before you start, make sure you have the following:
+
+- A Talos Director login.
+- A healthy compute cluster with capacity for the new nodes.
+- A virtual network, plus a node IP pool and a VIP IP pool on it.
+- `kubectl` installed on the computer you will connect from, and network access from that computer to the cluster's Kubernetes API endpoint.
+
+<Note>
+In a shared environment, an administrator has usually set up the compute cluster, network, and IP pools for you. Confirm with them that the pools you need exist before you begin.
+</Note>
+
+## Step 1: Create the cluster
+
+In this step, you will create the create the cluster.
+
+1. In Talos Director, open **Kubernetes** > **Clusters** and select **+ Create Cluster**.
+2. Under **Cluster details**, enter a name, such as `operator-demo`, and an optional description. Keep the offered **Operating System**, **OS Version**, and **Kubernetes Version**, then select **Next**.
+3. Under **Infrastructure**, select the zone or zones where the nodes should run. Leave **Preferred Host** set to **Any** unless you have a placement requirement. Select **Next**.
+4. Under **Networking**, select the **Network**, **Node IP Pool**, and **VIP IP Pool**. Select the **CNI** and **Load Balancer** offered for your environment. Confirm that the **Pod CIDR** and **Service CIDR** do not overlap each other or the node network. Select **Next**.
+5. Under **Node configuration**, set the control-plane **Node Count** and resources, then add a worker node pool with its initial node count and per-node resources. For production, use three control-plane nodes and turn on **Control Plane Anti-Affinity** so they run on separate hosts. Select **Next**.
+6. Under **Add-ons**, select any add-ons to install with the cluster. **Metrics Server** is required. You can install the others later from the cluster's **Add-ons** tab. Select **Next**.
+7. Under **Cluster settings**, set automatic backups, deletion protection, and registry mirrors if you need them. Select **Next**.
+8. Under **Review and create**, check the settings. Select **Back** to change a previous step.
+9. Select **Create Cluster**.
+
+## Step 2: Check the cluster in inventory
+
+In this step, you will verify that your cluster is in the inventory.
+
+1. Return to **Kubernetes** > **Clusters** and find your cluster.
+2. Check its **Status**, **Health**, **K8s Version**, **OS**, and **Nodes** (ready/total) columns.
+3. Wait until the status is `Ready`, the health is `Healthy`, and all expected nodes are ready. If a node is not ready, open the cluster and inspect its **Nodes** tab.
+
+<Note>
+A `Ready` status does not guarantee that every component is healthy. If health shows `Degraded`, check the **Needs Attention** list on the Kubernetes dashboard or the cluster's **Monitoring** tab.
+</Note>
+
+## Step 3: Connect with kubectl
+
+In this step, you will connect with kubectl, to ensure that all nodes in the cluste are ready.
+
+1. Select the cluster name to open its detail screen.
+2. Select **Kubeconfig** to download the kubeconfig for the cluster.
+3. Point `kubectl` at the downloaded file and list the nodes:
+
+   ```bash
+   export KUBECONFIG=/path/to/downloaded-kubeconfig
+   kubectl get nodes
+   ```
+
+All nodes should report `Ready`. If you cannot reach the cluster from your computer, use the **kubectl Console** on the cluster detail screen instead, which runs in the browser.
+
+## Next steps
+
+You now have a running Kubernetes cluster that you can reach with `kubectl`. To continue, explore the following areas on the cluster detail screen:
+
+- **Node Pools** and **Autoscaler**: Scale the cluster by editing a pool, or let the autoscaler add and remove nodes.
+- **Backups**: Schedule and restore cluster backups.
+- **Add-ons**: Install monitoring, ingress, storage, and security add-ons from the catalog.
+- **Upgrade**: Roll the cluster to a new Kubernetes version with built-in health checks.
+
+For the full reference, see [Kubernetes Clusters](/director/kubernetes/kubernetes-clusters).
