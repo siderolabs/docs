@@ -95,11 +95,13 @@ This is intentional as it prevents Omni from overwriting changes you have made m
 
 After the upgrade completes, Omni shows a diff of the proposed changes before applying them. Review these changes and apply only what is appropriate for your cluster.
 
-To do review these changes, open **Bootstrap Manifests** from the left navigation after each Kubernetes upgrade.
+To review these changes, open **Bootstrap Manifests** from the left navigation after each Kubernetes upgrade.
 
 ![Bootstrap Manifest](./images/upgrading-clusters-bootstrap-manifest-tab.png)
 
 <Note>The `talosctl upgrade-k8s` command provides a `--dry-run` flag that previews manifest changes before the upgrade runs. Omni surfaces these changes after the upgrade completes, but before they are applied.</Note>
+
+Changing the Talos config contract of a cluster can also change its bootstrap manifests. See [Manage the Talos Config Contract](./manage-the-talos-config-contract).
 
 ## Locking nodes
 
@@ -107,7 +109,7 @@ Locking a node prevents it from receiving configuration updates, upgrades, or do
 
 This is useful when you want to roll out changes to a subset of nodes first, for example, to validate that your workloads behave correctly on the new version before updating the rest of the cluster.
 
-> **Note:** Control plane nodes cannot be locked. Running a worker node on a higher Kubernetes version than the control plane is unsupported and may cause API version incompatibility.
+> **Note:** Control plane nodes cannot be locked individually. Running a worker node on a higher Kubernetes version than the control plane is unsupported and may cause API version incompatibility.
 
 To lock a node, click the lock icon to the right of the node on the cluster overview page, **or** run the following command, replacing `<machine-id>` with the ID of your machine:
 
@@ -116,6 +118,8 @@ omnictl cluster machine lock <machine-id>
 ```
 
 Upgrades and config patches apply to all unlocked nodes. Locked nodes retain their configuration from the time they were locked. To allow pending updates to apply, unlock the node.
+
+To lock a whole cluster, or to check pending configs with a dry run before unlocking, see [Lock Clusters and Machines](./lock-clusters-and-machines).
 
 ## Troubleshoot a stalled upgrade
 
