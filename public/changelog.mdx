@@ -4,6 +4,62 @@ description: "Product updates and announcements"
 rss: true
 ---
 
+<Update label="v1.9.0" tags={["Image Factory"]}>
+  [Release notes →](https://github.com/siderolabs/image-factory/releases/tag/v1.9.0)
+
+  ### Byte Range Requests
+
+  Image assets that are built on demand or streamed from S3 support single byte range requests (`206 Partial Content`).
+  This allows HTTP importers that need ranges, such as KubeVirt CDI via nbdkit, to pull images straight from the factory.
+  Multiple or malformed ranges are answered with the whole asset (`200`).
+
+  ### Other Changes
+
+  * `siderolabs/nonfree-kmod-nvidia-lts` is aliased to `siderolabs/nvidia-open-gpu-kernel-modules-lts` for Talos 1.15.
+
+  ### Extension and Overlay Image Proxy
+
+  Extension and overlay images are proxied through the factory registry by digest.
+  Clients can point a `ghcr.io` registry mirror at the factory instead of pulling from GitHub.
+  An image is proxied only after the extension or overlay list for a Talos version that references it has been loaded by the factory.
+
+  The Talos container image is now part of the proxied component images, configurable with `artifacts.core.components.talos`.
+
+  ### Configurable Enterprise Scanner
+
+  Enterprise only: the vulnerability scanner can be disabled with `enterprise.scanner.enabled: false`; SBOM and VEX remain available.
+  The vulnerability database age limit (five days by default) is configurable with `enterprise.scanner.databaseMaxAge`, or `0s` to accept a database of any age.
+  The scan summary shows the database build date.
+
+  ### UI Improvements
+
+  * The wizard keeps the back and next buttons in place, disabling the next button while waiting instead of hiding it.
+  * Creating a schematic shows a spinner next to the navigation buttons instead of blanking the page.
+  * `talosctl` downloads are loaded separately from the assets endpoint, so the final page no longer waits on them.
+</Update>
+
+<Update label="v1.14.8" tags={["Talos"]}>
+  [Release notes →](https://github.com/siderolabs/talos/releases/tag/v1.14.8)
+
+  ### Unattended Install
+
+  The installer now refuses to install to a disk which is in use (e.g. a partition of the disk is mounted, or the disk is a member of an active RAID array).
+
+  ### Component Updates
+
+  Linux: 6.18.67
+  containerd: 2.3.8
+  runc: 1.5.3
+
+  Talos is built with Go 1.26.12.
+</Update>
+
+<Update label="v1.1.4" tags={["Discovery Service"]}>
+  [Release notes →](https://github.com/siderolabs/discovery-service/releases/tag/v1.1.4)
+
+
+</Update>
+
 <Update label="v1.13.13" tags={["Talos"]}>
   [Release notes →](https://github.com/siderolabs/talos/releases/tag/v1.13.13)
 
