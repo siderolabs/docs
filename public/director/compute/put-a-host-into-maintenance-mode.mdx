@@ -1,0 +1,62 @@
+---
+title: Put a Host into Maintenance Mode
+description: Take a Talos Director host out of service, migrate its VMs to other hosts in the cluster, and bring the host back when your work is done.
+---
+
+import DirectorLimitedAvailability from '/snippets/director-limited-availability.mdx';
+
+<DirectorLimitedAvailability />
+
+Maintenance mode takes a host out of service. Put a host into maintenance mode before anything that stops the host's VMs, such as a reboot, a power-off, or a system update.
+
+## Before you begin
+
+Confirm that the other hosts in the same cluster have enough CPU and memory for the VMs on this host. VMs usually only migrate within the cluster.
+
+## Put a host into maintenance mode
+
+1. In the left menu, select **Compute** > **Hosts** > **All Hosts**.
+2. Select the host's check box. A bar appears above the table showing how many hosts are selected and how many VMs run on them. To act on several hosts at once, select them all.
+3. Select **Maintenance Mode** in that bar.
+
+   <Note>
+   For a single host, you can instead select the **Actions** button on its row and select **Enter Maintenance Mode** from the menu. The dialog box that opens is not the same as the one in step 4. It has no **Evacuate VMs first** switch. It always migrates running VMs and offers **Also migrate powered-off VMs**.
+   </Note>
+
+4. In the **Enter Maintenance Mode** dialog box, select **Evacuate VMs first** to live-migrate the host's VMs to other hosts in the cluster. Migration happens before maintenance mode begins.
+
+   <Note>
+   VMs pinned to the host by their CPU profile cannot live-migrate. You choose between leaving them running and evacuating the rest, or powering off every VM.
+
+   With **Evacuate VMs first** off, the host enters maintenance with its VMs still running.
+
+   A host that is not in a cluster powers its VMs off, and they stay off afterward. The button reads **Power Off VMs and Enter Maintenance**.
+   </Note>
+
+5. Select **Enter Maintenance**. Wait for the host's status to change from `Entering Maintenance` to `Maintenance`, then do the work you need to do, such as a reboot or an update from the host's **Updates** tab.
+
+<Warning>
+Rebooting or powering off a host without migrating its VMs first stops every VM on it.
+</Warning>
+
+While the host is in maintenance mode, its status is `Maintenance`.
+
+## If entering maintenance mode fails
+
+If the host cannot enter maintenance mode, its status is `Quarantined`. The scheduler and High Availability skip a quarantined host until you retry or exit.
+
+The host's page shows **Maintenance Mode Failed** with the reason. Select **Retry** to try again, or select **Exit Maintenance** to return the host to service.
+
+## Take a host out of maintenance mode
+
+When you have finished the work, take the host out of maintenance mode.
+
+1. Select the **Actions** button on the host's row and select **Exit Maintenance Mode**. The **Exit Maintenance Mode** dialog box appears.
+2. Select **Exit Maintenance Mode** in the dialog box.
+
+The host leaves maintenance mode and its status changes to `Connected`.
+
+## Related pages
+
+- [Hosts](/director/compute/hosts): the Hosts view, host health, and the host detail screen.
+- [Clusters](/director/compute/clusters): the cluster boundary for VM placement and High Availability.
