@@ -49,6 +49,9 @@ cpu:
                 - vcpu: 1 # Guest vCPU index, starting at 0 and below `cpu.count`.
                   cpus: 9-10 # Host CPUs the vCPU is pinned to, as a Linux CPU list, e.g. `8` or `9-10`.
             emulator: 0-1 # Host CPUs the emulator threads (everything of the virtual machine that is not a vCPU)
+
+    # # Name of the `CPUPartitionConfig` slice of the virtual machine root this virtual machine
+    # slice: database
 # Memory settings for the virtual machine.
 memory:
     size: 4GiB # Memory allocated to the guest at boot.
@@ -216,7 +219,7 @@ guest:
     <tr>
       <td>`video`</td>
       <td><a href="#video">VirtualMachineVideo</a></td>
-      <td>Video device presented to the guest on amd64 when a VNC console is enabled.<br />Other architectures use libvirt's defaults; without VNC this block has no effect.<br />Optional; omitting it uses `vga` with libvirt's default VRAM on amd64.</td>
+      <td>Video device presented to the guest, with or without a VNC console.<br />Optional; omitting it uses `vga` on amd64 and `virtio` on arm64, with libvirt's default VRAM.</td>
       <td></td>
     </tr>
   </tbody>
@@ -262,6 +265,12 @@ is not predictable, and a limit guessed too low has the kernel kill the virtual 
       <td>`topology`</td>
       <td><a href="#topology">VirtualMachineCPUTopology</a></td>
       <td>Optional guest CPU geometry and host CPU pinning.<br /><br />Geometry counts describe the guest, not host CPU IDs. When any dimension is set,<br />all three must be positive and their product must equal `count`.<br />Pinning may be configured without guest geometry.</td>
+      <td></td>
+    </tr>
+    <tr>
+      <td>`slice`</td>
+      <td>string</td>
+      <td>Name of the `CPUPartitionConfig` slice of the virtual machine root this virtual machine<br />runs in.<br /><br />Optional; omitting it selects the CPUs of the root outside every named slice. A slice<br />requires a CPU partition policy which bounds the virtual machine root, and the host CPU<br />pins must stay within the CPUs of the selected slice.</td>
       <td></td>
     </tr>
   </tbody>
@@ -1050,13 +1059,13 @@ VirtualMachineVideo describes the virtual graphics device.
     <tr>
       <td>`model`</td>
       <td>string</td>
-      <td>Video model: `vga` (default), `virtio`, `bochs`, or `cirrus`.</td>
+      <td>Video model: `vga` (default), `virtio`, `bochs`, or `cirrus`.<br />On arm64 the device is always `virtio`, as the UEFI firmware draws only to it; this setting is ignored there.</td>
       <td></td>
     </tr>
     <tr>
       <td>`vramMiB`</td>
       <td>uint32</td>
-      <td>Video RAM in MiB for `vga` and `bochs`. Zero leaves libvirt's default.<br />Nonzero values must be powers of two: 1ÃÂÃÂ¢ÃÂÃÂÃÂÃÂ512 MiB for `vga`, 4ÃÂÃÂ¢ÃÂÃÂÃÂÃÂ256 MiB for `bochs`.<br />Must be zero for `virtio` and `cirrus`, for which libvirt ignores this setting.<br />This does not set the guest's resolution or enable 3D acceleration.</td>
+      <td>Video RAM in MiB for `vga` and `bochs`. Zero leaves libvirt's default.<br />Nonzero values must be powers of two: 1ÃÂÃÂ¢ÃÂÃÂÃÂÃÂ512 MiB for `vga`, 4ÃÂÃÂ¢ÃÂÃÂÃÂÃÂ256 MiB for `bochs`.<br />Must be zero for `virtio` and `cirrus`, for which libvirt ignores this setting.<br />Ignored on arm64, where the device is always `virtio`.<br />This does not set the guest's resolution or enable 3D acceleration.</td>
       <td></td>
     </tr>
   </tbody>
