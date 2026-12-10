@@ -28,14 +28,10 @@ Setting up the exporter takes three steps:
 Create a service account for the exporter:
 
 ```bash
-omnictl serviceaccount create --use-user-role=false --role=Reader omni-exporter
+omnictl serviceaccount create --role=Reader omni-exporter
 ```
 
 The `Reader` role grants read-only access to the resources of your instance, which is everything the exporter needs. It cannot create, change, or delete anything, and the exporter never writes to Omni. For more on what each role allows, see the [Omni security model](../security-and-authentication/security-model).
-
-<Note>
-`--use-user-role` defaults to true, which clones the role of the user running the command instead of the role you pass. Set it to false, as shown above, or the account ends up with your own role.
-</Note>
 
 The command prints an `OMNI_SERVICE_ACCOUNT_KEY`. It is shown once, so store it somewhere safe. Service account keys expire after a year by default, and rotating the key requires restarting the exporter.
 
