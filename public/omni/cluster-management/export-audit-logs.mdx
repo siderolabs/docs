@@ -25,14 +25,10 @@ Setting the exporter up takes two steps: give it an identity to authenticate wit
 Create a service account for the exporter:
 
 ```bash
-omnictl serviceaccount create --use-user-role=false --role=Auditor audit-log-exporter
+omnictl serviceaccount create --role=Auditor audit-log-exporter
 ```
 
 The `Auditor` role grants read-only access to Omni's resources, plus permission to read the audit log. It grants nothing beyond that: an `Auditor` cannot create, change or delete anything, and it cannot turn audit logging on or off. Avoid giving the exporter the `Admin` role, which would also let it manage users and service accounts and grant it administrative access to every managed Kubernetes cluster.
-
-<Note>
-`--use-user-role` defaults to true, which clones the role of the user running the command instead of the role you pass. Set it to false, as above, or the account will end up with your own role.
-</Note>
 
 The command prints an `OMNI_SERVICE_ACCOUNT_KEY`. It is shown once, so store it somewhere safe. Service account keys expire after a year by default.
 
