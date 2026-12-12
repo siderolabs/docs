@@ -30,6 +30,7 @@ Format of the extension service config:
 
 ```yaml
 name: hello-world
+runnerMode: container|host
 container:
   entrypoint: ./hello-world
   environment:
@@ -50,6 +51,11 @@ depends:
    - time: true
 restart: never|always|untilSuccess
 logToConsole: true|false
+preShutdown:
+  entrypoint: /usr/local/bin/hello-world-shutdown
+  args:
+    - poweroff
+  timeout: 5s
 ```
 
 ### `name`
@@ -156,6 +162,53 @@ Field `restart` defines the service restart policy, it allows to either configur
 Field `logToConsole` defines whether the service logs should also be written to the console, i.e., to kernel log buffer (or to the container logs in container mode).
 
 This feature is particularly useful for debugging extensions that operate in maintenance mode or early in the boot process when service logs cannot be accessed yet.
+
+### `runnerMode`
+
+Field `runnerMode` selects how Talos runs the service:
+
+* `container` (default): the service runs as a privileged container with its root filesystem in `/usr/local/lib/containers/<name>`, as described above.
+* `host`: Talos runs the entrypoint directly from the Talos root filesystem, without a container root filesystem.
+
+In `host` mode:
+
+* `container.entrypoint` must be an absolute path in the Talos root filesystem, for example `/usr/local/bin/my-daemon`.
+* `container.mounts` and `container.security` are not supported.
+* `ExtensionServiceConfig` can set environment variables, but configuration files are not supported.
+
+### `preShutdown`
+
+Field `preShutdown` defines a command that Talos runs before the node stops.
+Use it for actions that must happen while the node is still up, such as telling an external power controller that the node is about to power off.
+
+```yaml
+name: my-daemon
+runnerMode: host
+container:
+  entrypoint: /usr/local/bin/my-daemon
+restart: always
+preShutdown:
+  entrypoint: /usr/local/bin/my-daemon-shutdown
+  args:
+    - poweroff
+  timeout: 5s
+```
+
+* `entrypoint`: absolute path to the command in the Talos root filesystem.
+* `args`: arguments passed to the command.
+* `timeout`: maximum run time of the command; it must be greater than zero.
+
+`preShutdown` requires `runnerMode: host`.
+The command runs with the same environment variables as the service, and only if the service is running.
+
+Talos runs `preShutdown` commands in the shutdown, reboot, upgrade and reset sequences, after the node is drained and all pods are stopped, and before system services are stopped and filesystems are unmounted.
+The command doesn't receive the reason for the shutdown, so it runs with the same arguments on a reboot as on a power off.
+
+<Warning>
+    If the command fails or exceeds its `timeout`, the shutdown sequence fails.
+    Talos then kills the remaining processes and unmounts the filesystems without stopping the services in order.
+    Keep the command short and set a `timeout` with some margin.
+</Warning>
 
 ## Example
 
