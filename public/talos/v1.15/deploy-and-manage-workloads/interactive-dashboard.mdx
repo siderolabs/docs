@@ -1,6 +1,6 @@
 ---
 title: "Interactive Dashboard"
-description: "A tool to inspect the running Talos machine state on the physical video console."
+description: "Inspect the state of a Talos machine on its video console or with talosctl dashboard."
 canonical: https://docs.siderolabs.com/talos/v1.14/deploy-and-manage-workloads/interactive-dashboard
 ---
 
@@ -8,8 +8,8 @@ import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
 
 <VersionWarningBanner />
 
-Interactive dashboard is enabled for all Talos platforms except for SBC images.
-The dashboard can be disabled with kernel parameter `talos.dashboard.disabled=1`.
+The interactive dashboard shows the state of a Talos machine, such as its health, resource usage, logs, and resources.
+It runs on the machine's video console, and on a workstation with `talosctl dashboard`.
 
 <iframe width="560"
     height="315"
@@ -22,23 +22,67 @@ The dashboard can be disabled with kernel parameter `talos.dashboard.disabled=1`
     allowfullscreen>
 </iframe>
 
-The dashboard runs only on the physical video console (not serial console) on the 2nd virtual TTY.
-The first virtual TTY shows kernel logs same as in Talos `<1.4.0>`.
-The virtual TTYs can be switched with `<Alt+F1>` and `<Alt+F2>` keys.
+## Open the dashboard
 
-Keys `<F1>` - `<Fn>` can be used to switch between different screens of the dashboard.
+The dashboard can be opened on the machine itself or remotely with `talosctl`.
 
-The dashboard is using either UEFI framebuffer or VGA/VESA framebuffer (for legacy BIOS boot).
+### On the video console
 
-## Dashboard resolution control
+The dashboard runs on the second virtual terminal (TTY2) of the machine's video console, not on the serial console.
+The first virtual terminal (TTY1) shows the kernel logs.
+`Alt+F1` and `Alt+F2` switch between the two.
 
-On legacy BIOS systems, the screen resolution can be adjusted with the [`vga=` kernel parameter](https://docs.kernel.org/fb/vesafb.html).
+The dashboard is on by default, except on single-board computer images and on Azure, GCP, Oracle Cloud, and Scaleway.
+The `talos.dashboard.disabled=1` kernel parameter turns it off.
 
-In modern kernels and platforms, this parameter is often ignored. For reliable results, it is recommended to boot with **UEFI**.
+The dashboard is drawn on the UEFI framebuffer, or on the VGA/VESA framebuffer on legacy BIOS systems.
+On UEFI systems, the screen resolution is set in the UEFI firmware or hypervisor settings.
+On legacy BIOS systems, the [`vga=` kernel parameter](https://docs.kernel.org/fb/vesafb.html) sets it, but modern kernels and platforms often ignore it.
 
-When running in **UEFI mode**, you can set the screen resolution through your hypervisor or UEFI firmware settings.
+### With talosctl
 
-## Summary screen (`F1`)
+`talosctl dashboard` opens the dashboard for one or more nodes:
+
+```bash
+talosctl dashboard --nodes <node-ip>[,<node-ip>...]
+```
+
+## Navigate the dashboard
+
+The dashboard is controlled with the keyboard, and its footer lists the screens with the key that opens each one.
+The screens available depend on where the dashboard runs:
+
+| Screen | Video console | `talosctl dashboard` |
+|--------|---------------|----------------------|
+| [Summary](#summary) | `F1` | `F1` |
+| [Monitor](#monitor) | `F2` | `F2` |
+| [Network config](#network-config) | `F3`, `metal` platform only | Not available |
+| [Containers](#containers) | Not available | `F3` |
+| [VMs](#vms) | Not available | `F4` |
+| [Resources](#resources) | `F3`, or `F4` on the `metal` platform | `F5` |
+
+On the `metal` platform, the video console also shows a Config URL screen when the `talos.config` URL contains `${code}`.
+The Resources screen then moves to `F5`.
+
+The following keys apply across the dashboard:
+
+| Key | Action |
+|-----|--------|
+| `F1`, `F2`, ... | Open a screen |
+| `?` | Show or hide the keyboard shortcuts of the current screen |
+| `h` or `Left`, `l` or `Right` | Switch to the previous or next node, when `talosctl dashboard` shows several nodes |
+| `Space` | Turn log following on or off, on screens that show logs. Scrolling up also turns it off, and the top bar shows `follow: on` or `follow: off` |
+| `Ctrl+Z` | Pause or resume updates |
+| `q` or `Ctrl+C` | Quit `talosctl dashboard` |
+
+## Screens
+
+Each screen covers one part of the machine's state.
+The following sections describe them in the order of their keys.
+
+### Summary
+
+The Summary screen shows an overview of the node, with a header, a table of machine information, and the kernel logs.
 
 <img src="./images/interactive-dashboard-1.png" alt="Interactive Dashboard Summary Screen" width="920" />
 
@@ -50,50 +94,88 @@ The header shows brief information about the node:
 * CPU and memory hardware information
 * CPU and memory load, number of processes
 
-Table view presents summary information about the machine:
+The table shows summary information about the machine:
 
 * UUID (from SMBIOS data)
 * Cluster name (when the machine config is available)
+* SideroLink host and connection status
 * Machine stage: `Installing`, `Upgrading`, `Booting`, `Maintenance`, `Running`, `Rebooting`, `Shutting down`, etc.
 * Machine stage readiness: checks Talos service status, static pod status, etc. (for `Running` stage)
+* Secure Boot state
 * Machine type: controlplane/worker
 * Number of members discovered in the cluster
 * Kubernetes version
 * Status of Kubernetes components: `kubelet` and Kubernetes controlplane components (only on `controlplane` machines)
 * Network information: Hostname, Addresses, Gateway, Connectivity, DNS and NTP servers
 
-Bottom part of the screen shows kernel logs, same as on the virtual TTY 1.
+The bottom of the screen shows the kernel logs.
 
-## Monitor screen (`F2`)
+### Monitor
 
-<img src="./images/interactive-dashboard-2.png" alt="Interactive Dashboard Summary Screen" width="920" />
+The Monitor screen shows a live view of the machine's CPU, memory, disk, network, and process usage.
 
-Monitor screen provides live view of the machine resource usage: CPU, memory, disk, network and processes.
+<img src="./images/interactive-dashboard-2.png" alt="Interactive Dashboard Monitor Screen" width="920" />
 
-## Network config screen (`F3`)
+### Network config
 
-> Note: network config screen is only available for `metal` platform.
+The Network config screen edits the `metal` [platform network configuration](../platform-specific-installations/bare-metal-platforms/network-config).
 
-<img src="./images/interactive-dashboard-3.png" alt="Interactive Dashboard Summary Screen" width="920" />
-
-Network config screen provides editing capabilities for the `metal` [platform network configuration](../platform-specific-installations/bare-metal-platforms/network-config).
+<img src="./images/interactive-dashboard-3.png" alt="Interactive Dashboard Network Config Screen" width="920" />
 
 The screen is split into three sections:
 
-* the leftmost section provides a way to enter network configuration: hostname, DNS and NTP servers, configure the network interface either via DHCP or static IP address, etc.
+* the leftmost section is for entering the hostname, DNS and NTP servers, and the network interface settings, including a VLAN ID and either DHCP or a static IP address.
 * the middle section shows the current network configuration.
 * the rightmost section shows the network configuration which will be applied after pressing "Save" button.
 
 Once the platform network configuration is saved, it is immediately applied to the machine.
 
-## Resource Viewer (`F4`/`F3`)
+### Containers
 
-<img src="./images/interactive-dashboard-4.png" alt="Interactive Dashboard Resource Viewer Screen" width="920" />
+The Containers screen lists the containers on the node, starting with the containers declared with `ContainerConfig`.
+For them, it shows each container's state, health, restarts, process ID, CPU and memory usage, and image.
 
-Resource viewer screen provides a way to inspect the running Talos machine state when using the video console is the only option (e.g. when the network is not working and `talosctl` cannot be used).
-When using the console, only non-sensitive resources are available, while when using `talosctl dashboard` command, available resources depend on the RBAC permissions of the user.
+<img src="./images/interactive-dashboard-5.png" alt="Interactive Dashboard Containers Screen" width="920" />
 
-Resource viewer can be used to inspect network links, hardware devices, disks, etc.
+The following keys work on the Containers screen:
+
+* `n` switches between the Talos containers, the Talos system services, and the Kubernetes containers.
+* `Enter` opens the selected container's details and logs.
+* `/` filters the list, and `s` cycles the ordering of Talos containers between name, health, restarts, CPU, and memory.
+* `y` shows a Talos container's resources as YAML.
+
+### VMs
+
+The VMs screen lists the virtual machines on the node, with their power state, stage, vCPUs, memory, addresses, and errors.
+
+<img src="./images/interactive-dashboard-6.png" alt="Interactive Dashboard VMs Screen" width="920" />
+
+The following keys work on the VM list:
+
+* `Enter` opens the selected virtual machine's details and serial console log. In the details, `i` shows or hides its disks and interfaces.
+* `/` filters the list, and `s` cycles the ordering between name, health, vCPUs, and memory.
+* `y` shows the virtual machine's resources as YAML.
+
+The following keys run power operations on the selected virtual machine:
+
+* `S` starts it.
+* `T` asks the guest to power off.
+* `K` forces the virtual machine off, without giving the guest a chance to shut down.
+* `R` reboots a running virtual machine.
+
+`T`, `K`, and `R` ask for confirmation first.
+An operation that the virtual machine's state rules out, such as starting a running virtual machine, is refused with the reason.
+Power operations require the `os:operator` or `os:admin` role.
+
+### Resources
+
+The Resources screen inspects the running Talos machine state, which helps when the video console is the only option (e.g. when the network is not working and `talosctl` cannot be used).
+On the video console, it shows only non-sensitive resources.
+In `talosctl dashboard`, the resources available depend on the role in your `talosconfig`.
+
+<img src="./images/interactive-dashboard-4.png" alt="Interactive Dashboard Resources Screen" width="920" />
+
+The Resources screen can be used to inspect network links, hardware devices, disks, etc.
 The list of resources can be filtered by pressing `/` key and entering the search query. Use `/` to clear or change the filter.
 
 Pressing `Enter` on a resource type shows a list of available resources of this type, and pressing `Enter` on a specific resource shows detailed information about it in YAML format.
