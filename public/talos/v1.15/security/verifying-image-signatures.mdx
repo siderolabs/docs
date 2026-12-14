@@ -48,7 +48,8 @@ Any other images that do not match any of the rules will be allowed by default.
 This example set of rules can be used as a starting point for the image signature verification policy, and it can be customized to fit the specific needs of the cluster and the organization.
 These rules cover all images used by Talos Linux itself by default, so they can be used as a base policy for the cluster and then additional rules can be added for the workloads running in the cluster.
 
-It is also possible to create a closed policy that rejects all images that do not match any of the rules by adding a final rule with `deny: true`:
+Because images that match no rule are allowed, a policy without a deny rule catches mistakes but isn't a security boundary. Anyone who can choose the image reference, for example by creating a pod, can pull the same image under another name, such as through a pull-through mirror or a copy in another registry, and skip verification.
+To enforce the policy, end the list with a `deny: true` rule, after rules for the images Talos Linux runs itself:
 
 ```yaml
 apiVersion: v1alpha1
@@ -58,6 +59,14 @@ rules:
       keyless:
         issuer: https://accounts.google.com
         subject: krel-trust@k8s-releng-prod.iam.gserviceaccount.com
+    - image: ghcr.io/siderolabs/*
+      keyless:
+        issuer: https://accounts.google.com
+        subjectRegex: '(@siderolabs\.com$|^releasemgr-svc@talos-production\.iam\.gserviceaccount\.com$)'
+    - image: factory.talos.dev/*
+      keyless:
+        issuer: https://accounts.google.com
+        subject: image-factory-signing@talos-production.iam.gserviceaccount.com
     - image: "*"
       deny: true
 ```
@@ -91,7 +100,7 @@ The image verification policy is applied at the moment of pulling the image, so 
 The signature verification can be verified by checking the image labels, for the presence of the `talos.dev/verified` label:
 
 ```bash
-$ talosctl image ls
+talosctl image ls
 NODE         IMAGE                                                                                                             DIGEST                                                                    SIZE     LABELS                                                                                                                                    CREATED
 172.20.0.2   registry.k8s.io/kube-apiserver:v1.36.0-beta.0                                                                     sha256:8738e8e72f834e981f7e9bf0d65bb2bafb3c5cac6404bbeca2fb7dc4461eb45e   30 MB    io.cri-containerd.image=managed,talos.dev/verified=verified via legacy signature (bundle verified true)                                   2026-03-27T16:18:32Z
 172.20.0.2   registry.k8s.io/kube-apiserver@sha256:8738e8e72f834e981f7e9bf0d65bb2bafb3c5cac6404bbeca2fb7dc4461eb45e            sha256:8738e8e72f834e981f7e9bf0d65bb2bafb3c5cac6404bbeca2fb7dc4461eb45e   30 MB    io.cri-containerd.image=managed,talos.dev/verified=verified via legacy signature (bundle verified true)                                   2026-03-27T16:18:32Z
