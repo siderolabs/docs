@@ -1,6 +1,6 @@
 ---
 title: Access the Virtual Machine Console
-description: Attach to a virtual machine's serial console or VNC console with talosctl, and read the console output it has produced.
+description: Attach to a virtual machine's serial console or VNC console with talosctl, read the console output it has produced, and capture a screenshot of its screen.
 ---
 
 A virtual machine has two consoles. Neither depends on the guest's network, so both work when the guest has no IP address:
@@ -9,6 +9,8 @@ A virtual machine has two consoles. Neither depends on the guest's network, so b
 - The VNC console shows the guest's screen.
 
 The console to use depends on where the guest writes its output: to a serial port, to a display, or to both. Both consoles can be turned on at the same time.
+
+A screenshot of the guest's screen can also be captured, with or without the VNC console.
 
 In the commands on this page, replace `<vm-name>` with the name of the virtual machine and `<host-ip>` with the IP address of its host.
 
@@ -126,6 +128,31 @@ The following steps open a local endpoint for the VNC console and connect a view
 3. To stop, press `Ctrl+C` in the terminal where `talosctl hypervisor vnc` runs.
 
 While the command runs, any program on your computer can connect to the printed port and use the guest's console.
+
+## Capture a screenshot
+
+`talosctl hypervisor screenshot` captures the guest's screen as a PNG image.
+Every virtual machine has a display, so the command works whether or not the VNC console is on.
+
+The command requires:
+
+- The Admin role in your `talosconfig`.
+- A running virtual machine.
+
+Run the following command to capture the screen:
+
+```bash
+talosctl hypervisor screenshot <vm-name> --nodes <host-ip>
+```
+
+The command writes the image to `<vm-name>.png` in the current directory and prints the file name and size.
+If the file already exists, the command fails without capturing the screen.
+
+The following flags change the output:
+
+- `-o`, `--output` writes the image to another path.
+- `-f`, `--force` overwrites an existing file.
+- `--max-width` and `--max-height` scale the image down on the host to fit within that many pixels, keeping its aspect ratio. The image is never enlarged, and without these flags it is at the guest's resolution.
 
 ## Next steps
 
