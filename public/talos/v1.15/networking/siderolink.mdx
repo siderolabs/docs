@@ -28,8 +28,9 @@ The SideroLink API URL format is: `https://siderolink.api/?jointoken=token&grpc_
 ## Connection flow
 
 1. Talos Linux generates an ephemeral Wireguard key.
-2. Talos Linux establishes a gRPC connection to the SideroLink API server, sending its Wireguard public key, join token, and other connection settings.
+2. Talos Linux establishes a gRPC connection to the SideroLink API server, sending its Wireguard public key, join token, and other connection settings, such as support for Wireguard pre-shared keys.
 3. If the join token is valid, the SideroLink API server responds with its Wireguard public key and two overlay IPv6 addresses: one for the machine and one for the SideroLink server.
+   If the server supports pre-shared keys, it also returns one, which adds symmetric encryption to the tunnel.
 4. Talos Linux configures the Wireguard interface with the received settings.
 5. Talos Linux monitors the Wireguard connection status and re-establishes the connection if necessary.
 
