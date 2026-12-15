@@ -256,24 +256,32 @@ On machines with [SecureBoot](../../platform-specific-installations/bare-metal-p
 
 ## Machine configuration changes
 
-Talos 1.15 adds new configuration documents and settings, and deprecates two `v1alpha1` fields.
-A machine configuration written for Talos 1.14 still loads after the upgrade, unless it has an invalid [extension service mount path](#extension-service-configuration-mount-paths) or [kube-apiserver webhook setting](#kube-apiserver-webhook-settings).
+Talos 1.15 continues splitting the monolithic `v1alpha1` document into small, focused configuration documents, and adds new documents and settings.
+Every deprecated field listed below is still supported, so a machine configuration written for Talos 1.14 keeps working after the upgrade,
+unless it uses a setting which Talos 1.15 now [rejects](#stricter-validation).
 Some settings need changes before the upgrade, such as the [multipath](#multipath-configuration) and [containerd](#containerd-configuration-version-4) settings.
+
+See the [configuration document map](../../reference/configuration/document-map) for which document owns each `v1alpha1` field.
+Deprecated fields are left out of the configuration reference and the JSON schema, so an editor validating the machine configuration against the schema flags them.
 
 ### Deprecated fields
 
-`.machine.seccompProfiles` is deprecated in favor of [SeccompProfileConfig](../../reference/configuration/cri/seccompprofileconfig) documents, one document per profile.
-The deprecated field keeps working, but a `SeccompProfileConfig` document can't reuse the name of a profile declared in it.
+| Deprecated field                                    | Replacement                                                                                                                                             | Notes                                                                                        |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `v1alpha1` `.cluster.etcd`                          | [EtcdCAConfig](../../reference/configuration/etcd/etcdcaconfig), [EtcdMemberConfig](../../reference/configuration/etcd/etcdmemberconfig)                | Can't be combined with the new documents. Configuration generated for Talos 1.15 uses them. |
+| `v1alpha1` `.machine.seccompProfiles`               | [SeccompProfileConfig](../../reference/configuration/cri/seccompprofileconfig), one document per profile                                                | Can be combined, but a document can't reuse the name of a profile declared in the field.     |
+| `ContainerConfig` `dependsOn`                       | `ContainerConfig` `lifecycle.dependsOn`                                                                                                                 | Setting both is rejected.                                                                    |
+| `ContainerConfig` `dependsOn.networks`              | `ContainerConfig` `lifecycle.dependsOn.network`                                                                                                         | The old key is ignored when the new one is set.                                              |
+| `ContainerConfig` `mounts[].userVolume`             | `ContainerConfig` `mounts[].volume`                                                                                                                     | The old key is ignored when the new one is set.                                              |
 
-`.cluster.etcd` is deprecated in favor of the [EtcdCAConfig](../../reference/configuration/etcd/etcdcaconfig) and [EtcdMemberConfig](../../reference/configuration/etcd/etcdmemberconfig) documents.
-The deprecated section keeps working, but it can't be combined with the new documents.
-Machine configurations generated for Talos 1.15 use the new documents.
+The etcd configuration documents are allowed only on control plane machines, and `EtcdMemberConfig` requires `EtcdCAConfig`.
+Moving the etcd CA to `EtcdCAConfig` is required to rotate it with `talosctl rotate-ca --etcd`.
 
 ### New configuration documents
 
 Talos 1.15 adds the following configuration documents:
 
-- [CPUPartitionConfig](../../reference/configuration/runtime/cpupartitionconfig): Declares the host CPUs each Talos workload root may run on.
+- [CPUPartitionConfig](../../reference/configuration/runtime/cpupartitionconfig): Assigns host CPUs to Talos system services, Kubernetes pods, Talos containers, and virtual machines.
 - [CPUScalingConfig](../../reference/configuration/hardware/cpuscalingconfig): Configures CPU frequency scaling for the matched cores.
 - [DiskSMARTConfig](../../reference/configuration/block/disksmartconfig): Enables SMART status collection from disks.
 - [EtcdCAConfig](../../reference/configuration/etcd/etcdcaconfig): Holds the etcd certificate authority and the additional CAs etcd accepts.
@@ -287,7 +295,74 @@ Talos 1.15 adds the following configuration documents:
 - [VXLANConfig](../../reference/configuration/network/vxlanconfig): Creates VXLAN links.
 - [WorkloadResourceConfig](../../reference/configuration/runtime/workloadresourceconfig): Reserves memory for the host and limits the memory of Kubernetes pods, Talos containers, and virtual machines. Without the document, Talos uses a default host reservation.
 
-The hypervisor adds [ContentLibraryConfig](../../reference/configuration/hypervisor/contentlibraryconfig), [StoragePoolConfig](../../reference/configuration/storage/storagepoolconfig), [VirtualMachineConfig](../../reference/configuration/hypervisor/virtualmachineconfig), and [VirtualMachineProfileConfig](../../reference/configuration/hypervisor/virtualmachineprofileconfig).
+[Talos Hypervisor](../../../../hypervisor/overview/what-is-talos-hypervisor) adds the
+[ContentLibraryConfig](../../reference/configuration/hypervisor/contentlibraryconfig),
+[StoragePoolConfig](../../reference/configuration/storage/storagepoolconfig),
+[VirtualMachineConfig](../../reference/configuration/hypervisor/virtualmachineconfig) and
+[VirtualMachineProfileConfig](../../reference/configuration/hypervisor/virtualmachineprofileconfig) documents.
+
+### Changes to existing documents
+
+The following settings are new in existing documents.
+They are all optional, and leaving them out keeps the Talos 1.14 behavior, unless noted otherwise.
+
+Machine and cluster:
+
+- `v1alpha1` `.machine.features.trustdCheckExtKeyUsage`: Makes worker nodes accept only trustd server certificates with the trustd-specific extended key usage.
+  Configuration generated for Talos 1.15 enables it on worker nodes; enable it on existing worker nodes only after all control plane nodes run Talos 1.15.
+- [SecurityProfileConfig](../../reference/configuration/runtime/securityprofileconfig) `selinuxCategories`: Labels workloads with SELinux MCS categories.
+- [SecurityProfileConfig](../../reference/configuration/runtime/securityprofileconfig) `ignoreCtrlAltDelete`: Logs and ignores Ctrl-Alt-Delete instead of rebooting the machine.
+- [KmsgLogConfig](../../reference/configuration/runtime/kmsglogconfig) `extraTags`: Attaches key-value pairs to every kernel log message sent to the destination.
+
+Kubernetes:
+
+- [KubeAuthorizerConfig](../../reference/configuration/kubernetes/kubeauthorizerconfig) `kubeconfig`: Holds the webhook kubeconfig for the `Webhook` authorizer type. Talos renders it for kube-apiserver and sets `webhook.connectionInfo`.
+- [KubeCredentialProviderConfig](../../reference/configuration/kubernetes/kubecredentialproviderconfig) `configFiles`: Writes configuration files for the credential provider plugins to `/etc/kubernetes/credentialproviders`.
+- [KubeFlannelCNIConfig](../../reference/configuration/kubernetes/kubeflannelcniconfig) `kubeNetworkPoliciesArgs`: Replaces the default command-line arguments of kube-network-policies.
+- [KubePrismConfig](../../reference/configuration/kubernetes/kubeprismconfig) `readinessCheck`: Checks the health of the API server upstreams with the `/readyz` endpoint instead of a TCP connection.
+  Configuration generated for Talos 1.15 enables it.
+
+Network:
+
+- `addresses[].scope` in [LinkConfig](../../reference/configuration/network/linkconfig), [BondConfig](../../reference/configuration/network/bondconfig), [BridgeConfig](../../reference/configuration/network/bridgeconfig), [DummyLinkConfig](../../reference/configuration/network/dummylinkconfig), [VLANConfig](../../reference/configuration/network/vlanconfig), [VRFConfig](../../reference/configuration/network/vrfconfig), [VethConfig](../../reference/configuration/network/vethconfig) and [WireguardConfig](../../reference/configuration/network/wireguardconfig): Sets the address scope to `global` (default), `link` or `host`. Non-global scopes are supported only for IPv4 addresses.
+- [BondConfig](../../reference/configuration/network/bondconfig) `primary`: Selects the primary link of an `active-backup`, `balance-tlb` or `balance-alb` bond. The link must be listed in `links`.
+- [EthernetConfig](../../reference/configuration/network/ethernetconfig) `selector`: Configures all links matching a CEL expression instead of a single link by name.
+- [EthernetConfig](../../reference/configuration/network/ethernetconfig) `flowControl`: Configures Ethernet flow control (802.3x pause frames). Leaving it out keeps the current link settings.
+- [BGPInstanceConfig](../../reference/configuration/network/bgpinstanceconfig) `neighbors[].authPassword`, `neighbors[].gracefulRestart` and `neighbors[].ebgpMultiHop`: Configure TCP MD5 authentication, the graceful restart helper mode, and multi-hop eBGP sessions.
+- [KubeSpanConfig](../../reference/configuration/network/kubespanconfig) `filters.peerEndpoints`: Filters the endpoints received from other KubeSpan peers before the node connects to them.
+- [ResolverConfig](../../reference/configuration/network/resolverconfig) `hostDNS.logLevel`: Sets the log level of the host DNS resolver. It isn't available in the deprecated `.machine.features.hostDNS` section.
+
+Storage:
+
+- [UserVolumeConfig](../../reference/configuration/block/uservolumeconfig) `volumeType: tmpfs`: Creates a memory-backed volume, sized with the required `provisioning.maxSize`.
+- [UserVolumeConfig](../../reference/configuration/block/uservolumeconfig) `mount.owner`, `mount.group` and `mount.mode`: Set the owner, group and permissions of the volume mount point.
+- [UserVolumeConfig](../../reference/configuration/block/uservolumeconfig) `provisioning.grow`: Now also allowed with `volumeType: disk`, to grow the volume when the disk is resized.
+- [ExternalVolumeConfig](../../reference/configuration/block/externalvolumeconfig) `filesystemType: nfs` and `mount.nfs`: Mount an NFS export.
+- `trim.chunkSize`, `trim.chunkDelay` and `trim.minLength` in [FilesystemTrimConfig](../../reference/configuration/block/filesystemtrimconfig), [VolumeConfig](../../reference/configuration/block/volumeconfig), [UserVolumeConfig](../../reference/configuration/block/uservolumeconfig) and [ExistingVolumeConfig](../../reference/configuration/block/existingvolumeconfig): Split the filesystem trim into chunks.
+- [RAIDArrayConfig](../../reference/configuration/storage/raidarrayconfig) and [LVMVolumeGroupConfig](../../reference/configuration/storage/lvmvolumegroupconfig) volume selectors can match a volume declared in the machine configuration with `volume_id`, such as `volume_id == "r-lvmdata"`.
+
+Talos containers ([ContainerConfig](../../reference/configuration/container/containerconfig)):
+
+- `lifecycle.restart`, `lifecycle.healthCheck` and `lifecycle.stopTimeout`: Configure the restart policy, health checks, and the stop timeout.
+- `devices[].rawVolume`: Hands a raw volume to the container as a block device.
+- `resources.limits.swap`: Limits the swap usage of the container.
+- `security.readOnlyRootFS` and `security.seccompProfile`: Mount the root filesystem read-only, and select the seccomp profile.
+
+### Stricter validation
+
+Talos 1.15 rejects the following settings, which Talos 1.14 accepted.
+A node fails to load a saved machine configuration with one of these settings on boot, so fix them before the upgrade:
+
+- An [ExtensionServiceConfig](../../reference/configuration/extensions/extensionserviceconfig) document with an [invalid mount path](#extension-service-configuration-mount-paths), or with a `name` which contains characters other than lowercase letters, digits, `-` and `_`.
+- A [kube-apiserver webhook setting](#kube-apiserver-webhook-settings) that points kube-apiserver to a file on the host.
+- `.cluster.serviceAccount` in the `v1alpha1` document without `.cluster.controlPlane.endpoint`.
+  The service account issuer is derived from the endpoint, so when the endpoint is moved to the [KubeClusterConfig](../../reference/configuration/kubernetes/kubeclusterconfig) document,
+  move the service account key to the [KubeServiceAccountConfig](../../reference/configuration/kubernetes/kubeserviceaccountconfig) document as well.
+- A [BGPInstanceConfig](../../reference/configuration/network/bgpinstanceconfig) neighbor `holdTime` which isn't a whole number of seconds between 3 and 65535 seconds, as the BGP OPEN message can't carry other values.
+- A PTP device listed as an NTP server in the `ntp.servers` of a [TimeSyncConfig](../../reference/configuration/network/timesyncconfig) document. List it in the `ptp.devices` section instead.
+- A PTP device path, in `TimeSyncConfig` or in `.machine.time.servers` of the `v1alpha1` document, which isn't directly under `/dev` with a name starting with `ptp`, such as `/dev/ptp0`.
+- An [EtcFileConfig](../../reference/configuration/runtime/etcfileconfig) document whose `name` isn't a clean path, such as `foo/../ssl/x`, or is a parent directory of a file managed by Talos.
+  Files under `/etc/iscsi` and `/etc/nvme` other than `iscsi/initiatorname.iscsi`, `nvme/hostid` and `nvme/hostnqn` are now allowed.
 
 ## Upgrade sequence
 
