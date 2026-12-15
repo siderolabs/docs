@@ -266,10 +266,12 @@ generate-talos-reference: ## Generate Talos reference docs and convert to MDX
 generate-talos-reference-local: ## Generate Talos reference docs using local Go build
 	@echo "Generating Talos reference documentation..."
 	docker pull --platform=$(TALOSCTL_PLATFORM) $(TALOSCTL_IMAGE)
+	rm -rf _out/docs
 	mkdir -p _out/docs
 	docker run --rm --platform=$(TALOSCTL_PLATFORM) -u $(shell id -u):$(shell id -g) -v $(PWD)/_out/docs:/docs $(TALOSCTL_IMAGE) docs /docs
 	@echo "Converting generated docs to MDX..."
 	cd tools/docs-convert && go run main.go ../../_out/docs ../../public/talos/$(TALOS_VERSION)/reference/configuration/
+	rm -rf _out/docs
 	@$(MAKE) --no-print-directory normalize-doc-local NORMALIZE_PATHS="$(TALOS_REF_OUTPUT)"
 	@echo "Adding canonical links to the regenerated pages..."
 	@$(MAKE) --no-print-directory canonical-changed-local
