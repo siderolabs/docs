@@ -1,0 +1,72 @@
+---
+title: Manage Virtual Machine Snapshots
+description: Take, revert to, delete, and place legal holds on virtual machine snapshots in Talos Director.
+---
+
+import DirectorLimitedAvailability from '/snippets/director-limited-availability.mdx';
+
+<DirectorLimitedAvailability />
+
+A snapshot saves a virtual machine's (VM's) disks at a point in time, and optionally its memory. Take a snapshot before a risky change, such as a kernel update or a software upgrade. If the change goes wrong, revert the VM to the snapshot. If the change works, delete the snapshot.
+
+This page shows how to take, revert to, delete, and hold a snapshot from the Talos Director console.
+
+<Note>
+A snapshot stays on the same storage as the VM, so it's lost if that storage or host is lost. To keep a copy that survives the loss of the host, [back up the VM](/director/compute/back-up-and-restore-a-virtual-machine).
+</Note>
+
+## Before you begin
+
+Ensure you have a role that grants the **VMs - Snapshot** permission (`vms:snapshot`). The built-in **Administrator**, **Operator**, **VM Admin**, **Project administrator**, and **Project member** roles grant it.
+
+## Take a snapshot
+
+The **Create Snapshot** dialog saves the VM's current state under a name you choose.
+
+To take a snapshot:
+
+1. Navigate to **Compute** > **Virtual Machines** > **All VMs** and select the VM's name.
+2. Select **Protection** > **Snapshots**.
+
+   The tab shows how many snapshots the VM has out of its maximum, for example **0 of 16 for web-01**. When the VM reaches the maximum, **Create Snapshot** is unavailable until you delete a snapshot.
+
+3. Select **Create Snapshot**, then fill in the following fields:
+
+   - **Name**: A name that's unique within this VM, for example `before-kernel-update`. The console suggests a name in the form `snapshot-YYYY-MM-DD-HHMM`.
+   - **Description** (optional): What the snapshot is for.
+   - **Include memory state** (optional): Saves the VM's memory (RAM) as well as its disks. A snapshot with memory is larger and slower to take.
+   - **Reason** (optional): Why you took the snapshot.
+
+4. Select **Create**.
+
+The snapshot appears in the list with its name, whether it captured memory, its state, its retention, its size, when it was created, and who created it.
+
+## Revert to a snapshot
+
+Reverting returns the VM's disks to the snapshot and discards every change made after it. You can't undo a revert.
+
+To revert the VM to a snapshot:
+
+1. Shut down the VM, because Talos Director refuses to revert a VM that's running or suspended.
+
+   To shut down the VM, select **Actions** at the top right of the VM's detail screen, then **Shutdown (guest)**, and then select **Shutdown** to confirm.
+
+   If the guest doesn't shut down, select **Actions** > **Force Off**.
+2. Select **Protection** > **Snapshots**, find the snapshot you want to revert to, and select **Revert** in its **Actions** column.
+3. In the **Revert to Snapshot** dialog, select **Revert**.
+
+## Delete a snapshot
+
+Delete a snapshot once you no longer need it, such as after a change works. Deleting merges the snapshot's disk changes into the previous layer and removes the restore point. You can't undo a delete.
+
+To delete a snapshot, open the VM's **Protection** > **Snapshots** tab, find the snapshot, and select the trash-can icon in its **Actions** column, then select **Delete** in the **Delete Snapshot** dialog.
+
+Talos Director refuses to delete a snapshot under a legal hold, or one whose **Retained until** date hasn't passed. To lock a snapshot this way, see [Place a legal hold on a snapshot](#place-a-legal-hold-on-a-snapshot).
+
+## Place a legal hold on a snapshot
+
+A legal hold locks a snapshot so that no one can delete it until the hold is released. Use a hold to keep a snapshot as evidence, or to protect a known-good state.
+
+To place a legal hold, open the VM's **Protection** > **Snapshots** tab, find the snapshot, and select the padlock icon in its **Actions** column. The hold applies at once, without a confirmation.
+
+To release a legal hold, select **Release hold** in the snapshot's **Actions** column. Releasing a hold needs a role that manages backups, such as the built-in **Administrator** or **Backup Admin** role. The audit log records every release. Releasing a hold doesn't clear a **Retained until** date.
