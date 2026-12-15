@@ -1,0 +1,294 @@
+---
+title: Manage the Talos Config Contract
+description: Move a cluster's machine configs to the format and defaults of a newer Talos version, and dry run the change on a locked cluster first.
+---
+
+Omni generates a machine config for every machine in a cluster. Each Talos version writes machine configs in its own format, with its own default values. The Talos config contract of a cluster is the Talos version, such as `v1.14`, whose format and defaults Omni uses for these configs.
+
+The contract is set when the cluster is created, and a Talos upgrade does not change it. For example, a cluster created on Talos 1.13 and later upgraded to 1.14 still gets machine configs in the 1.13 format. To use the 1.14 format, change the cluster's contract to `v1.14`.
+
+Changing the contract can break config patches. Newer Talos versions move some fields out of the main `v1alpha1` config into separate config documents, and Talos rejects a config patch that still sets one of these fields in its old place. [Locking the cluster](./lock-clusters-and-machines) before changing the contract makes Omni dry run the new configs: Omni checks them on each machine without applying them, so broken patches show up and can be fixed first.
+
+This page covers what happens when the contract changes, which contract changes Omni rejects, how to change the contract, and how to revert to an earlier one. For how Talos itself uses the contract, see [Reproducible machine configuration](../../talos/v1.14/configure-your-talos-cluster/system-configuration/reproducible-machine-configuration).
+
+<Note>Changing the Talos config contract requires Omni v1.15.0 or later.</Note>
+
+## Prerequisites
+
+Before you get started, you must have the following:
+
+- An Omni account with the **Operator** or **Admin** role.
+- `omnictl` installed and configured, for the command-line steps. See [Install and configure omnictl](../getting-started/install-and-configure-omnictl).
+
+## Effects of a contract change
+
+When the contract changes, Omni regenerates the machine config of every machine in the cluster in the new format. This has three effects:
+
+- Config patches can break.
+- Machines on Talos versions before 1.14 can reboot.
+- The Kubernetes bootstrap manifests of the cluster can go out of date.
+
+### Config patches can break
+
+Omni keeps a few config patches up to date itself, such as the discovery service patch, and rewrites these in the new format. Every other patch stays as it was written, in the format of the old contract. This includes patches created with `omnictl` or a cluster template, and the patches the Omni UI creates when you set a hostname, turn on KubeSpan, or allow workloads on control plane machines.
+
+A patch breaks when it sets a field that the new contract moved into a config document. Talos then rejects the machine config. The Talos [configuration document map](../../talos/v1.15/reference/configuration/document-map) lists the moved fields and the documents that replace them. If a cluster template manages the patch, fix it in the template, because the next sync overwrites a fix made anywhere else.
+
+### Machines can reboot
+
+Machines on Talos 1.14 or later apply the new machine config without rebooting. Machines on earlier Talos versions reboot when the new config changes a value that cannot be applied while the machine runs. For example, changing the contract of a cluster on Talos 1.12 from `v1.11` to `v1.12` reboots every machine.
+
+Talos reboots these machines automatically as the new configs apply. On a locked cluster, the dry run shows which machines would reboot, for example `Dry run: passed, reboots on unlock` in the output of `omnictl cluster status`.
+
+### Bootstrap manifests can go out of date
+
+Talos generates the manifests for core Kubernetes components, such as CoreDNS, kube-proxy, and Flannel, from the machine config. When a new contract changes the machine config, the manifests Talos generates can change too. Omni does not apply the changed manifests to the cluster. After the new machine configs apply, sync the manifests as described in [Apply updated Kubernetes manifests](./upgrading-clusters#apply-updated-kubernetes-manifests).
+
+## Contract changes Omni rejects
+
+Omni checks every contract change before saving it, and rejects an invalid change with an error. Some checks apply to every cluster. Others apply only to unlocked clusters, and locking the cluster before the change skips them. The sections below list both sets of checks and the error each one returns.
+
+### Checks on every cluster
+
+Omni rejects a contract change in the following cases, whether or not the cluster is locked:
+
+| Case | Error |
+|:-----|:------|
+| The new contract is older than the one the cluster was created with. | `the Talos config contract cannot be older than the initial config contract "v1.13"` |
+| The new contract is newer than the Talos version the cluster runs. For example, a cluster on Talos 1.13 cannot use contract `v1.14`. | `the Talos config contract cannot be newer than "v1.13", the Talos minor of the cluster` |
+| The cluster was created before Talos 1.3. | `the Talos config contract of clusters created before Talos 1.3 cannot be changed` |
+| The cluster runs Talos older than 1.10.0. | `the Talos config contract cannot be changed while the cluster runs Talos older than 1.10.0` |
+| The public discovery service is turned off, and the new contract is older than `v1.14`. | `the public discovery service can only be configured for clusters on Talos config contract 1.14 or newer` |
+| Some machines run without Kubernetes, and the new contract is older than `v1.15`. | `the Talos config contract cannot be older than 1.15 while machines of the cluster run without Kubernetes` |
+| A Talos upgrade is in progress. | `the Talos config contract cannot be changed while a Talos upgrade is in progress` |
+| A Kubernetes upgrade is in progress. | `the Talos config contract cannot be changed while a Kubernetes upgrade is in progress` |
+
+### Checks on unlocked clusters
+
+On an unlocked cluster, Omni also rejects a contract change in the following cases:
+
+| Case | Error |
+|:-----|:------|
+| The cluster is not ready. | `the Talos config contract of an unlocked cluster can only be changed while the cluster is ready, lock the cluster to change it anyway` |
+| The cluster has no status yet, for example right after it is created. | `the Talos config contract cannot be changed before the cluster is ready` |
+| A machine has pending updates, for example a locked worker machine. | `the Talos config contract of an unlocked cluster can only be changed while no machine has pending updates, lock the cluster to change it anyway` |
+
+## How to change the contract
+
+The steps below lock the cluster before changing the contract. While the cluster is locked, Omni dry runs the new configs without applying them. Unlocking the cluster applies them.
+
+Locking and changing the contract are separate steps. If Omni rejects the contract change, the cluster stays locked until you unlock it. For how locks and dry runs work, see [Lock clusters and machines](./lock-clusters-and-machines).
+
+<Tabs>
+<Tab title="CLI">
+
+With `omnictl`, the contract of a cluster is a `ClusterConfigVersionContract` resource whose ID is the cluster name.
+
+The following steps change the contract with `omnictl`:
+
+1. Lock the cluster, replacing `<cluster-name>` with the name of the cluster:
+
+   ```bash
+   omnictl cluster lock <cluster-name>
+   ```
+
+2. Run the following command to create `contract.yaml`, which sets the contract to `v1.14`. Replace `<cluster-name>` with the name of the cluster. The version is a Talos minor version with the `v` prefix, so Omni rejects values such as `1.14` and `v1.14.0`:
+
+   ```bash
+   cat <<'EOF' > contract.yaml
+   metadata:
+     namespace: default
+     type: ClusterConfigVersionContracts.omni.sidero.dev
+     id: <cluster-name>
+   spec:
+     version: v1.14
+   EOF
+   ```
+
+3. Apply the contract:
+
+   ```bash
+   omnictl apply -f contract.yaml
+   ```
+
+4. Check the dry run result of each machine. The `--wait 0s` flag prints the current status and exits. Without it, the command waits up to five minutes for the cluster to be ready, and a locked cluster with pending changes can stay not ready:
+
+   ```bash
+   omnictl cluster status <cluster-name> --wait 0s
+   ```
+
+   When a config patch conflicts with the new contract, the machine shows `Dry run: failed`, followed by the errors from Talos. For example, the following output comes from a worker with a KubeSpan patch in the old format and a patch that sets node labels and kubelet arguments:
+
+   ```text
+   └── Workers "my-cluster-workers" Running Ready (1/1)
+       └── Machine "e4ccb9ce-4406-44e2-aec5-ca6451835260"(my-cluster-worker-1) RUNNING Ready Locked Config Outdated Pending Config Update
+           └── Dry run: failed
+               4 errors occurred:
+               	* v1alpha1.Config: 2 errors occurred:
+               	* cluster discovery service requires .cluster.id
+               	* cluster discovery service requires .cluster.secret
+
+
+               	* discovery service is already configured in .cluster.discovery of the v1alpha1 config
+               	* .machine.nodeLabels is already set in v1alpha1 config
+               	* kubelet config is already set in v1alpha1 config (.machine.kubelet)
+   ```
+
+5. If any machine shows `Dry run: failed`, move the fields its config patches set to the documents listed in the [configuration document map](../../talos/v1.15/reference/configuration/document-map), and check the dry run results again.
+
+6. Unlock the cluster to apply the new configs:
+
+   ```bash
+   omnictl cluster unlock <cluster-name>
+   ```
+
+</Tab>
+<Tab title="UI">
+
+The following steps change the contract from the Omni UI:
+
+1. Open **Clusters** from the left navigation and select the cluster.
+2. Click **Update Config Contract** in the cluster panel. The panel's **Talos Config Contract** row shows the current contract. When the contract cannot be changed, the button is disabled, and its tooltip gives the reason.
+3. Select the new contract. The list runs from the contract of the cluster's Talos version down to the contract the cluster was created with, which is marked **created with**. The contract in use is marked **(current)**.
+4. Leave **Lock the cluster first** selected, and click **Lock and upgrade**. This option is required when the cluster is not ready or a machine has pending updates. On a cluster that is already locked, the option is not shown, and the button reads **Upgrade**.
+5. Check the dry run result of each machine in the **Machines** section of the cluster's overview page. If any machine fails, move the fields its config patches set to the documents listed in the [configuration document map](../../talos/v1.15/reference/configuration/document-map).
+6. Click **Unlock Cluster** in the cluster panel, and confirm with **Unlock cluster** to apply the new configs.
+
+To change the contract without a dry run, clear **Lock the cluster first**. The button then reads **Upgrade**, or **Downgrade** for an older contract, and the new configs apply to every machine right away. A machine that rejects its new config keeps its current one, and the **Machines** section of the cluster's overview page shows the error.
+
+</Tab>
+<Tab title="Cluster template">
+
+In a cluster template, the `talos.configContract` field of the [`Cluster` document](../reference/cluster-templates#cluster) sets the contract. The template controls the contract: syncing a template without `talos.configContract` moves the cluster back to the contract it was created with, even if the contract was changed in the UI. This sync is a contract change too, so the checks in [Contract changes Omni rejects](#contract-changes-omni-rejects) apply to it.
+
+`omnictl cluster template validate` checks only that the value is a Talos minor version and that it is not newer than `talos.version`. Omni runs the other checks in [Contract changes Omni rejects](#contract-changes-omni-rejects) when the template is synced.
+
+The following steps change the contract through a template:
+
+1. Set `locked: true` and `talos.configContract` in the `Cluster` document:
+
+   ```yaml
+   kind: Cluster
+   name: my-cluster
+   locked: true
+   kubernetes:
+     version: v1.36.8
+   talos:
+     version: v1.14.8
+     configContract: v1.14
+   ```
+
+2. Sync the template:
+
+   ```bash
+   omnictl cluster template sync -f cluster-template.yaml
+   ```
+
+3. Check the dry run results with `omnictl cluster status <cluster-name> --wait 0s`. If any machine shows `Dry run: failed`, fix the config patch in the template and sync again.
+
+4. Remove `locked: true` and sync the template again to apply the new configs.
+
+
+</Tab>
+</Tabs>
+
+To confirm that every machine received a config on the new contract, run the following command, replacing `<cluster-name>` with the name of the cluster:
+
+```bash
+omnictl get clustermachinestatus -l omni.sidero.dev/cluster=<cluster-name> -o json | jq -r '.metadata.id + " " + .spec.versioncontract'
+```
+
+The output lists each machine ID with the contract of the config the machine runs:
+
+```text
+4e536e5b-9d5a-4990-8814-27ce2cfb0dc8 v1.14
+e4ccb9ce-4406-44e2-aec5-ca6451835260 v1.14
+```
+
+## Revert to an earlier contract
+
+A cluster can revert to any contract between its current one and the one it was created with. The checks in [Contract changes Omni rejects](#contract-changes-omni-rejects) apply to a revert too.
+
+The contract also limits Talos downgrades. While the contract is newer than a Talos version, Omni rejects a downgrade to that version with `the Talos version cannot be older than the Talos config contract "v1.14" of the cluster`. To downgrade Talos below the contract, revert the contract first.
+
+Reverting breaks config patches that were moved to the newer format, because the earlier contract still sets those fields in `v1alpha1`. For example, a `KubeletConfig` patch fails on contract `v1.13` with `kubelet config is already set in v1alpha1 config (.machine.kubelet)`. The steps below lock the cluster first, so these patches show up in the dry run before anything is applied.
+
+<Tabs>
+<Tab title="CLI">
+
+The following steps revert the contract with `omnictl`:
+
+1. Lock the cluster, replacing `<cluster-name>` with the name of the cluster:
+
+   ```bash
+   omnictl cluster lock <cluster-name>
+   ```
+
+2. Set the earlier contract. To revert to a contract other than the one the cluster was created with, run the following command to create `contract.yaml`, replacing `<cluster-name>` with the name of the cluster and `v1.13` with the earlier contract:
+
+   ```bash
+   cat <<'EOF' > contract.yaml
+   metadata:
+     namespace: default
+     type: ClusterConfigVersionContracts.omni.sidero.dev
+     id: <cluster-name>
+   spec:
+     version: v1.13
+   EOF
+   ```
+
+   Then apply it:
+
+   ```bash
+   omnictl apply -f contract.yaml
+   ```
+
+   To revert to the contract the cluster was created with, delete the resource instead:
+
+   ```bash
+   omnictl delete clusterconfigversioncontract <cluster-name>
+   ```
+
+3. Check the dry run result of each machine:
+
+   ```bash
+   omnictl cluster status <cluster-name> --wait 0s
+   ```
+
+4. If any machine shows `Dry run: failed`, move the fields its config patches set back into the `v1alpha1` config, and check the dry run results again.
+
+5. Unlock the cluster to apply the earlier configs:
+
+   ```bash
+   omnictl cluster unlock <cluster-name>
+   ```
+
+</Tab>
+<Tab title="UI">
+
+The following steps revert the contract from the Omni UI:
+
+1. Open **Clusters** from the left navigation and select the cluster.
+2. Click **Update Config Contract** in the cluster panel.
+3. Select the earlier contract.
+4. Keep **Lock the cluster first** selected, and click **Lock and downgrade**.
+5. Check the dry run result of each machine in the **Machines** section of the cluster's overview page. If any machine fails, move the fields its config patches set back into the `v1alpha1` config.
+6. Click **Unlock Cluster** in the cluster panel, and confirm with **Unlock cluster** to apply the earlier configs.
+
+</Tab>
+<Tab title="Cluster template">
+
+The following steps revert the contract through a cluster template:
+
+1. In the `Cluster` document, set `locked: true`, and set `talos.configContract` to the earlier contract. To revert to the contract the cluster was created with, remove `talos.configContract` instead.
+2. Sync the template:
+
+   ```bash
+   omnictl cluster template sync -f cluster-template.yaml
+   ```
+
+3. Check the dry run results with `omnictl cluster status <cluster-name> --wait 0s`. If any machine shows `Dry run: failed`, fix the config patch in the template and sync again.
+4. Remove `locked: true` and sync the template again to apply the earlier configs.
+
+</Tab>
+</Tabs>
