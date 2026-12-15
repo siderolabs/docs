@@ -57,18 +57,18 @@ omnictl audit-log [start] [end] [flags]
 ### Options
 
 ```
-      --actor string                                                                                               filter events by actor email
-      --client-ip string                                                                                           filter events by exact client IP address
-      --cluster-id string                                                                                          filter events by cluster ID
-      --event-type audit_log_access|create|destroy|k8s_access|talos_access|teardown|update|update_with_conflicts   filter events by event type
-  -f, --follow[=true|false]                                                                                        stream new events as they are written, starting at the current tail unless --since is given. Cannot be combined with filters. The stream is re-established transparently whenever the server ends it cleanly, while errors terminate the command.
-  -h, --help[=true|false]                                                                                          help for audit-log
-      --order-by-dir asc|desc                                                                                      sort direction
-      --order-by-field actor|client_ip|cluster_id|event_ts_ms|event_type|resource_id|resource_type                 field to sort results by
-      --resource-id string                                                                                         filter events by resource ID
-      --resource-type string                                                                                       filter events by resource type
-      --search string                                                                                              filter events by a search string
-      --since duration                                                                                             start from the given duration ago, e.g. 2h. More precise than the date-only start argument, and the only way to include history in follow mode. A duration reaching past the retention period returns everything still retained.
+      --actor string                                                                                                                                                            filter events by actor email
+      --client-ip string                                                                                                                                                        filter events by exact client IP address
+      --cluster-id string                                                                                                                                                       filter events by cluster ID
+      --event-type audit_log_access|create|destroy|k8s_access|kubeconfig_issuance|oidc_authentication|talos_access|talosconfig_issuance|teardown|update|update_with_conflicts   filter events by event type
+  -f, --follow[=true|false]                                                                                                                                                     stream new events as they are written, starting at the current tail unless --since is given. Cannot be combined with filters. The stream is re-established transparently whenever the server ends it cleanly, while errors terminate the command.
+  -h, --help[=true|false]                                                                                                                                                       help for audit-log
+      --order-by-dir asc|desc                                                                                                                                                   sort direction
+      --order-by-field actor|client_ip|cluster_id|event_ts_ms|event_type|resource_id|resource_type                                                                              field to sort results by
+      --resource-id string                                                                                                                                                      filter events by resource ID
+      --resource-type string                                                                                                                                                    filter events by resource type
+      --search string                                                                                                                                                           filter events by a search string
+      --since duration                                                                                                                                                          start from the given duration ago, e.g. 2h. More precise than the date-only start argument, and the only way to include history in follow mode. A duration reaching past the retention period returns everything still retained.
 ```
 
 ### Options inherited from parent commands
@@ -170,7 +170,7 @@ omnictl cluster import [flags]
       --force[=true|false]                  force import even if validations fail
   -h, --help[=true|false]                   help for import
       --initial-kubernetes-version string   initial kubernetes version used on cluster creation, if not set current kubernetes version will be used
-      --initial-talos-version string        initial talos version used on cluster creation, if not set current talos version will be used
+      --initial-talos-version string        talos version the cluster was created with, not the version it runs now if it was upgraded since
       --kubernetes-version string           kubernetes version of the cluster, if not set, will be detected from the nodes
   -n, --nodes strings                       endpoints of all nodes to import
       --skip-health-check[=true|false]      skip performing cluster health check before import
@@ -448,6 +448,40 @@ Commands to manage cluster machines.
 * [omnictl cluster machine lock](#omnictl-cluster-machine-lock)	 - Lock the machine
 * [omnictl cluster machine unlock](#omnictl-cluster-machine-unlock)	 - Unlock the machine
 
+## omnictl cluster secret rotate etcd-ca
+
+Rotate etcd CA certificate.
+
+### Synopsis
+
+Rotate etcd CA certificate for all control plane nodes in the cluster. Requires the Talos config contract 1.15 or newer.
+
+```
+omnictl cluster secret rotate etcd-ca [flags]
+```
+
+### Options
+
+```
+  -h, --help[=true|false]   help for etcd-ca
+```
+
+### Options inherited from parent commands
+
+```
+      --context string                          The context to be used. Defaults to the selected context in the omniconfig file.
+      --insecure-skip-tls-verify[=true|false]   Skip TLS verification for the Omni GRPC and HTTP API endpoints.
+  -n, --name string                             cluster name
+      --omniconfig string                       The path to the omni configuration file. Defaults to 'OMNICONFIG' env variable if set, otherwise '$HOME/.talos/omni/config'. '$XDG_CONFIG_HOME/omni/config' is Deprecated and only used as a last resort for reading existing configuration file.
+      --siderov1-keys-dir string                The path to the SideroV1 auth PGP keys directory. Defaults to 'SIDEROV1_KEYS_DIR' env variable if set, otherwise '$HOME/.talos/keys'.
+  -w, --wait[=true|false]                       wait for the secret rotation to complete (default true)
+  -t, --wait-timeout duration                   wait timeout for secret rotation, if zero, wait indefinitely (default 15m0s)
+```
+
+### SEE ALSO
+
+* [omnictl cluster secret rotate](#omnictl-cluster-secret-rotate)	 - Rotate cluster secrets, wait for the rotation to complete.
+
 ## omnictl cluster secret rotate kubernetes-ca
 
 Rotate Kubernetes CA certificate.
@@ -475,7 +509,7 @@ omnictl cluster secret rotate kubernetes-ca [flags]
       --omniconfig string                       The path to the omni configuration file. Defaults to 'OMNICONFIG' env variable if set, otherwise '$HOME/.talos/omni/config'. '$XDG_CONFIG_HOME/omni/config' is Deprecated and only used as a last resort for reading existing configuration file.
       --siderov1-keys-dir string                The path to the SideroV1 auth PGP keys directory. Defaults to 'SIDEROV1_KEYS_DIR' env variable if set, otherwise '$HOME/.talos/keys'.
   -w, --wait[=true|false]                       wait for the secret rotation to complete (default true)
-  -t, --wait-timeout duration                   wait timeout for secret rotation, if zero, wait indefinitely (default 5m0s)
+  -t, --wait-timeout duration                   wait timeout for secret rotation, if zero, wait indefinitely (default 15m0s)
 ```
 
 ### SEE ALSO
@@ -509,7 +543,7 @@ omnictl cluster secret rotate status [flags]
       --omniconfig string                       The path to the omni configuration file. Defaults to 'OMNICONFIG' env variable if set, otherwise '$HOME/.talos/omni/config'. '$XDG_CONFIG_HOME/omni/config' is Deprecated and only used as a last resort for reading existing configuration file.
       --siderov1-keys-dir string                The path to the SideroV1 auth PGP keys directory. Defaults to 'SIDEROV1_KEYS_DIR' env variable if set, otherwise '$HOME/.talos/keys'.
   -w, --wait[=true|false]                       wait for the secret rotation to complete (default true)
-  -t, --wait-timeout duration                   wait timeout for secret rotation, if zero, wait indefinitely (default 5m0s)
+  -t, --wait-timeout duration                   wait timeout for secret rotation, if zero, wait indefinitely (default 15m0s)
 ```
 
 ### SEE ALSO
@@ -543,7 +577,7 @@ omnictl cluster secret rotate talos-ca [flags]
       --omniconfig string                       The path to the omni configuration file. Defaults to 'OMNICONFIG' env variable if set, otherwise '$HOME/.talos/omni/config'. '$XDG_CONFIG_HOME/omni/config' is Deprecated and only used as a last resort for reading existing configuration file.
       --siderov1-keys-dir string                The path to the SideroV1 auth PGP keys directory. Defaults to 'SIDEROV1_KEYS_DIR' env variable if set, otherwise '$HOME/.talos/keys'.
   -w, --wait[=true|false]                       wait for the secret rotation to complete (default true)
-  -t, --wait-timeout duration                   wait timeout for secret rotation, if zero, wait indefinitely (default 5m0s)
+  -t, --wait-timeout duration                   wait timeout for secret rotation, if zero, wait indefinitely (default 15m0s)
 ```
 
 ### SEE ALSO
@@ -563,7 +597,7 @@ Rotates specified cluster secret, if the terminal supports it, watch the secret 
 ```
   -h, --help[=true|false]       help for rotate
   -w, --wait[=true|false]       wait for the secret rotation to complete (default true)
-  -t, --wait-timeout duration   wait timeout for secret rotation, if zero, wait indefinitely (default 5m0s)
+  -t, --wait-timeout duration   wait timeout for secret rotation, if zero, wait indefinitely (default 15m0s)
 ```
 
 ### Options inherited from parent commands
@@ -579,6 +613,7 @@ Rotates specified cluster secret, if the terminal supports it, watch the secret 
 ### SEE ALSO
 
 * [omnictl cluster secret](#omnictl-cluster-secret)	 - Cluster secret management subcommands.
+* [omnictl cluster secret rotate etcd-ca](#omnictl-cluster-secret-rotate-etcd-ca)	 - Rotate etcd CA certificate.
 * [omnictl cluster secret rotate kubernetes-ca](#omnictl-cluster-secret-rotate-kubernetes-ca)	 - Rotate Kubernetes CA certificate.
 * [omnictl cluster secret rotate status](#omnictl-cluster-secret-rotate-status)	 - Show secret rotation status, wait for the rotation to complete.
 * [omnictl cluster secret rotate talos-ca](#omnictl-cluster-secret-rotate-talos-ca)	 - Rotate Talos CA certificate.
@@ -2821,10 +2856,9 @@ omnictl serviceaccount create <name> [flags]
 ### Options
 
 ```
-  -h, --help[=true|false]            help for create
-  -r, --role string                  role of the service account. only used when --use-user-role=false
-  -t, --ttl duration                 TTL for the service account key (default 8760h0m0s)
-  -u, --use-user-role[=true|false]   use the role of the creating user. if true, --role is ignored (default true)
+  -h, --help[=true|false]   help for create
+  -r, --role string         role of the service account
+  -t, --ttl duration        TTL for the service account key (default 8760h0m0s)
 ```
 
 ### Options inherited from parent commands
