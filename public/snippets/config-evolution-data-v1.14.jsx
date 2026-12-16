@@ -7,6 +7,7 @@
   contain each registration.
 
   Capped at v1.14: no document that ships after v1.14 appears here.
+  v1alpha1 fields parsed from Talos v1.14.8.
 */}
 
 export const CONFIG_EVOLUTION = {
