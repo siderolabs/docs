@@ -140,6 +140,9 @@ The `event_type` field takes one of the following values:
 | `teardown` | A resource is being torn down and will be destroyed shortly. |
 | `k8s_access` | A user accessed a Kubernetes cluster. |
 | `talos_access` | A user accessed a Talos cluster. |
+| `kubeconfig_issuance` | A user requested a `kubeconfig`. |
+| `talosconfig_issuance` | A user requested a `talosconfig`. |
+| `oidc_authentication` | A user logged in to a cluster with OIDC, for example from `kubectl`, or Omni refused the login. |
 | `audit_log_access` | The audit log itself was read, including each time the exporter connects to follow it. |
 
 ### Event data fields
@@ -202,6 +205,42 @@ The `k8s_access` field is present on `k8s_access` events and contains:
 | `cluster_name` | The name of the cluster that was accessed. |
 | `cluster_uuid` | The UUID of the cluster that was accessed. |
 
+These events include `kubectl exec`, `kubectl attach`, and `kubectl port-forward` sessions.
+
+#### `kubeconfig_issuance`
+
+The `kubeconfig_issuance` field is present on `kubeconfig_issuance` events and contains:
+
+| Field | Description |
+|---|---|
+| `cluster_name` | The name of the cluster the `kubeconfig` is for. |
+| `type` | The type of `kubeconfig`: `oidc`, `service_account`, or `break_glass`. |
+| `expiration` | When the service account token expires. Only for the `service_account` type. |
+| `signing_key_id` | The ID of the key that signed the service account token. Only for the `service_account` type. |
+| `service_account_user` | The user name of the service account. Only for the `service_account` type. |
+| `service_account_groups` | The Kubernetes groups of the service account. Only for the `service_account` type. |
+| `denied` | `true` if Omni refused the request because the user lacks permission. Omitted otherwise. |
+
+#### `talosconfig_issuance`
+
+The `talosconfig_issuance` field is present on `talosconfig_issuance` events and contains:
+
+| Field | Description |
+|---|---|
+| `cluster_name` | The name of the cluster the `talosconfig` is for. Empty for a `talosconfig` that covers the whole Omni instance. |
+| `type` | The type of `talosconfig`: `omni` for a regular `talosconfig` that connects through Omni, or `break_glass`. |
+| `denied` | `true` if Omni refused the request because the user lacks permission. Omitted otherwise. |
+
+#### `oidc_authentication`
+
+The `oidc_authentication` field is present on `oidc_authentication` events and contains:
+
+| Field | Description |
+|---|---|
+| `cluster_name` | The name of the cluster the login is for. |
+| `flow` | How the user logged in: `redirect` in a browser, or `key_code` with [keyboard authentication](../getting-started/use-kubectl-with-omni#option-1-download-kubeconfig-using-keyboard-authentication). |
+| `denied` | `true` if Omni refused the login because the user lacks permission. Omitted otherwise. |
+
 ## Supported resources
 
 The following resource types are recorded in the audit log:
@@ -219,7 +258,7 @@ The following resource types are recorded in the audit log:
 | `MachineSetNodes.omni.sidero.dev` | Machine set node changes. |
 | `ConfigPatches.omni.sidero.dev` | Config patch changes. |
 
-In addition to resource operations, Omni also logs `kubectl` access to Kubernetes clusters and direct access to Talos nodes via `talosctl`.
+In addition to resource operations, Omni also logs `kubectl` access to Kubernetes clusters, direct access to Talos nodes via `talosctl`, `kubeconfig` and `talosconfig` requests, and OIDC logins.
 
 ## Export audit logs
 
