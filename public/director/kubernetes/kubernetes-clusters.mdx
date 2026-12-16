@@ -63,6 +63,27 @@ The controls above the table let you search, shape, and export the view:
 - **Create Cluster** — provision a new workload cluster.
 - **Global search** — the top-bar search spans VMs, hosts, networks, and users, and supports scoped queries such as `vm:name`.
 
+### The management cluster
+
+Talos Director builds every workload cluster with Cluster API, which runs on a dedicated management cluster. An administrator creates the management cluster once, before the first workload cluster. Until it exists, the create workflow stops on its first step with **No management cluster found.**
+
+While Kubernetes setup is incomplete, the **Kubernetes** > **Overview** page shows a **Setup** checklist: **Node IP pool**, **VIP pool**, **Zones**, **VM templates**, **Management cluster**, and the optional **Cluster defaults**. An administrator creates the management cluster from the checklist or from **Kubernetes** > **Setup** > **Management Clusters**. By default it has three control-plane VMs with 4 vCPUs, 8 GiB of memory, and a 200 GiB disk each. Creating it takes about 25 minutes.
+
+**Control plane anti-affinity** is off by default for the management cluster, so all three VMs can land on one host. Turn it on when you create the management cluster if the zone has at least three hosts.
+
+The management cluster needs more than the appliance while it is created:
+
+- Outbound internet access from the appliance and from the management cluster's VM network to `github.com`, `registry.k8s.io`, and `quay.io`. Its nodes also pull their Kubernetes images from the public registries.
+- The appliance on TCP port 5005, from the management cluster's VM network.
+- The console host name, resolvable from the management cluster's VM network.
+- `time.cloudflare.com` on UDP port 123.
+
+### Network requirements for workload clusters
+
+Every workload cluster's VM network must reach `time.cloudflare.com` on UDP port 123. Talos Director can't set a different time server for cluster nodes in this release, and without one a cluster stays in its first provisioning phase without reporting an error.
+
+On an appliance without internet access, workload clusters get their images from the appliance's registry, so the cluster's VM network must reach the appliance on TCP port 5005, and the cluster needs **Registry Mirrors** set when it is created. Of the CNIs and add-ons, only Flannel, MetalLB, and Metrics Server are in the appliance's registry. The others download their images or charts from the internet.
+
 ### Create a cluster
 
 Select the **+ Create Cluster** button to provision a new Kubernetes cluster. For a step-by-step procedure, see [Create a Kubernetes Cluster](/director/kubernetes/create-a-kubernetes-cluster). The workflow has the following stages, followed by a final review.
@@ -85,7 +106,7 @@ Choose where the cluster's nodes run.
 | **Field** | **Description** |
 | --- | --- |
 | **Zone Selection** | The zone or zones (compute clusters) the cluster's nodes are placed across. Spanning multiple zones spreads nodes over separate failure domains. |
-| **Preferred Host** | Optionally pins control-plane placement to a specific host. Any (automatic placement) leaves placement to the scheduler; changing it later migrates control-plane VMs one at a time. |
+| **Preferred Host** | Optionally pins all of the cluster's VMs, control plane and workers, to a specific host. Any (automatic placement) leaves placement to the scheduler; changing it later migrates control-plane VMs one at a time. |
 
 #### Networking
 
@@ -95,7 +116,7 @@ Configure how the cluster's nodes, pods, and services are addressed.
 | --- | --- |
 | **Network** | The virtual network the cluster's node NICs attach to. |
 | **Node IP Pool** | The IP pool node addresses are allocated from on the selected network. |
-| **VIP IP Pool** | The IP pool used for virtual IPs, including the cluster's API-server endpoint and load-balancer service addresses. |
+| **VIP IP Pool** | The IP pool used for virtual IPs, including the cluster's API-server endpoint and load-balancer service addresses. The form gives the cluster's load balancer every address in the pool, so give each cluster its own VIP pool. On clusters that share a pool, a service that asks for a specific address can take another cluster's address or API-server VIP. |
 | **CNI (Container Network Interface)** | The pod networking plugin deployed in the cluster, for example Flannel. |
 | **Pod CIDR** | The address range pods are assigned from. Must not overlap the node network or the service CIDR. |
 | **Load Balancer** | The in-cluster load balancer, for example MetalLB, which serves Service type LoadBalancer addresses from the VIP pool. |
@@ -169,7 +190,7 @@ Set backup, protection, and registry behavior for the cluster.
 | --- | --- |
 | **Automatic Backups** | Schedules recurring cluster backups from day one. Backup status, retention, and time since last success appear on the cluster's Backups tab. |
 | **Deletion Protection** | Prevents the cluster from being deleted until protection is explicitly removed. Protected clusters carry the Protected badge in the cluster list. |
-| **Registry Mirrors** | Configures the container registry mirrors nodes pull images through — useful for restricted or bandwidth-constrained environments. Mirrors can also be managed later from the cluster's Configuration tab. |
+| **Registry Mirrors** | Configures the container registry mirrors nodes pull images through, as rows or as JSON. Leave it blank to pull from the public registries. On an appliance without internet access, it's required: point `registry.k8s.io`, `ghcr.io`, `quay.io`, and `docker.io` at the appliance's registry (`http://<appliance-address>:5005`), plus an entry for `<appliance-address>:5005` itself. A cluster created without them can't pull its images. You can change mirrors later from the cluster's **Configuration** tab, but a change only reaches a node the next time it is created, replaced, or rolled by an upgrade. |
 
 #### Review and create
 
@@ -179,7 +200,7 @@ Review the configuration of the Kubernetes cluster — select **Back** to return
 
 Click a cluster name to open its detail screen. The header shows the cluster's status, Kubernetes version, and node OS version, plus two primary actions:
 
-- **Kubeconfig** — download the kubeconfig for CLI and CI access to the cluster.
+- **Kubeconfig**: download the kubeconfig for CLI and CI access to the cluster. The file grants full cluster-admin access, so store it like a password. What it contains depends on **Kubeconfig Access** under **Administration** > **Settings** > **Kubernetes**. **Control plane VIP**, the appliance's default, gives a client certificate that connects to the cluster's API-server VIP directly, needs a route to the cluster's network, and keeps working while Omni is unavailable. **Director proxy** gives a token that connects through the console and is valid for up to a year.
 - **Upgrade** — start a guided cluster upgrade.
 
 A **kubectl Console** is also available from the detail screen, keeping command-line access one click away without leaving the browser. The tabs below the header cover the cluster's complete operational surface.
