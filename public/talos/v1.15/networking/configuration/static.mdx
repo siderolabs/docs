@@ -94,7 +94,10 @@ routes:
 You can observe the status of addresses and routes using `talosctl`:
 
 ```bash
-$ talosctl get addresses
+talosctl get addresses
+```
+
+```text
 NODE         NAMESPACE   TYPE            ID                                    VERSION   ADDRESS                        LINK
 172.20.0.2   network     AddressStatus   enp0s2/172.20.0.2/24                  1         172.20.0.2/24                  enp0s2
 172.20.0.2   network     AddressStatus   enp0s2/fe80::ac48:3dff:feca:3828/64   2         fe80::ac48:3dff:feca:3828/64   enp0s2
@@ -106,6 +109,10 @@ NODE         NAMESPACE   TYPE            ID                                    V
 And same for routes:
 
 ```bash
+talosctl get routes
+```
+
+```text
 NODE         NAMESPACE   TYPE          ID                                                    VERSION   DESTINATION                     GATEWAY      LINK     METRIC
 172.20.0.2   network     RouteStatus   enp0s2/inet6//fe80::/64/256                           1         fe80::/64                                    enp0s2   256
 172.20.0.2   network     RouteStatus   inet4//172.20.0.0/24/1024                             1         172.20.0.0/24                                enp0s2   1024
@@ -127,25 +134,43 @@ This shows all configured addresses and routes, including those automatically cr
 To see the list of addresses and routes managed by Talos, use the following:
 
 ```bash
-$ talosctl get addressspecs
+talosctl get addressspecs
+```
+
+```text
 NODE         NAMESPACE   TYPE          ID                      VERSION
 172.20.0.2   network     AddressSpec   enp0s2/172.20.0.2/24    2
 172.20.0.2   network     AddressSpec   lo/127.0.0.1/8          2
 172.20.0.2   network     AddressSpec   lo/169.254.116.108/32   2
-$ talosctl get routespecs
-NODE         NAMESPACE   TYPE        ID                       VERSION
-172.20.0.2   network     RouteSpec   inet4/172.20.0.1//1024   2
 ```
 
-In order to see managed configuration with information about various sources (static config, DHCP, CNI, etc.) add `--namespace=networkconfig` flag:
+```bash
+talosctl get routespecs
+```
+
+```text
+NODE         NAMESPACE   TYPE        ID                       VERSION
+172.20.0.2   network     RouteSpec   inet4//1024              2
+```
+
+In order to see managed configuration with information about various sources (static config, DHCP, CNI, etc.) add `--namespace=network-config` flag:
 
 ```bash
-$ talosctl get addressspecs --namespace network-config
+talosctl get addressspecs --namespace network-config
+```
+
+```text
 NODE         NAMESPACE        TYPE          ID                                  VERSION
 172.20.0.2   network-config   AddressSpec   default/lo/127.0.0.1/8              1
 172.20.0.2   network-config   AddressSpec   dhcp4/enp0s2/enp0s2/172.20.0.2/24   1
 172.20.0.2   network-config   AddressSpec   operator/lo/169.254.116.108/32      1
-$ talosctl get routespecs --namespace network-config
-NODE         NAMESPACE        TYPE        ID                                    VERSION
-172.20.0.2   network-config   RouteSpec   dhcp4/enp0s2/inet4/172.20.0.1//1024   1
+```
+
+```bash
+talosctl get routespecs --namespace network-config
+```
+
+```text
+NODE         NAMESPACE        TYPE        ID                         VERSION
+172.20.0.2   network-config   RouteSpec   dhcp4/enp0s2/inet4//1024   1
 ```

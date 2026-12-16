@@ -80,9 +80,12 @@ If `maxSize` is not set, the volume will grow to utilize the maximum available s
 The `grow` flag controls what happens when the volume already exists:
 
 * **On initial creation:** `grow` is ignored. The new volume is created between `minSize` and `maxSize` (or full disk if `maxSize` is unset).
-* **On subsequent boots (when the volume already exists):**
+* **When the volume already exists:**
   * If `grow: false`, the existing volume size is never changed.
   * If `grow: true`, and the current volume is smaller than `maxSize` (or `maxSize` is unset), Talos will expand the volume to fill available space after it.
+    This happens on boot, and also live, without unmounting the volume, when the underlying disk is resized.
+    Live growth is supported for volumes without encryption on top of raw disks (not on LVM or RAID), with `xfs`, `ext4` and `btrfs` filesystems.
+    A partition can only grow into the free space after it, so it should be the last partition on the disk.
 
 Setting `minSize` might influence disk selection - if the disk does not have enough free space to satisfy the minimum size requirement, it will not be selected for provisioning.
 

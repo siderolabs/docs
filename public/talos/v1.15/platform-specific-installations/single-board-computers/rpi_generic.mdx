@@ -147,7 +147,12 @@ customization:
 And now we can upload the schematic to the Image Factory to retrieve its ID:
 
 ```shell
-$ curl -X POST --data-binary @rpi_generic.yaml https://factory.talos.dev/schematics
+curl -X POST --data-binary @rpi_generic.yaml https://factory.talos.dev/schematics
+```
+
+The response contains the schematic ID:
+
+```json
 {"id":"0db665edfda21c70194e7ca660955425d16cec2aa58ff031e2abf72b7c328585"}
 ```
 
@@ -259,7 +264,7 @@ output:
     diskFormat: raw
   outFormat: .xz
 initramfs ready
-kernel command line: talos.platform=metal console=tty0 console=ttyAMA0,115200 sysctl.kernel.kexec_load_disabled=1 talos.dashboard.disabled=1 init_on_alloc=1 slab_nomerge pti=on consoleblank=0 nvme_core.io_timeout=4294967295 printk.devkmsg=on
+kernel command line: talos.platform=metal console=tty0 console=ttyAMA0,115200 sysctl.kernel.kexec_load_disabled=1 talos.dashboard.disabled=1 slab_nomerge pti=on consoleblank=0 printk.devkmsg=on selinux=1 module.sig_enforce=1 proc_mem.force_override=never
 disk image ready
 output asset path: /out/metal-arm64.raw
 compression done: /out/metal-arm64.raw.xz
@@ -268,7 +273,7 @@ compression done: /out/metal-arm64.raw.xz
 
 Now the `_out/metal-arm64.raw.xz` is the compressed disk image which can be written to a boot media.
 
-As the next step, we should generate a custom `installer` image which contains all required system extensions (kernel args can't be specified with the installer image, but they are set in the machine configuration):
+As the next step, we should generate a custom `installer` image which contains all required system extensions (the kernel command line is embedded into the `installer` image, so pass the same `--extra-kernel-arg` flags, if any, as for the disk image):
 
 <CodeBlock lang="sh">
   {`

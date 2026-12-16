@@ -26,7 +26,7 @@ In the following, the focus is on the Talos Linux specific components.
 | machined   | Talos replacement for the traditional Linux init-process. Specially designed to run Kubernetes and does not allow starting arbitrary user services.                                                                                                                                                            |
 | kernel     | The Linux kernel included with Talos is configured according to the recommendations outlined in the [Kernel Self Protection Project](https://kspp.github.io/).                                                                                                        |
 | trustd     | To run and operate a Kubernetes cluster, a certain level of trust is required. Based on the concept of a 'Root of Trust', `trustd` is a simple daemon responsible for establishing trust within the system.                                                                                                    |
-| udevd      | Implementation of `eudev` into `machined`. `eudev` is Gentoo's fork of udev, systemd's device file manager for the Linux kernel. It manages device nodes in /dev and handles all user space actions when adding or removing devices. To learn more, see the [Gentoo Wiki](https://wiki.gentoo.org/wiki/Eudev). |
+| udevd      | `systemd-udevd`, the systemd device manager for the Linux kernel. It manages device nodes in /dev and handles all user space actions when adding or removing devices. To learn more, see the [systemd-udevd documentation](https://www.freedesktop.org/software/systemd/man/latest/systemd-udevd.service.html). |
 
 ### apid
 
@@ -48,7 +48,10 @@ If `--nodes` is omitted, the first endpoint will be used.
 For example, if a user wants to interact with `machined`, a command like `talosctl -e cluster.talos.dev memory` may be used.
 
 ```bash
-$ talosctl -e cluster.talos.dev memory
+talosctl -e cluster.talos.dev memory
+```
+
+```text
 NODE                TOTAL   USED   FREE   SHARED   BUFFERS   CACHE   AVAILABLE
 cluster.talos.dev   7938    1768   2390   145      53        3724    6571
 ```
@@ -58,7 +61,10 @@ In this case, `talosctl` is interacting with `apid` running on `cluster.talos.de
 If we wanted to extend our example to retrieve `memory` from another node in our cluster, we could use the command `talosctl -e cluster.talos.dev -n node02 memory`.
 
 ```bash
-$ talosctl -e cluster.talos.dev -n node02 memory
+talosctl -e cluster.talos.dev -n node02 memory
+```
+
+```text
 NODE    TOTAL   USED   FREE   SHARED   BUFFERS   CACHE   AVAILABLE
 node02  7938    1768   2390   145      53        3724    6571
 ```
@@ -68,7 +74,10 @@ The `apid` instance on `cluster.talos.dev` receives the request and forwards it 
 We can further extend our example to retrieve `memory` for all nodes in our cluster by appending additional `-n node` flags or using a comma separated list of nodes ( `-n node01,node02,node03` ):
 
 ```bash
-$ talosctl -e cluster.talos.dev -n node01 -n node02 -n node03 memory
+talosctl -e cluster.talos.dev -n node01 -n node02 -n node03 memory
+```
+
+```text
 NODE     TOTAL    USED    FREE     SHARED   BUFFERS   CACHE   AVAILABLE
 node01   7938     871     4071     137      49        2945    7042
 node02   257844   14408   190796   18138    49        52589   227492
@@ -94,10 +103,10 @@ To that extent, `machined` is relatively static in that it does not allow for ar
 Only the services necessary to run Kubernetes and manage the node are available.
 This includes:
 
+- apid
 - containerd
 - etcd
 - [kubelet](https://kubernetes.io/docs/concepts/overview/components/)
-- networkd
 - trustd
 - udevd
 

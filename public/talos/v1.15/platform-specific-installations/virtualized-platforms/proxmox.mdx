@@ -186,7 +186,7 @@ To apply machine configuration in maintenance mode, the VM needs a static IP. Se
   For example, with `$CONTROL_PLANE_IP` as `192.168.0.100` and gateway `192.168.0.1`:
 
   ```bash
-  linux /boot/vmlinuz init_on_alloc=1 slab_nomerge pti=on panic=0 consoleblank=0 printk.devkmsg=on earlyprintk=ttyS0 console=tty0 console=ttyS0 talos.platform=metal ip=192.168.0.100::192.168.0.1:255.255.255.0::eth0:off
+  linux /boot/vmlinuz slab_nomerge pti=on panic=0 consoleblank=0 printk.devkmsg=on earlyprintk=ttyS0 console=tty0 console=ttyS0 talos.platform=metal ip=192.168.0.100::192.168.0.1:255.255.255.0::eth0:off
   ```
 
 <img src="./images/proxmox-maintenance-mode-grub-menu-ip.png" width="630px"/>
@@ -225,7 +225,7 @@ The default config installs Talos to `/dev/sda`. Depending on your setup, the vi
 talosctl get disks --insecure --nodes $CONTROL_PLANE_IP
 ```
 
-Update `install.disk` in `controlplane.yaml` and `worker.yaml` if needed.
+If needed, regenerate the configuration with the `--install-disk` flag (for example, `--install-disk /dev/vda`), or update `provisioning.diskSelector` in the `UnattendedInstallConfig` document of `controlplane.yaml` and `worker.yaml`.
 </Note>
 
 ## Step 5: Apply configuration to the control plane
@@ -280,21 +280,6 @@ kubectl get nodes
 
 This section covers common issues you may encounter when setting up Talos VMs on Proxmox, along with steps to resolve them.
 
-### Cluster creation issues
-
-If `talosctl cluster create` fails with disk controller errors, the most likely cause is an unsupported disk controller type. For example:
-
-- `virtio-scsi-single disk controller is not supported`: This disk controller type causes Talos bootstrap to hang. Use `virtio` or `scsi` instead:
-
-  ```bash
-  # Wrong - will be rejected
-  talosctl cluster create --disks virtio-scsi-single:10GiB
-
-  # Correct - use virtio or scsi
-  talosctl cluster create --disks virtio:10GiB
-  talosctl cluster create --disks scsi:10GiB
-  ```
-
 ### Network connectivity issues
 
 If nodes fail to obtain IP addresses or show "network is unreachable" errors, work through the following checks:
@@ -318,9 +303,8 @@ If nodes fail to obtain IP addresses or show "network is unreachable" errors, wo
 
 If you run into disk-related problems during setup, the following may help:
 
-- **Configuration rejected**: If you see "virtio-scsi-single disk controller is not supported", use `--disks virtio:10GiB` instead of `--disks virtio-scsi-single:10GiB`
 - **Bootstrap hangs**: If bootstrap hangs or disks aren't discovered, verify you're using **VirtIO SCSI** (not "VirtIO SCSI Single")
-- **Disk not found**: Check disk path using `talosctl get disks --insecure --nodes $CONTROL_PLANE_IP` and update `install.disk` in machine config if needed (e.g., `install.disk: /dev/vda`)
+- **Disk not found**: Check disk path using `talosctl get disks --insecure --nodes $CONTROL_PLANE_IP` and update `provisioning.diskSelector` in the `UnattendedInstallConfig` document if needed (e.g., `match: disk.dev_path == "/dev/vda"`)
 
 ### Secure boot
 

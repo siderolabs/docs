@@ -164,7 +164,7 @@ talosctl gen config talos-opennebula-cluster https://$CONTROL_PLANE_IP:6443 \
 This creates `_out/controlplane.yaml`, `_out/worker.yaml`, and `_out/talosconfig`.
 
 > **Note:** Check the install disk name before applying the configuration.
-> Use `talosctl get disks --insecure --nodes $CONTROL_PLANE_IP` and update `install.disk` in the generated YAML if needed (e.g., `/dev/vda`).
+> Use `talosctl get disks --insecure --nodes $CONTROL_PLANE_IP` and, if needed, regenerate the configuration with the `--install-disk` flag (e.g., `--install-disk /dev/vda`), or update `provisioning.diskSelector` in the `UnattendedInstallConfig` document of the generated YAML.
 
 Use the following command to apply the configuration to the control plane node:
 
@@ -268,4 +268,4 @@ Use the following command to list available disks while the node is in maintenan
 talosctl get disks --insecure --nodes $CONTROL_PLANE_IP
 ```
 
-Update `install.disk` in your `controlplane.yaml` (or `worker.yaml`) to match the correct device path, then re-apply the configuration.
+Update `provisioning.diskSelector` in the `UnattendedInstallConfig` document of your `controlplane.yaml` (or `worker.yaml`) to match the correct device path (e.g., `match: disk.dev_path == "/dev/vda"`), then re-apply the configuration.

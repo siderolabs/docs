@@ -179,19 +179,19 @@ Generate the base configuration files for the Talos machines using the control p
 Create `cp.patch.yaml` with the content:
 
 ```yaml cp.patch.yaml icon="file-code"
-- op: add
-  path: /machine/network
-  value:
-    interfaces:
-      - interface: enX0
-        dhcp: true
-        vip:
-          ip: <VIP>
+apiVersion: v1alpha1
+kind: DHCPv4Config
+name: enX0
+---
+apiVersion: v1alpha1
+kind: Layer2VIPConfig
+name: <VIP>
+link: enX0
 ```
 
 <Tip>
     In order to use static IP addresses for both the control plane and the worker, this patch needs to be edited and an additional patch needs to be created for the worker configuration. 
-    Read the [related Talos documentation](https://docs.siderolabs.com/talos/v1.8/configure-your-talos-cluster/system-configuration/patching#machine-network).
+    Read the [related Talos documentation](../../configure-your-talos-cluster/system-configuration/patching#machine-network).
 </Tip>
 
 With the patch in hand, generate machine configs with:
@@ -202,7 +202,7 @@ export PORT=6443
 
 Generate the configurations:
 ```shell
-talosctl gen config talos-xcp-cluster https://${VIP_IP}:${PORT} --config-patch-control-plane @cp.yaml
+talosctl gen config talos-xcp-cluster https://${VIP_IP}:${PORT} --config-patch-control-plane @cp.patch.yaml
 ```
 
 This creates:
@@ -292,12 +292,13 @@ Check the status of the nodes:
 
 ```bash
 talosctl version --nodes ${CONTROL_PLANE_IP}
-talosctl services --nodes ${CONTROL_PLANE_IP} | grep etcd
+talosctl get etcdmembershipstatus --nodes ${CONTROL_PLANE_IP}
 talosctl services --nodes ${CONTROL_PLANE_IP} | grep xen-guest-agent
 ```
 
 <Warning>
-    If it does not appear, the node is not yet in a `bootstrappable` state.
+    The node is ready to be bootstrapped when the etcd membership is in the `joining` phase.
+    The `etcd` service isn't listed in `talosctl services` until etcd is about to start.
 </Warning>
 
 #### Bootstrap etcd
@@ -358,7 +359,10 @@ The ISO bootloader will enroll the keys in the UEFI firmware and boot Talos Linu
 Once Talos is running in maintenance mode, verify that Secure Boot is enabled:
 
 ```bash
-$ talosctl -n $CONTROL_PLANE_IP get securitystate --insecure
+talosctl -n $CONTROL_PLANE_IP get securitystate --insecure
+```
+
+```text
 NODE   NAMESPACE   TYPE            ID              VERSION   SECUREBOOT
        runtime     SecurityState   securitystate   1         true
 ```
@@ -398,4 +402,4 @@ To install the Cloud Controller Manager in this cluster, refer to the [Xen Orche
 - [XCP-ng](https://docs.xcp-ng.org/) [Documentation](https://docs.xcp-ng.org/)
 - [Xen Orchestra Documentation](https://xen-orchestra.com/docs/)
 - [Talos Image Factory](https://factory.talos.dev/)
-- [Talos System Requirements](https://www.talos.dev/latest/talos-guides/install/system-requirements/)
+- [Talos System Requirements](../../getting-started/system-requirements)

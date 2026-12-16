@@ -36,7 +36,7 @@ discovery:
 For example, this machine configuration patch can be applied using the following command:
 
 ```bash
-talosctl --nodes <NODE> patch mc --patch raw-volume.patch.yaml
+talosctl --nodes <NODE> patch mc --patch existing-volume.patch.yaml
 ```
 
 In this example, an existing partition with partition label `MY-DATA` will be mounted as under `/var/mnt/my-data-volume`.
@@ -44,7 +44,10 @@ In this example, an existing partition with partition label `MY-DATA` will be mo
 The status of the volume can be checked using the following command:
 
 ```bash
-$ talosctl get volumestatus e-my-data-volume # note e- prefix
+talosctl get volumestatus e-my-data-volume # note e- prefix
+```
+
+```text
 NODE         NAMESPACE   TYPE           ID                VERSION   TYPE        PHASE   LOCATION    SIZE
 172.20.0.5   runtime     VolumeStatus   e-my-data-volume  1         partition   ready   /dev/sda1   2.0 GB
 ```

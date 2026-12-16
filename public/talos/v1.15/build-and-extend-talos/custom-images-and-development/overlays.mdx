@@ -39,18 +39,13 @@ The process of generating boot assets with overlays is described in the [boot as
 
 Follow the board specific guide for [Raspberry Pi](../../platform-specific-installations/single-board-computers/rpi_generic) to download or generate the metal disk image and write to an SD card.
 
-Boot the machine with the boot media and apply the machine configuration with the installer image that has the overlay applied.
+Boot the machine with the boot media and apply the machine configuration.
 
-<CodeBlock lang="sh">
-{`# Talos machine configuration patch
-machine:
-  install:
-    image: factory.talos.dev/metal-installer/fc1cceeb5711cd263877b6b808fbf4942a8deda65e8804c114a0b5bae252dc50:${release_v1_15}
-`}
-</CodeBlock>
+The installer image with the overlay applied doesn't need to be set in the machine configuration: when the disk image is built by the [Image Factory](../../learn-more/image-factory), Talos knows the schematic it was booted from (including the overlay).
+[`talosctl upgrade`](../../configure-your-talos-cluster/lifecycle-management/upgrading-talos#talosctl-upgrade) detects the schematic of each node, so upgrades keep the overlay.
 
-> Note: The schematic id shown in the above patch is for a vanilla `rpi_generic` overlay.
-> Replace it with the schematic id of the overlay you want to apply.
+When Talos is installed with the [`UnattendedInstallConfig`](../../reference/configuration/runtime/unattendedinstallconfig) document, leave `installer.image` unset (for example, generate the machine configuration with `--install-image=""`):
+Talos then uses the installer image for the current Talos version and the schematic of the Image Factory boot asset.
 
 ## Author overlays
 
@@ -100,18 +95,19 @@ make sbc-rockchip PUSH=true REGISTRY=<registry> USERNAME=<username>
 After building the overlay, take note of the pushed image tag, e.g. `664638a`, because you will need it for the next step.
 You can now build a flashable image using the command below.
 
-```bash
-export TALOS_VERSION=v1.7.6
+<CodeBlock lang="bash">
+{`export TALOS_VERSION=${release_v1_15}
 export USERNAME=octocat
 export BOARD=nanopi-r5s
 export TAG=664638a
 
-docker run --rm -t -v ./_out:/out ghcr.io/siderolabs/imager:${TALOS_VERSION} \
-    "${BOARD}" --arch arm64 \
-    --base-installer-image="ghcr.io/siderolabs/installer-base:${TALOS_VERSION}" \
-    --overlay-name="${BOARD}" \
-    --overlay-image="ghcr.io/${USERNAME}/sbc-rockchip:${TAG}" \
-```
+docker run --rm -t -v ./_out:/out ghcr.io/siderolabs/imager:\${TALOS_VERSION} \\
+    "\${BOARD}" --arch arm64 \\
+    --base-installer-image="ghcr.io/siderolabs/installer-base:\${TALOS_VERSION}" \\
+    --overlay-name="\${BOARD}" \\
+    --overlay-image="ghcr.io/\${USERNAME}/sbc-rockchip:\${TAG}"
+`}
+</CodeBlock>
 
 > **--overlay-option**
 

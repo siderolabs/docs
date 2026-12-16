@@ -225,7 +225,7 @@ We enable KubeSpan in this tutorial so you need to allow inbound UDP for the Wir
 aws ec2 authorize-security-group-ingress \
     --group-id $SECURITY_GROUP_ID \
     --ip-permissions \
-        IpProtocol=tcp,FromPort=51820,ToPort=51820,IpRanges="[{CidrIp=0.0.0.0/0}]" \
+        IpProtocol=udp,FromPort=51820,ToPort=51820,IpRanges="[{CidrIp=0.0.0.0/0}]" \
     --query 'SecurityGroupRules[].SecurityGroupRuleId' \
     --output text
 ```
@@ -272,8 +272,8 @@ LISTENER_ARN=$(aws elbv2 create-listener \
 
 ### Create the machine configuration files
 
-We will create a [machine config patch](../../configure-your-talos-cluster/system-configuration/patching#rfc6902-json-patches) to use the AWS time servers.
-You can create [additional patches](../../reference/configuration/v1alpha1/config) to customize the configuration as needed.
+We will create a [machine config patch](../../configure-your-talos-cluster/system-configuration/patching) to use the AWS time servers.
+You can create [additional patches](../../reference/configuration/overview) to customize the configuration as needed.
 
 ```bash
 cat <<EOF > time-server-patch.yaml

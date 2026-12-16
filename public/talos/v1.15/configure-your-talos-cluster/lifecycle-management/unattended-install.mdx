@@ -59,7 +59,7 @@ Use the Image Factory installer image for the same schematic as the boot asset w
 apiVersion: v1alpha1
 kind: UnattendedInstallConfig
 installer:
-  image: factory.talos.dev/metal-installer/<schematic-id>:v1.14.0
+  image: factory.talos.dev/metal-installer/<schematic-id>:<talos-version>
 provisioning:
   diskSelector:
     match: '"/dev/disk/by-id/nvme-SAMSUNG_MZQL21T9" in disk.symlinks'
@@ -78,7 +78,7 @@ Set `provisioning.wipe` to `false` only when you intentionally want to preserve 
 apiVersion: v1alpha1
 kind: UnattendedInstallConfig
 installer:
-  image: factory.talos.dev/metal-installer/<schematic-id>:v1.14.0
+  image: factory.talos.dev/metal-installer/<schematic-id>:<talos-version>
 provisioning:
   diskSelector:
     match: disk.serial == "S4ABC123"
@@ -100,7 +100,7 @@ apiVersion: v1alpha1
 kind: UnattendedInstallConfig
 reboot: true
 installer:
-  image: factory.talos.dev/metal-installer/<schematic-id>:v1.14.0
+  image: factory.talos.dev/metal-installer/<schematic-id>:<talos-version>
 provisioning:
   diskSelector:
     match: disk.serial == "S4ABC123"
@@ -111,7 +111,10 @@ provisioning:
 Use the unattended install status resource to monitor progress:
 
 ```bash
-$ talosctl --nodes <NODE> get unattendedinstallstatuses
+talosctl --nodes <NODE> get unattendedinstallstatuses
+```
+
+```text
 NODE         NAMESPACE   TYPE                       ID                   VERSION   PHASE
 172.20.0.5   runtime     UnattendedInstallStatus    unattended-install   1         installed
 ```

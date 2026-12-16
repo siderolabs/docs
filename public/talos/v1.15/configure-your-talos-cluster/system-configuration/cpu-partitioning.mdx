@@ -84,7 +84,7 @@ Bounding `kubepods` switches the kubelet to the `static` CPU manager policy.
 Talos sets `reservedSystemCPUs` to the online CPUs outside `kubepods`, so at least one online CPU must stay outside it.
 Pods in the Guaranteed QoS class with integer CPU requests get exclusive CPUs from `kubepods`; every other pod shares the rest of `kubepods`.
 
-Talos derives these settings, so the machine configuration must not set them through `machine.kubelet.extraConfig` or `extraArgs`:
+Talos derives these settings, so the machine configuration must not set them through the `config` or `extraArgs` fields of the [`KubeletConfig`](../../reference/configuration/kubernetes/kubeletconfig) document (or the deprecated `machine.kubelet.extraConfig` and `extraArgs`):
 
 - `reservedSystemCPUs` or `--reserved-cpus`;
 - a `cpuManagerPolicy` other than `static`;

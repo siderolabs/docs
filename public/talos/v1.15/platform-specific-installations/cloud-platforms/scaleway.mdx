@@ -26,7 +26,7 @@ The process to run a Talos cluster, on a single node in Scaleway is as follows:
 
   <CodeBlock lang="sh">
     {`
-   wget "https://factory.talos.dev/image/18d0321d7fb289f707a76e1deeaa5c97e62209722cbf4bc533a5d51eb666885f/v{ release_v1_15 }/scaleway-amd64.raw.zst"
+   wget "https://factory.talos.dev/image/18d0321d7fb289f707a76e1deeaa5c97e62209722cbf4bc533a5d51eb666885f/${release_v1_15}/scaleway-amd64.raw.zst"
    `}
    </CodeBlock>
 
@@ -60,7 +60,7 @@ The process to run a Talos cluster, on a single node in Scaleway is as follows:
 
 <img src="./images/scaleway-import-as-snapshot.png" alt="Scaleway Console Import As Snapshot"/>
 
-4. Name the snapshot *scaleway-amd64-v{ release_v1_15 }*, and use a Local Storage snapshot type.
+4. Name the snapshot *scaleway-amd64-{release_v1_15}*, and use a Local Storage snapshot type.
 
 ## Instance deployment
 
@@ -83,11 +83,9 @@ talosctl -n $VM_IP get links --insecure
 As any other Talos instance, generate the Talos machineconfig, with the following patch :
 ```yaml
 # controlplane.patch.yaml
-machine:
-    network:
-        interfaces:
-            - interface: eth0
-              dhcp: true
+apiVersion: v1alpha1
+kind: DHCPv4Config
+name: eth0
 ---
 apiVersion: v1alpha1
 kind: UnattendedInstallConfig

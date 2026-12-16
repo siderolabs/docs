@@ -158,7 +158,7 @@ you can do the following:
 ## Limitations on custom PKI
 
 Talos always uses a per-cluster PKI model.
-During bootstrap, Talos expects a single root CA to issue all other certificates, including those for etcd, the Kubernetes API server, and the front-proxy.
+Talos expects each PKI (etcd, Kubernetes, and the Kubernetes front-proxy) to have a single root CA which issues all certificates of that PKI directly.
 
 Talos does not support kubeadm PKIs that rely on intermediate CAs (for example, a root CA with separate intermediates for different components).
 By design, both `--cluster-signing-cert-file` and `--root-ca-file` point to the same CA certificate, and these values cannot be overridden.

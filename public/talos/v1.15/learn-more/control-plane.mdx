@@ -143,6 +143,5 @@ When using `talosctl reset` command, the targeted control plane node leaves the 
 
 ### Upgrade Talos on control plane nodes
 
-When a control plane node is upgraded, Talos leaves `etcd`, wipes the system disk, installs a new version of itself, and reboots.
-The upgraded node then joins the `etcd` cluster on reboot.
-So upgrading a control plane node is equivalent to scaling down the control plane node followed by scaling up with a new version of Talos.
+When a control plane node is upgraded, Talos stops `etcd`, installs a new version of itself, and reboots.
+The `etcd` data on the node is preserved across the upgrade, so the upgraded node rejoins the `etcd` cluster as the same member on reboot.

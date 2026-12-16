@@ -33,7 +33,7 @@ Additional settings can be configured:
 * `clientIdentifier`: configures the DHCP client identifier, which can have one of the following values:
     * `mac`: use the MAC address as the client identifier (default).
     * `duid`: use a DUID (DHCP Unique Identifier) as the client identifier, requires `duidRaw` field to be set.
-    * `off`: disable the client identifier.
+    * `none`: disable the client identifier.
 
 ## DHCPv6 configuration
 
@@ -52,7 +52,10 @@ Additional settings are identical to DHCPv4.
 Use `talosctl` to get the list of all configured operators (which includes DHCP clients):
 
 ```bash
-$ talosctl get operatorspecs
+talosctl get operatorspecs
+```
+
+```text
 NODE         NAMESPACE   TYPE           ID             VERSION
 172.20.0.2   network     OperatorSpec   dhcp4/enp0s2   1
 ```
@@ -60,7 +63,10 @@ NODE         NAMESPACE   TYPE           ID             VERSION
 To see operator configuration broken down by configuration source, add `--namespace=network-config` flag:
 
 ```bash
-$ talosctl get operatorspecs --namespace=network-config
+talosctl get operatorspecs --namespace=network-config
+```
+
+```text
 NODE         NAMESPACE        TYPE           ID                           VERSION
 172.20.0.2   network-config   OperatorSpec   configuration/dhcp4/enp0s2   1
 ```

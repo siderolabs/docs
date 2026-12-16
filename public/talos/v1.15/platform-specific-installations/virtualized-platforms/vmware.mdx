@@ -157,9 +157,9 @@ You may now skip past the "Manual Approach" section down to "Bootstrap Cluster".
 
 #### Import the OVA into vCenter
 
-A `talos.ova` asset is available from [Image Factory](https://www.talos.dev/latest/talos-guides/install/boot-assets/#image-factory).
+A `talos.ova` asset is available from [Image Factory](../boot-assets#image-factory).
 We will refer to the version of the release as `$TALOS_VERSION` below.
-It can be easily exported with `export TALOS_VERSION="v0.3.0-alpha.10"` or similar.
+It can be easily exported with <code>{`export TALOS_VERSION="${release_v1_15}"`}</code> or similar.
 
 The download link already includes the `talos-vmtoolsd` extension.
 
@@ -328,27 +328,8 @@ talosctl --talosconfig talosconfig config node <control plane IP>
 talosctl --talosconfig talosconfig kubeconfig .
 ```
 
-#### Configure `talos-vmtoolsd`
+#### Verify `talos-vmtoolsd`
 
-The talos-vmtoolsd application was deployed as a daemonset as part of the cluster creation; however, we must now provide a talos credentials file for it to use.
+The `talos-vmtoolsd` system extension included in the OVA runs as an extension service on each node and talks to Talos directly, so it doesn't need any additional configuration or credentials.
 
-Create a new talosconfig with:
-
-```bash
-talosctl --talosconfig talosconfig -n <control plane IP> config new vmtoolsd-secret.yaml --roles os:admin
-```
-
-Create a secret from the talosconfig:
-
-```bash
-kubectl -n kube-system create secret generic talos-vmtoolsd-config \
-  --from-file=talosconfig=./vmtoolsd-secret.yaml
-```
-
-Clean up the generated file from local system:
-
-```bash
-rm vmtoolsd-secret.yaml
-```
-
-Once configured, you should now see these daemonset pods go into "Running" state and in vCenter, you will now see IPs and info from the Talos nodes present in the UI.
+Once the nodes are running, you will see IPs and info from the Talos nodes present in the vCenter UI.

@@ -36,12 +36,10 @@ Some newer GPUs may require additional tuning, which we’ll cover later in this
 
 ## Enable AMD GPU support
 
-Enable AMD GPU firmware and driver support by patching your worker node configuration with these system extensions configuration below:
+System extensions are baked into the Talos boot image, so they're added through an [Image Factory](https://factory.talos.dev/) schematic rather than the machine configuration.
+Enable AMD GPU firmware and driver support by including these system extensions in the schematic used to build the image for your worker nodes:
 
 ```yaml
-machine:
-  type: worker
-
 customization:
   systemExtensions:
     officialExtensions:
@@ -49,11 +47,13 @@ customization:
       - siderolabs/amd-ucode
 ```
 
-Once you have applied your configurations and the node reboots, the kernel will load the AMDGPU modules and make the GPU available to the operating system
+Once the node boots from an image containing these extensions (or is upgraded to one), the kernel loads the AMDGPU modules and makes the GPU available to the operating system.
+For the full schematic workflow, see [Boot Assets](../../platform-specific-installations/boot-assets).
 
 ## Optional: GPU tuning
 
 Some hardware may require additional kernel arguments or memory tuning, particularly newly released or high-performance GPUs.
+Kernel arguments are also set in the schematic.
 
 Example configuration for an AMD AI 395+ (Strix Halo) system:
 

@@ -57,7 +57,7 @@ Next, prepare an OCI image which contains all cached images:
 cat images.txt | talosctl images cache-create --image-cache-path ./image-cache.oci --images=-
 ```
 
-> Note: The `cache-create` supports a `--layer-cache` flag to additionally cache the pulled images layers on the filesystem.
+> Note: The `cache-create` supports an `--image-layer-cache-path` flag to additionally cache the pulled images layers on the filesystem.
 > This is useful to speed up repeated calls for `cache-create` with the same images.
 
 The OCI image cache directory might be used directly (`./image-cache.oci`) or pushed itself to a container registry of your choice (e.g. with `crane push`).
@@ -169,7 +169,7 @@ Over time, you may want to update or refresh the cached images without reinstall
 
 To update the image cache on a live node, attach a new cache media as a secondary device.
 
-You can create this media by bundling your updated image cache into a new ISO or disk image, as explained in the [Bundling Boot Assets section](#building-boot-assets) of this documentation.
+You can create this media by bundling your updated image cache into a new ISO or disk image, as explained in the [Build boot assets section](#build-boot-assets) of this documentation.
 
 Once attached, Talos mounts the media under `/system/imagecache/iso/imagecache` and copies its contents into the on-disk `IMAGECACHE` partition.
 

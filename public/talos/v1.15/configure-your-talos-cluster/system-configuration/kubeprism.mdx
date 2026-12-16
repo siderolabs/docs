@@ -4,8 +4,6 @@ description: "Enabling in-cluster highly-available controlplane endpoint."
 canonical: https://docs.siderolabs.com/talos/v1.14/configure-your-talos-cluster/system-configuration/kubeprism
 ---
 
-import { version } from '/snippets/custom-variables.mdx';
-
 Kubernetes pods running in CNI mode can use the `kubernetes.default.svc` service endpoint to access the Kubernetes API server,
 however pods running in host networking mode can only use the external cluster endpoint to access the Kubernetes API server.
 
@@ -52,9 +50,7 @@ Talos spins up a TCP loadbalancer on every machine on the `localhost` on the spe
 
 * the external cluster endpoint as specified in the machine configuration
 * for controlplane machines: `https://localhost:<api-server-local-port>` (`https://localhost:6443` in the default configuration)
-* `https://<controlplane-address>:<api-server-port>` for every controlplane machine (based on the information from <a href={`/talos/${version}/configure-your-talos-cluster/system-configuration/discovery`}>
-  Cluster Discovery
-</a>)
+* `https://<controlplane-address>:<api-server-port>` for every controlplane machine (based on the information from [Cluster Discovery](./discovery))
 
 KubePrism automatically filters out unhealthy (or unreachable) endpoints, and prefers lower-latency endpoints over higher-latency endpoints.
 

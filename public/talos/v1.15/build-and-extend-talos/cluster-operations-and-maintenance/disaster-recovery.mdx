@@ -25,7 +25,10 @@ in case of catastrophic failure.
 Create a consistent snapshot of `etcd` database with `talosctl etcd snapshot` command:
 
 ```bash
-$ talosctl -n <IP> etcd snapshot db.snapshot
+talosctl -n <IP> etcd snapshot db.snapshot
+```
+
+```text
 etcd snapshot saved to "db.snapshot" (2015264 bytes)
 snapshot info: hash c25fd181, revision 4193, total keys 1287, total size 3035136
 ```
@@ -77,7 +80,10 @@ If a snapshot is not fresh enough, create a database snapshot (see above),  even
 Make sure that there are no control plane nodes with machine type `init`:
 
 ```bash
-$ talosctl -n <IP1>,<IP2>,... get machinetype
+talosctl -n <IP1>,<IP2>,... get machinetype
+```
+
+```text
 NODE         NAMESPACE   TYPE          ID             VERSION   TYPE
 172.20.0.2   config      MachineType   machine-type   2         controlplane
 172.20.0.4   config      MachineType   machine-type   2         controlplane
@@ -102,30 +108,40 @@ data directory (make sure a database snapshot is taken before doing this):
 talosctl -n <IP> reset --graceful=false --reboot --system-labels-to-wipe=EPHEMERAL
 ```
 
-At this point, all control plane nodes should boot up, and `etcd` service should be in the `Preparing` state.
+If the `ETCD` volume was placed on a [dedicated partition](../../configure-your-talos-cluster/storage-and-disk-management/disk-management/system#dedicated-system-volumes-etcd-cri-kubelet-log), the `etcd` data is not stored on the `EPHEMERAL` partition, so wipe the `ETCD` volume instead:
+
+```bash
+talosctl -n <IP> reset --graceful=false --reboot --system-labels-to-wipe=ETCD
+```
+
+At this point, all control plane nodes should boot up, and the etcd membership on each of them should be in the `joining` phase, waiting for the cluster to be bootstrapped.
 
 The Kubernetes control plane endpoint should be pointed to the new control plane nodes if there were
 changes to the node addresses.
 
 ### Recover from the Backup
 
-Make sure all `etcd` service instances are in `Preparing` state:
+Make sure the etcd membership on all control plane nodes is in the `joining` phase.
+The `etcd` service isn't listed in `talosctl services` until etcd is about to start, so check the `EtcdMembershipStatus` resource instead:
 
 ```bash
-$ talosctl -n <IP> service etcd
-NODE     172.20.0.2
-ID       etcd
-STATE    Preparing
-HEALTH   ?
-EVENTS   [Preparing]: Running pre state (17s ago)
-         [Waiting]: Waiting for service "cri" to be "up", time sync (18s ago)
-         [Waiting]: Waiting for service "cri" to be "up", service "networkd" to be "up", time sync (20s ago)
+talosctl -n <IP1>,<IP2>,<IP3> get etcdmembershipstatus
+```
+
+```text
+NODE         NAMESPACE   TYPE                   ID     VERSION   PHASE     MEMBER ID   ERROR
+172.20.0.2   etcd        EtcdMembershipStatus   etcd   1         joining
+172.20.0.3   etcd        EtcdMembershipStatus   etcd   1         joining
+172.20.0.4   etcd        EtcdMembershipStatus   etcd   1         joining
 ```
 
 Execute the bootstrap command against any control plane node passing the path to the `etcd` database snapshot:
 
 ```bash
-$ talosctl -n <IP> bootstrap --recover-from=./db.snapshot
+talosctl -n <IP> bootstrap --recover-from=./db.snapshot
+```
+
+```text
 recovering from snapshot "./db.snapshot": hash c25fd181, revision 4193, total keys 1287, total size 3035136
 ```
 

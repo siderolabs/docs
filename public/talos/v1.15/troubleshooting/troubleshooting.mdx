@@ -110,20 +110,24 @@ It is always recommended to run an odd number of `etcd` members, as with 3 or mo
 
 Common troubleshooting steps:
 
+- check the `etcd` membership state with `talosctl -n IP get etcdmembershipstatus` for each control plane node
 - check `etcd` service state with `talosctl -n IP service etcd` for each control plane node
 - check `etcd` membership on each control plane node with `talosctl -n IP etcd members`
 - check `etcd` logs with `talosctl -n IP logs etcd`
 - check `etcd` alarms with `talosctl -n IP etcd alarm list`
 
-### All `etcd` Services are Stuck in `Pre` State
+The `etcd` service is listed in `talosctl services` only when `etcd` is about to be started: the machine either has the `etcd` data, the cluster is bootstrapped, or the machine joins an existing cluster.
+Until then, the `EtcdMembershipStatus` resource reports the membership phase of the machine (`preparing`, `joining`, `learner`, `member`, `leaving` or `left`) and the last error encountered.
 
-Make sure that a single member was [bootstrapped](../getting-started/getting-started#kubernetes-bootstrap).
+### `etcd` is not running on any control plane node
 
-Check that the machine is able to pull the `etcd` container image, check `talosctl dmesg` for messages starting with `retrying:` prefix.
+If all control plane nodes are stuck in the `joining` membership phase, make sure that a single member was [bootstrapped](../getting-started/getting-started#step-9-bootstrap-your-etcd-cluster).
 
-### Some `etcd` Services are Stuck in `Pre` State
+If the `etcd` service is stuck in the `Pre` state, check that the machine is able to pull the `etcd` container image, check `talosctl dmesg` for messages starting with `retrying:` prefix.
 
-Make sure traffic is not blocked on port 2380 between controlplane nodes.
+### `etcd` is not running on some control plane nodes
+
+If some control plane nodes are stuck in the `joining` membership phase, make sure traffic is not blocked on port 2380 between controlplane nodes.
 
 Check that `etcd` quorum is not lost.
 
@@ -326,13 +330,12 @@ NODE         NAMESPACE      TYPE       ID                               VERSION
 172.20.0.2   controlplane   Manifest   01-csr-approver-role-binding     1
 172.20.0.2   controlplane   Manifest   01-csr-node-bootstrap            1
 172.20.0.2   controlplane   Manifest   01-csr-renewal-role-binding      1
-172.20.0.2   controlplane   Manifest   02-kube-system-sa-role-binding   1
-172.20.0.2   controlplane   Manifest   03-default-pod-security-policy   1
 172.20.0.2   controlplane   Manifest   05-https://docs.projectcalico.org/manifests/calico.yaml   1
 172.20.0.2   controlplane   Manifest   10-kube-proxy                    1
 172.20.0.2   controlplane   Manifest   11-core-dns                      1
 172.20.0.2   controlplane   Manifest   11-core-dns-svc                  1
 172.20.0.2   controlplane   Manifest   11-kube-config-in-cluster        1
+172.20.0.2   controlplane   Manifest   11-talos-node-rbac-template      1
 ```
 
 Details of each manifest can be queried by adding `-o yaml`:

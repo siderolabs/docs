@@ -25,7 +25,12 @@ The setup and configuration of DHCP will not be covered.
 Using the DNS name of the load balancer, generate the base configuration files for the Talos machines:
 
 ```bash
-$ talosctl gen config talos-k8s-metal-tutorial https://<load balancer IP or DNS>:<port>
+talosctl gen config talos-k8s-metal-tutorial https://<load balancer IP or DNS>:<port>
+```
+
+The output is similar to the following:
+
+```text
 created controlplane.yaml
 created worker.yaml
 created talosconfig
@@ -37,9 +42,14 @@ Optionally, you can specify [machine configuration patches](../../configure-your
 #### Validate the configuration files
 
 ```bash
-$ talosctl validate --config controlplane.yaml --mode metal
+talosctl validate --config controlplane.yaml --mode metal
+talosctl validate --config worker.yaml --mode metal
+```
+
+The output is similar to the following:
+
+```text
 controlplane.yaml is valid for metal mode
-$ talosctl validate --config worker.yaml --mode metal
 worker.yaml is valid for metal mode
 ```
 
@@ -68,7 +78,6 @@ Download these files from the [release](https://github.com/siderolabs/talos/rele
     "initrd": ["/assets/initramfs.xz"],
     "args": [
       "initrd=initramfs.xz",
-      "init_on_alloc=1",
       "slab_nomerge",
       "pti=on",
       "console=tty0",
@@ -93,7 +102,6 @@ Download these files from the [release](https://github.com/siderolabs/talos/rele
     "initrd": ["/assets/initramfs.xz"],
     "args": [
       "initrd=initramfs.xz",
-      "init_on_alloc=1",
       "slab_nomerge",
       "pti=on",
       "console=tty0",

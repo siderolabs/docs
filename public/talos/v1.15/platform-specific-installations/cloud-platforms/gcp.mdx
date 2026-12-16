@@ -37,14 +37,14 @@ export REGION="us-central1"
 ### Create the image
 
 First, download the Google Cloud image from [Image Factory](https://factory.talos.dev/).
-These images are called `gcp-$ARCH.tar.gz`.
+These images are called `gcp-$ARCH.raw.tar.gz`.
 
 #### Upload the image
 
 Once you have downloaded the image, you can upload it to your storage bucket with:
 
 ```bash
-gsutil cp /path/to/gcp-amd64.tar.gz gs://$STORAGE_BUCKET
+gsutil cp /path/to/gcp-amd64.raw.tar.gz gs://$STORAGE_BUCKET
 ```
 
 #### Register the image
@@ -53,7 +53,7 @@ Now that the image is present in our bucket, we'll register it.
 
 ```bash
 gcloud compute images create talos \
- --source-uri=gs://$STORAGE_BUCKET/gcp-amd64.tar.gz \
+ --source-uri=gs://$STORAGE_BUCKET/gcp-amd64.raw.tar.gz \
  --guest-os-features=VIRTIO_SCSI_MULTIQUEUE
 ```
 
@@ -303,7 +303,7 @@ outputs:
 
 Note: The `externalCloudProvider` property is set to `false` by default.
 The <a
-  href={`https://raw.githubusercontent.com/siderolabs/talos/master/website/content/${version_v1_15}/cloud-platforms/gcp/gcp-ccm.yaml#L256`}>manifest</a> used for deploying the ccm (cloud controller manager) is currently using the GCP ccm provided by openshift since there are no public images for the [ccm](https://github.com/kubernetes/cloud-provider-gcp) yet.
+  href={`https://github.com/siderolabs/docs/blob/main/static/talos/${version_v1_15}/gcp/gcp-ccm.yaml#L256`}>manifest</a> used for deploying the ccm (cloud controller manager) is currently using the GCP ccm provided by openshift since there are no public images for the [ccm](https://github.com/kubernetes/cloud-provider-gcp) yet.
 
 > Since the routes controller is disabled while deploying the CCM, the CNI pods needs to be restarted after the CCM deployment is complete to remove the `node.kubernetes.io/network-unavailable` taint.
 See [Nodes network-unavailable taint not removed after installing ccm](https://github.com/kubernetes/cloud-provider-gcp/issues/291) for more information

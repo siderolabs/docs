@@ -19,7 +19,8 @@ Talos creates several system cgroups:
 
 Kubelet creates a tree of cgroups for each pod, and each container in the pod, starting with `kubepods` as the root group.
 
-Talos Linux might set some default limits for the cgroups, and these are not configurable at the moment.
+Talos Linux sets some default limits for the cgroups.
+The memory split between the host and the workloads can be adjusted with the [`WorkloadResourceConfig`](../../reference/configuration/runtime/workloadresourceconfig) document.
 Kubelet is configured by default to reserve some amount of RAM and CPU for system processes to prevent the system from becoming unresponsive under extreme resource pressure.
 
 > **Note**: this feature is only available in `cgroupsv2` mode which is Talos default.
@@ -270,7 +271,10 @@ In the swap view, the following columns are displayed:
 ### `psi`
 
 ```bash
-$ talosctl cgroups --preset=psi
+talosctl cgroups --preset=psi
+```
+
+```text
 NAME                                                                          MemCurrent   MemPsiSome10   MemPsi10   CpuPsi10   IoPsi10
 .                                                                                unset       0.00           0.00       0.00       0.00
 ├──init                                                                         62 MiB       0.00           0.00       0.00       0.00

@@ -128,7 +128,10 @@ Image Factory always appends a "virtual" system extension with the version match
 So, for any running Talos Linux instance the schematic ID can be found by looking at the list of system extensions:
 
 ```shell
-$ talosctl get extensions
+talosctl get extensions
+```
+
+```text
 NAMESPACE   TYPE              ID   VERSION   NAME       VERSION
 runtime     ExtensionStatus   0    1         schematic  376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba
 ```
@@ -137,7 +140,8 @@ runtime     ExtensionStatus   0    1         schematic  376567988ad370138ad8b269
 
 Some models don't include every customization of the schematic:
 
-* `installer` and `initramfs` images only support system extensions (kernel args and META are ignored)
+* `installer` images support system extensions and kernel args (META is ignored)
+* `initramfs` images only support system extensions (kernel args and META are ignored)
 * `kernel` assets don't depend on the schematic
 
 Other models have full support for all customizations:

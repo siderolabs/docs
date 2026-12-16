@@ -119,9 +119,10 @@ The `installer` image will be produced by the Image Factory as well:
 <CodeBlock lang="sh">
 {`
 # Talos machine configuration patch
-machine:
-  install:
-    image: factory.talos.dev/metal-installer/b8e8fbbe1b520989e6c52c8dc8303070cb42095997e76e812fa8892393e1d176:${release_v1_15}
+apiVersion: v1alpha1
+kind: UnattendedInstallConfig
+installer:
+  image: factory.talos.dev/metal-installer/b8e8fbbe1b520989e6c52c8dc8303070cb42095997e76e812fa8892393e1d176:${release_v1_15}
 `}
 </CodeBlock>
 
@@ -464,7 +465,7 @@ iso \\
         kind: iso
         outFormat: raw
       initramfs ready
-      kernel command line: talos.platform=metal console=ttyS1 init_on_alloc=1 slab_nomerge pti=on consoleblank=0 nvme_core.io_timeout=4294967295 printk.devkmsg=on net.ifnames=0
+      kernel command line: talos.platform=metal console=ttyS1 talos.halt_if_installed=1 slab_nomerge pti=on consoleblank=0 printk.devkmsg=on selinux=1 module.sig_enforce=1 proc_mem.force_override=never net.ifnames=0
       ISO ready
       output asset path: /out/metal-amd64.iso
       `}
@@ -504,7 +505,7 @@ Now the `_out/kernel-amd64` and `_out/initramfs-amd64` contain the customized Ta
 
 <Note> The extra kernel args are not used now, as they are set via the PXE boot process, and can't be embedded into the kernel or initramfs. </Note>
 
-As the next step, we should generate a custom `installer` image which contains all required system extensions (kernel args can't be specified with the installer image, but they are set in the machine configuration):
+As the next step, we should generate a custom `installer` image which contains all required system extensions and kernel arguments (the kernel command line is embedded into the `installer` image, so pass the same `--extra-kernel-arg` flags as for the ISO):
 
 <CodeBlock lang="sh">
 {`
@@ -514,7 +515,10 @@ docker run --rm -t \\
   installer \\
   --platform=metal \\
   --system-extension-image ghcr.io/siderolabs/gvisor:20231214.0-${release_v1_15}@sha256:548b2b121611424f6b1b6cfb72a1669421ffaf2f1560911c324a546c7cee655e \\
-  --system-extension-image ghcr.io/siderolabs/intel-ucode:20231114@sha256:ea564094402b12a51045173c7523f276180d16af9c38755a894cf355d72c249d
+  --system-extension-image ghcr.io/siderolabs/intel-ucode:20231114@sha256:ea564094402b12a51045173c7523f276180d16af9c38755a894cf355d72c249d \\
+  --extra-kernel-arg net.ifnames=0 \\
+  --extra-kernel-arg=-console \\
+  --extra-kernel-arg=console=ttyS1
 `}
 </CodeBlock>
 
@@ -623,7 +627,7 @@ docker run --rm -t \\
         diskFormat: raw
       outFormat: .xz
     initramfs ready
-    kernel command line: talos.platform=metal console=tty0 console=ttyAMA0,115200 sysctl.kernel.kexec_load_disabled=1 talos.dashboard.disabled=1 init_on_alloc=1 slab_nomerge pti=on consoleblank=0 nvme_core.io_timeout=4294967295 printk.devkmsg=on
+    kernel command line: talos.platform=metal console=tty0 console=ttyAMA0,115200 sysctl.kernel.kexec_load_disabled=1 talos.dashboard.disabled=1 slab_nomerge pti=on consoleblank=0 printk.devkmsg=on selinux=1 module.sig_enforce=1 proc_mem.force_override=never
     disk image ready
     output asset path: /out/metal-arm64.raw
     compression done: /out/metal-arm64.raw.xz
@@ -634,7 +638,7 @@ docker run --rm -t \\
 
 Now the `_out/metal-arm64.raw.xz` is the compressed disk image which can be written to a boot media.
 
-As the next step, we should generate a custom `installer` image which contains all required system extensions (kernel args can't be specified with the installer image, but they are set in the machine configuration):
+As the next step, we should generate a custom `installer` image which contains all required system extensions (the kernel command line is embedded into the `installer` image, so pass the same `--extra-kernel-arg` flags, if any, as for the disk image):
 
 <CodeBlock lang="sh">
 {`
@@ -826,7 +830,7 @@ docker run --rm -t \\
         kind: iso
         outFormat: raw
       initramfs ready
-      kernel command line: talos.platform=metal console=ttyS1 init_on_alloc=1 slab_nomerge pti=on consoleblank=0 nvme_core.io_timeout=4294967295 printk.devkmsg=on
+      kernel command line: talos.platform=metal console=tty0 talos.halt_if_installed=1 slab_nomerge pti=on consoleblank=0 printk.devkmsg=on selinux=1 module.sig_enforce=1 proc_mem.force_override=never
       ISO ready
       output asset path: /out/metal-amd64.iso
       `}

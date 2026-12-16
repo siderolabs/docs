@@ -10,7 +10,7 @@ import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
 <VersionWarningBanner />
 
 Talos Linux can declaratively provision Linux MD software RAID arrays with [`RAIDArrayConfig`](../../reference/configuration/storage/raidarrayconfig).
-In Talos v1.14, [`RAIDArrayConfig`](../../reference/configuration/storage/raidarrayconfig) supports RAID1 arrays.
+[`RAIDArrayConfig`](../../reference/configuration/storage/raidarrayconfig) supports RAID1 arrays.
 The resulting array is exposed through a stable by-id path and can be used as an install target, as a block device for user volumes, or by another storage stack.
 
 Talos reconciles RAID from machine configuration documents:
@@ -60,7 +60,7 @@ For the example above, the stable device path is `/dev/disk/by-id/md-name-talos:
 A [`RAIDArrayConfig`](../../reference/configuration/storage/raidarrayconfig) document requires:
 
 - `name`: the array name, 1-32 characters, using ASCII letters, digits, hyphens, and underscores.
-- `level`: the RAID level. Talos v1.14 supports `raid1`.
+- `level`: the RAID level. Only `raid1` is supported.
 - `provisioning.volumeSelector.match`: a CEL expression selecting member disks or partitions.
 
 Optional fields:
@@ -73,7 +73,7 @@ Provisioning is additive.
 Talos creates the array when enough members match the selector and adds matching members to an existing array, but it does not remove members or destroy arrays just because the configuration changes.
 Remove arrays explicitly with `talosctl wipe md`.
 
-In Talos v1.14 there is no way to shrink an array or remove a failed member device through machine configuration or `talosctl`.
+There is no way to shrink an array or remove a failed member device through machine configuration or `talosctl`.
 Narrowing the selector or dropping a member from it does not detach that member, and a failed disk cannot be replaced in place.
 The only supported destructive operation is `talosctl wipe md`, which stops the whole array and clears every member.
 To recover from a failed member, wipe the array and provision it again or use alternative means (e.g. `talosctl debug`).
@@ -150,7 +150,10 @@ talosctl --nodes <NODE> get mdarraystatuses
 Example status output:
 
 ```bash
-$ talosctl --nodes <NODE> get mdarraystatuses
+talosctl --nodes <NODE> get mdarraystatuses
+```
+
+```text
 NODE         NAMESPACE   TYPE            ID     VERSION   LEVEL   STATUS       SYNC      DEVICE
 172.20.0.5   storage     MDArrayStatus   data   1         raid1   rebuilding   resync    /dev/disk/by-id/md-name-talos:data
 ```

@@ -106,7 +106,7 @@ Multiple Talos Linux cluster can be created on the same host, each cluster will 
 To create a new cluster, run:
 
 ```bash
-talosctl cluster create --name cluster2 --cidr 10.6.0.0/24
+talosctl cluster create docker --name cluster2 --subnet 10.6.0.0/24
 ```
 
 To destroy a specific cluster, run:
@@ -138,9 +138,6 @@ docker run --rm -it \\
   --mount type=tmpfs,destination=/tmp \\
   --mount type=volume,destination=/system/state \\
   --mount type=volume,destination=/var \\
-  --mount type=volume,destination=/etc/cni \\
-  --mount type=volume,destination=/etc/kubernetes \\
-  --mount type=volume,destination=/usr/libexec/kubernetes \\
   --mount type=volume,destination=/opt \\
   -e PLATFORM=container \\
   ghcr.io/siderolabs/talos:${release_v1_15}
