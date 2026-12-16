@@ -15,42 +15,66 @@ This page walks through creating a cluster and verifying that it is healthy. For
 
 This section describes what you need to have before you create a cluster.
 
-- Confirm that the Kubernetes management service is online. The **Kubernetes Overview** dashboard shows its status in the fleet summary tiles.
-- Confirm that the zone, or zones, where the nodes will run have enough free vCPUs, memory, and storage for every control-plane and worker node you plan to create.
+- Confirm that the Kubernetes management service is online. The **TDK service** tile on the **Kubernetes** > **Overview** page shows **Online**.
+- Confirm that a management cluster is ready. Talos Director builds every Kubernetes cluster with a management cluster, and the form stops on its first step with **No management cluster found.** until one exists. While setup is incomplete, the **Overview** page shows a **Setup** checklist. Ask an administrator to finish it. See [The management cluster](/director/kubernetes/kubernetes-clusters#the-management-cluster).
+- Confirm that the control-plane and worker VM templates for the Talos Linux version you want are selected under **Kubernetes** > **Setup** > **Versions**. On the Talos Director appliance, these are `talos-v1-14-7-cp` and `talos-v1-14-7-worker`. Until they are selected, the form offers no OS version.
+- Confirm that the zone, or zones, where the nodes will run have enough free vCPUs, memory, and storage for every control-plane and worker node you plan to create. The form has no storage field: each node's disk goes on a shared storage pool on its host when there is one, and on the host's local pool otherwise. High Availability restarts a node on another host only when its disk is on shared storage or replicated.
 - Choose the virtual network the nodes will attach to. See [Virtual Networks](/director/networking/virtual-networks).
-- Confirm that the network has a node IP pool and a VIP IP pool with enough free addresses. The VIP pool provides the cluster's API-server endpoint and the load-balancer service addresses.
+- Confirm that the network has a node IP pool and a VIP IP pool with enough free addresses. Each node takes one address from the node IP pool. The VIP pool provides the cluster's API-server endpoint and the load-balancer service addresses.
+- Plan a separate VIP IP pool for each cluster. The form gives the cluster's load balancer every address in the VIP pool, so on clusters that share a pool, a service that asks for a specific address can take an address or API-server VIP that belongs to another cluster.
 - Choose a pod CIDR and a service CIDR. The two ranges must not overlap each other or the node network.
+- Confirm that the cluster's network can reach `time.cloudflare.com` on UDP port 123. Talos Director can't set a different time server for cluster nodes in this release, and without one the cluster stays in its first provisioning phase without reporting an error.
+- On an appliance without internet access, confirm that the cluster's network can reach the appliance on TCP port 5005. The appliance's registry serves the cluster's images on that port.
 
 ## Create the cluster
 
 The following instructions explain how to create a cluster.
 
 1. In the left menu, select **Kubernetes** > **Clusters**.
-2. Select **+ Create Cluster**. You can also select **Create Cluster** on the **Kubernetes Overview** dashboard.
-3. Under **Cluster details**, enter a **Cluster Name** and an optional description. Select the **OS Version** and the **Kubernetes Version**.
-4. Under **Infrastructure**, select one or more zones. To place the control-plane VMs on a specific host, select a **Preferred Host**. Leave it as **Any** to let the scheduler choose.
-5. Under **Networking**, select the **Network**, the **Node IP Pool**, and the **VIP IP Pool**. Select the **CNI** and the **Load Balancer**, then enter the **Pod CIDR** and the **Service CIDR**.
-6. Under **Node configuration**, set the control-plane **Node Count**, **vCPUs**, **Memory (GB)**, and **Disk (GB)**. Use three control-plane nodes for production so that etcd keeps quorum when a node fails. Leave **Control Plane Anti-Affinity** on to keep the control-plane VMs on separate hosts.
-7. Select **Add Pool** to add a worker node pool. Enter a **Pool Name**, the **Node Count**, and the resources for each node. To let the cluster autoscaler resize the pool, enable **Enable Autoscaling** and set the **Minimum Nodes** and **Maximum Nodes**. Repeat this step to add more pools.
-8. Under **Add-ons**, select the add-ons to install. **Metrics Server** is required. You can install other add-ons later from the cluster's **Add-ons** tab.
-9. Under **Cluster settings**, choose whether to turn on **Automatic Backups** and **Deletion Protection**, and configure **Registry Mirrors** if the nodes need them.
-10. Under **Review and create**, check the configuration. Select **Back** to change a previous step.
-11. Select **Create Cluster**.
+2. Select **+ Create Cluster**. You can also select **Create Cluster** on the **Kubernetes** > **Overview** page.
+3. Under **Cluster Details**, enter a **Cluster Name** and an optional description. Select the **OS Version** and the **Kubernetes Version**. On the appliance, select Talos Linux 1.14.7 and Kubernetes 1.36.0. The appliance carries images for no other versions.
+4. Under **Infrastructure**, select one or more zones. To place all of the cluster's VMs on one host, select a **Preferred Host**. Leave it as **Any** to let the scheduler choose. Selecting a host turns off control-plane anti-affinity.
+5. Under **Networking**, select the **Network**, the **Node IP Pool**, and the **VIP IP Pool**. Select the **CNI** and the **Load Balancer**, then enter the **Pod CIDR** and the **Service CIDR**. The form preselects the network and pools set in the cluster defaults, or the first ones available, so check that the **VIP IP Pool** is the one you planned for this cluster. On an appliance without internet access, keep **Flannel** as the CNI. Calico and Cilium download their images from the internet.
+6. Under **Node Configuration**, set the control-plane **Node Count**, **vCPUs**, **Memory (GB)**, and **Disk (GB)**. Use three control-plane nodes for production so that etcd keeps quorum when a node fails. Leave **Control plane anti-affinity** on to keep the control-plane VMs on separate hosts. It needs one host per control-plane node, so with fewer hosts, turn it off or the create is refused.
+7. The form starts with one worker pool named `default`. Adjust its **Node Count** and the resources for each node. To add another pool, select **Add pool** and enter a **Pool Name**, the **Node Count**, and the resources for each node. To let the cluster autoscaler resize a pool, turn on **Enable Node Autoscaling** and set **Min** and **Max**.
+8. Under **Options**, select the add-ons to install. **Metrics Server** is required. You can install other add-ons later from the cluster's **Add-ons** tab. On an appliance without internet access, only MetalLB and Metrics Server install, because other add-ons download their images or charts from the internet.
+9. On the same step, choose whether to turn on **Automatic Backups** and **Deletion Protection**, and configure **Registry Mirrors** if the nodes need them. **Trusted root CAs** can only be set here, not after the cluster is created.
+
+   On an appliance without internet access, the registry mirrors are required. Open **Advanced: the mirrors as JSON** under **Registry Mirrors** and paste the following, replacing `<appliance-address>` with the appliance's IP address:
+
+   ```json
+   {
+     "registry.k8s.io": {"endpoints": ["http://<appliance-address>:5005"]},
+     "ghcr.io": {"endpoints": ["http://<appliance-address>:5005"]},
+     "quay.io": {"endpoints": ["http://<appliance-address>:5005"]},
+     "docker.io": {"endpoints": ["http://<appliance-address>:5005"]},
+     "<appliance-address>:5005": {"endpoints": ["http://<appliance-address>:5005"]}
+   }
+   ```
+
+   Set the mirrors now. A cluster created without them can't pull its images, and mirrors added later don't reach running nodes.
+10. Under **Review & Create**, check the configuration. Select **Back** to change a previous step.
+11. Select the button at the bottom of the review. It summarizes what will be built, for example **Create cluster: 3 control plane + 3 worker nodes in 1 zone**. Provisioning usually takes 10 to 15 minutes.
 
 ## Verify the cluster
 
 The following instructions explain how to verify that the cluster is healthy.
 
-1. In the **Clusters** table, find the new cluster. Wait until its **Status** is `Ready`, its **Nodes** column shows every node as ready, and its **Health** is `Healthy`.
+1. In the **Clusters** table, find the new cluster. Wait until its **Status** is `Ready` and its **Nodes** column shows every node as ready. The **Health** column is hidden by default. Turn it on from **Columns** and check that its **Health** is `Healthy`.
 2. Select the cluster name to open its detail screen.
 3. Select the **Nodes** tab and check that every control-plane and worker node is ready and has an IP address from the node IP pool.
-4. Select the **Monitoring** tab and check that each component under **System Health** is healthy.
-5. Select **Kubeconfig** to download the kubeconfig. Then run `kubectl --kubeconfig <path-to-kubeconfig> get nodes` to confirm that you can reach the cluster. Alternatively, open the **kubectl Console** from the detail screen.
+4. Select **Monitoring** > **Health & Metrics** and check that each component under **System Health** is healthy.
+5. Select **Kubeconfig** to download the kubeconfig. Then run `kubectl --kubeconfig <path-to-kubeconfig> get nodes` to confirm that you can reach the cluster. Alternatively, open **Tools** > **Console** on the detail screen.
 
-If the cluster does not reach `Ready`, open the **Events** tab to see what happened during provisioning, or open the **Diagnostics** tab and select **Run All Checks**.
+The kubeconfig grants full cluster-admin access to the cluster, so store it like a password. What the file contains depends on the **Kubeconfig Access** setting under **Administration** > **Settings** > **Kubernetes**:
+
+- **Control plane VIP**, the appliance's default, gives a client certificate that connects to the cluster's API-server VIP directly. Your computer needs a route to the cluster's network. The certificate keeps working while Omni is unavailable.
+- **Director proxy** gives a token that connects through the console, so it works from anywhere the console is reachable. The token is valid for up to a year.
+
+If the cluster does not reach `Ready`, open **Monitoring** > **Events** to see what happened during provisioning, or open **Tools** > **Diagnostics** and select **Run All Checks**. If it stays in its first phase with no error, check that the nodes can reach `time.cloudflare.com` on UDP port 123.
 
 ## Related pages
 
 - [Kubernetes Clusters](/director/kubernetes/kubernetes-clusters): every field in the creation workflow and the cluster detail screen.
 - [Virtual Networks](/director/networking/virtual-networks): the networks and IP pools that the cluster's nodes use.
-- [How Talos Director works](/director/overview/how-talos-director-works#virtual-machines-and-kubernetes-together): how cluster creation, upgrades, and `kubectl` access work.
+- [How Talos Director works](/director/overview/how-talos-director-works#virtual-machines-and-kubernetes-together): how cluster creation and upgrades work.
