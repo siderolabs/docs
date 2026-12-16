@@ -15,10 +15,11 @@ Storage migration changes where the VM's disks live. It does not change which ho
 
 This section describes what you need to know and have before you start to move a VM's disks.
 
-- Confirm that the destination pool is `active` and that every host that can run the VM shows it as `mounted` with compliant options. See [Add Shared Storage](/director/compute/add-shared-storage#verify-the-pool).
-- Confirm that the destination pool has enough free capacity for the VM's disks. The VM's **Allocated Space** and **Consumed Space** columns on the **Virtual Machines** page show how large its disks are.
-- Check the disk format. **Raw** disks are fully allocated, so the destination needs room for the full provisioned size. **QCOW2** disks are thin-provisioned.
-- Decide whether the VM can stay powered on.
+- Confirm that the destination pool is in the same cluster as the VM and is `active`. A local pool must be on the host the VM runs on, and a move onto a ZFS pool must move the entire VM. Storage migration doesn't move disks between clusters, or for a VM that isn't in a cluster. See [Check the pool](/director/compute/add-shared-storage#step-2-check-the-pool).
+- Confirm that the destination pool has free space of at least 1.2 times the size of the disks you're moving. The check uses each disk's full size, even for QCOW2 disks that use less. The VM's **Allocated Space** and **Consumed Space** columns on the **Virtual Machines** page show how large its disks are.
+- Delete the VM's snapshots. Talos Director doesn't move the disks of a VM that has snapshots. See [Delete a snapshot](/director/compute/manage-virtual-machine-snapshots#delete-a-snapshot).
+- Wait for any other migration of the VM to finish. Talos Director doesn't move the disks of a VM that is moving between hosts or already has a storage migration running.
+- Decide whether the VM can stay powered on. The migration method follows the VM's power state. A running VM moves online and stays up, but its disks can't have backing files or chains. A stopped VM moves offline, and only an offline move can verify checksums. A VM that is still starting can't be moved either way.
 
 ## Move the disks
 
@@ -26,23 +27,28 @@ The following instructions explain how to move the VM's disks.
 
 1. In the left menu, select **Compute** > **Virtual Machines** > **All VMs**.
 2. Select the VM name to open its detail screen.
-3. Select the **Actions** menu at the top right of the screen and choose **Migrate Storage** to migrate the VM's storage to another pool. The **Migrate VM Storage** dialog box appears.
-4. Under **Target storage pool**, select the destination pool.
-5. Click **Start migration** to start the migration.
+3. Select the **Actions** menu at the top right of the screen and choose **Migrate Storage** to migrate the VM's storage to another pool. The **Migrate VM storage** dialog box appears.
+4. Under **Target storage pool**, select the destination pool. The list shows the other pools in the VM's cluster.
+5. Under **What to migrate**, leave **Entire VM** to move the disks with the VM's configuration, QEMU logs, and backup files, or select **Disks only** to move only the disk files. With **Disks only**, a VM with more than one disk lists them under **Select Disks to Migrate**, all selected by default. A move to a Fibre Channel or iSCSI shared LUN pool moves disks only.
+6. Check **Migration method**. It follows the VM's power state: **Online** for a running VM, and **Offline** for a stopped one.
+7. Optionally, set **Bandwidth limit (Mbit/s)** to cap the rate of the copy. Leave it empty or enter `0` for no limit.
+8. For an offline move, leave **Verify checksums (SHA256)** selected to compare the source and destination after the copy. It isn't available for an online move, or for a move into a shared LUN pool.
+9. Check **Delete source disks after migration**. It is selected by default, and the source disks are removed only after every check passes. Clear it to keep the source disks until you've checked the VM on the new pool.
+10. Click **Start migration** to start the migration.
 
-The VM's **Events** tab records the storage migration.
+To follow the move, navigate to **Compute** > **Migrations**, where it's listed with the type **Storage** and can be cancelled while it runs. The VM's **Observability** > **Events** tab also records the storage migration.
 
 ## Verify the move
 
 The following instructions explain how to verify that the VM's disks have been properly moved.
 
-1. Open the VM's detail screen, as described in [Move the disks](#move-the-disks), and select the **Hardware** tab. Check that each disk is in the destination pool.
+1. Open the VM's detail screen, as described in [Move the disks](#move-the-disks), and select **Hardware** > **Drives**. Under **Virtual Disks**, check that the **Storage Pool** column shows the destination pool for each disk.
 2. In the left menu, select **Storage** > **Storage Pools**.
-3. On the **Storage Pools** page, open the source pool and confirm that the VM no longer appears as a dependent VM.
+3. On the **Storage Pools** page, open the source pool, select the **Virtual Machines** tab, and confirm that the VM is no longer listed.
 4. Check that the guest status is still `Running` and that the VM's IP address is reported.
 
 ## Related pages
 
 - [Virtual Machines](/director/compute/virtual-machines): the VM detail screen, including the **Hardware** tab.
-- [Storage Pools](/director/compute/storage-pools): pool capacity, host mounts, and dependent VMs.
+- [Storage Pools](/director/compute/storage-pools): pool capacity, host mounts, and the VMs on each pool.
 - [Add Shared Storage](/director/compute/add-shared-storage): add a pool to use as a destination.
