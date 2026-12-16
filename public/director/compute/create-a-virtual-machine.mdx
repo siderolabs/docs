@@ -18,6 +18,8 @@ Ensure you have the following:
 - A virtual network for the VM to join. To create a network, see [Create a virtual network](/director/networking/virtual-networks#create-a-virtual-network).
 - An ISO or disk image of the operating system, such as [Ubuntu Server](https://ubuntu.com/download/server). You don't need one if you use a template.
 
+On a new Talos Director appliance, each host has a local storage pool named `<host>-local`, and a virtual network named `default` exists. Both are enough for a first VM. For High Availability, and for live migration without copying the VM's disks, use a shared pool instead.
+
 ## Create a VM from the console
 
 You create a VM in five steps. First, choose where its operating system comes from. Then, fill in the **Create Virtual Machine** form. Next, review your settings and create the VM, and check that it's running. Finally, sign in to it.
@@ -34,7 +36,7 @@ Select the tab for your source:
 
 <Tabs>
   <Tab title="Installer ISO">
-    Upload the ISO to a storage pool. The form lists the ISOs in the pool's root folder, and an ISO in another folder can be entered by its path.
+    Upload the ISO to a storage pool. The form lists the ISOs in the pool's root folder, and an ISO in another folder can be entered by its path. Fibre Channel and iSCSI shared LUN pools hold VM disks only, so an ISO can't be uploaded to them.
 
     An ISO that is already in a content library doesn't need uploading. In Step 2, select it under **Select Template** instead.
 
@@ -53,12 +55,12 @@ Select the tab for your source:
     In Step 2, you select this ISO in the **Storage** section of the form.
   </Tab>
   <Tab title="Template">
-    Templates are stored in content libraries. A new installation has no templates for general-purpose VMs, so create one first or use the **Installer ISO** source. To create a template, see [Templates and Content Libraries](/director/compute/templates-and-content-libraries).
+    Templates are stored in content libraries. A Talos Director appliance comes with a content library named `templates`. It holds the Talos Linux node images that Kubernetes clusters use, which aren't meant for general-purpose VMs. When the release's templates archive has been imported, the library also holds Debian 13 (`debian-13`) and Ubuntu 24.04 (`ubuntu-24.04`) cloud images that include cloud-init. To add a template of your own, see [Templates and Content Libraries](/director/compute/templates-and-content-libraries).
 
     In Step 2, you select the template in the **Basic configuration** section of the form.
   </Tab>
   <Tab title="Existing disk">
-    Upload the disk image to a storage pool. The disk image must be a raw, QCOW2, or IMG file.
+    Upload the disk image to a storage pool. The disk image must be a raw, QCOW2, or IMG file. Fibre Channel and iSCSI shared LUN pools hold VM disks only, so a disk image can't be uploaded to them.
 
     To upload a disk image:
 
@@ -119,9 +121,11 @@ Complete the following fields:
 
 #### CPU & memory
 
-**CPU & memory** sets the VM's size. Select a preset, from **Micro** (1 vCPU and 1 GiB) to **2XL** (32 vCPUs and 64 GiB), or set **vCPUs** and **Memory (GiB)** directly. Editing either value switches the size to **Custom**.
+**CPU & memory** sets the VM's size. Select a preset, from **Micro** (1 vCPU and 1 GiB) to **2XL** (32 vCPUs and 64 GiB), or set **vCPUs** and **Memory (GiB)** directly. Editing either value switches the size to **Custom**. The presets are managed under **Compute** > **Virtual Machines** > **Presets**.
 
-By default, the vCPUs are presented to the guest as one socket with one thread per core. To change that layout, see [Advanced CPU topology](#advanced-cpu-topology-optional).
+The form accepts up to 256 vCPUs. Through the API, a VM can have up to 512 vCPUs and 4 TiB of memory. A VM on the legacy `pc-i440fx` machine type is limited to 255 vCPUs.
+
+By default, the vCPUs are presented to the guest as one socket with one thread per core. The **2XL** preset uses two sockets of 16 cores. To change that layout, see [Advanced CPU topology](#advanced-cpu-topology-optional).
 
 ![The CPU & memory section of the Create Virtual Machine form](./images/create-vm-cpu-memory.png)
 
@@ -135,7 +139,7 @@ Complete the following fields:
 | --- | --- |
 | **Storage Pool** | Required. The storage pool that holds the disk. An installer ISO is also taken from this pool. The list shows only the pools that the selected cluster or host can reach. |
 | **Disk Source** | How you set this depends on the source you chose in Step 1. Follow the matching steps:<ul><li>**Installer ISO**: Select **Create new disk** to create an empty disk. Then select **Boot from installer ISO** and choose the ISO under **ISO File**, or enter its path under **Or enter the ISO path manually**, relative to the pool root. The VM starts from the ISO first, then from its disk. An ISO selected under **Select Template** is already set. If it isn't in the VM's storage pool yet, it is copied there first, and the copy shows under **Transfers**.</li><li>**Existing disk**: Select **Use existing disk from storage pool**, then choose the disk under **Select existing disk**, or enter its full path under **Or enter disk path manually**. The VM uses this disk file directly, without copying it.</li><li>**Template**: This field is hidden, because the disk is cloned from the template.</li></ul> |
-| **Disk Size (GiB)** | Required for a new disk or a template. The size of the disk. The default is 40. For a template, the cloned disk is resized to this size. Not shown for an existing disk. |
+| **Disk Size (GiB)** | Required for a new disk or a template. The size of the disk. The default is 40, and the minimum is 10. For a template, the cloned disk is resized to this size. Not shown for an existing disk. |
 | **Disk Format** | **Raw (recommended)** allocates the full disk up front, for the best performance and stability on NFS. **QCOW2** allocates space as it is used and supports snapshots. QCOW2 is required for CBT incremental backups. |
 | **Disk Bus Type** | **VirtIO-SCSI (recommended)** suits most VMs and is recommended on NFS storage. **VirtIO-blk** is the fastest option for Linux guests. **SATA** needs no extra drivers, and **IDE** is for legacy guests. |
 
@@ -143,7 +147,7 @@ Complete the following fields:
 
 #### Network
 
-**Network** attaches the VM's first network interface. More interfaces can be added after the VM is created, from the **Network** tab of the VM's detail screen.
+**Network** attaches the VM's first network interface. More interfaces can be added after the VM is created, from **Hardware** > **Network** on the VM's detail screen.
 
 Complete the following fields:
 
@@ -171,7 +175,7 @@ Set the following options:
 
 Set the following options:
 
-- **CPU Profile**: The CPU model and features that the guest sees. **Default** uses the cluster's baseline for the operating system. A VM can live-migrate only to hosts whose CPUs support its profile.
+- **CPU Profile**: The CPU model and features that the guest sees. **Default** uses the cluster's baseline for the operating system. A VM can live-migrate only to hosts whose CPUs support its profile. A VM whose profile is marked **Not live-migratable (pinned to host CPU)** can't live-migrate at all.
 - **CPU Sockets**, **Cores per Socket**, and **Threads per Core**: The layout of the vCPUs. Their product is the total number of vCPUs.
 
 #### Scheduling & NUMA (optional)
@@ -256,7 +260,7 @@ Select the tab for the source you chose in Step 1:
 
     To unmount the ISO:
 
-    1. On the VM's detail screen, select the **Hardware** tab.
+    1. On the VM's detail screen, select **Hardware** > **Drives**.
     2. Under **CD/DVD Drives**, select **Unmount** on the ISO's row.
     3. Leave **Boot from disk first after ejecting** selected, then select **Unmount**.
 
@@ -294,7 +298,7 @@ Select the tab for the source you chose in Step 1:
 
 The form suits creating one VM at a time from scratch or from a template. Talos Director also creates VMs in the following ways:
 
-- **Clone an existing VM**: **Clone VM** in a VM's **Actions** menu creates a copy of that VM. It is the quickest way to make another VM like one that already works. See [Row actions](/director/compute/virtual-machines#row-actions).
+- **Clone an existing VM**: **Clone VM** in a VM's **Actions** menu creates an independent copy of that VM, with its own copy of the disks in the same storage pool and new MAC addresses. A running VM can be cloned, except when its disks are on a Fibre Channel or iSCSI shared LUN pool, where it must be powered off first. It is the quickest way to make another VM like one that already works. See [Row actions](/director/compute/virtual-machines#row-actions).
 - **Import from VMware**: Talos Director connects to VMware vCenter and converts its VMs to run on Talos Director. See [Migrate from VMware](/director/compute/migrate-from-vmware).
 - **Use the API**: The form sends a single request to the Talos Director API, which scripts and automation can send directly. The form's **Equivalent API** panel shows that request for the current settings. See [API and Automation](/director/overview/api-and-automation).
 - **Create a Kubernetes cluster**: Talos Director creates and manages the VMs that run the cluster's nodes, so they are not created one by one. See [Kubernetes Clusters](/director/kubernetes/kubernetes-clusters).
