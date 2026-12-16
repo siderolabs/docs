@@ -1,10 +1,10 @@
 ---
 title: "CA Rotation"
-description: "How to rotate Talos and Kubernetes API root certificate authorities."
+description: "How to rotate the Talos API, Kubernetes API, and etcd root certificate authorities."
 ---
 
-In general, you almost never need to rotate the root CA certificate and key for the Talos API and Kubernetes API.
-Talos sets up root certificate authorities with the lifetime of 10 years, and all Talos and Kubernetes API certificates are issued by these root CAs.
+In general, you almost never need to rotate the root CA certificate and key for the Talos API, the Kubernetes API, or etcd.
+Talos sets up root certificate authorities with a lifetime of 10 years, and these root CAs issue all Talos API, Kubernetes API, and etcd certificates.
 So the rotation of the root CA is only needed if:
 
 - You want to revoke access to the cluster for a leaked break-glass `kubeconfig` or `talosconfig`;
@@ -13,7 +13,7 @@ So the rotation of the root CA is only needed if:
 
 ## Overview
 
-There are some details which make Talos and Kubernetes API root CA rotation a bit different, but the general flow is the same:
+Each root CA rotation differs in some details, but the general flow is the same:
 
 - Generate new CA certificate and key;
 - Add new CA certificate as 'accepted', so new certificates will be accepted as valid;
@@ -28,7 +28,11 @@ Omni internally handles all these steps in three stages:
 - **ROTATE**: Swap issuing CA to the new one,
 - **POST-ROTATE**: Remove old CA from 'accepted'.
 
-Both rotation flows are described in detail below.
+The `omnictl` commands wait until the rotation completes or the timeout set with `--wait-timeout` is reached. The default timeout is 15 minutes. To return immediately without waiting for completion, use `--wait=false`.
+
+While the cluster or one of its machines is [locked](./lock-clusters-and-machines), the rotation pauses. It continues after you unlock them.
+
+Each rotation is described in detail below.
 
 ## Talos API CA rotation
 
@@ -39,9 +43,6 @@ Run the following command to rotate the Talos API CA:
 ```shell
 omnictl cluster -n <cluster-name> secret rotate talos-ca
 ```
-
-This command will start the rotation process and wait until the rotation is done or the timeout (can be specified with the `--wait-timeout` flag) is reached.
-To return immediately without waiting for completion, use `--wait=false`.
 
 <Note>
 If using the [Talos API access from Kubernetes](../../kubernetes-guides/advanced-guides/talos-api-access-from-k8s) feature, pods might need to be restarted manually to pick up the new `talosconfig`.
@@ -60,13 +61,24 @@ Run the following command to rotate the Kubernetes API CA:
 omnictl cluster -n <cluster-name> secret rotate kubernetes-ca
 ```
 
-This command will start the rotation process and wait until the rotation is done or the timeout (can be specified with the `--wait-timeout` flag) is reached.
-To return immediately without waiting for completion, use `--wait=false`.
-
 At the end of the process, Kubernetes control plane components will be restarted to pick up CA certificate changes.
 Each node `kubelet` will re-join the cluster with a new client certificate.
 
 Kubernetes pods might need to be restarted manually to pick up changes to the Kubernetes API CA.
+
+## etcd CA rotation
+
+The etcd CA issues the certificates that etcd members, and clients such as `kube-apiserver`, use to connect to each other. The rotation doesn't require a reboot of the nodes, but etcd and `kube-apiserver` restart on each control plane node.
+
+To rotate the etcd CA, the cluster must run Kubernetes and use a [Talos config contract](./manage-the-talos-config-contract) of 1.15 or newer.
+
+Run the following command to rotate the etcd CA:
+
+```shell
+omnictl cluster -n <cluster-name> secret rotate etcd-ca
+```
+
+Omni rotates the CA on one control plane node at a time. Before it starts on a node, it checks that every etcd member is healthy and has a leader. It moves to the next node once etcd and `kube-apiserver` run with the new certificates.
 
 ## CA rotation status
 
