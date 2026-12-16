@@ -21,6 +21,12 @@ Each component has a different upgrade impact. The witness has no upgrade of its
 | **Host agent** | The container that carries out control plane instructions on the host. | Agent containers restart in place. VMs keep running. | Cluster **Updates** tab |
 | **Witness** | The heartbeat process that writes the host's datastore heartbeat for High Availability (HA). | Upgraded together with the agent. Containers restart in place. | Cluster **Updates** tab, as part of the agent upgrade |
 
+## Upgrade order
+
+Upgrading Talos Director does not upgrade the host agents. Each host keeps the agent it was installed with until its cluster runs an agent upgrade. After you upgrade Talos Director, run an agent upgrade on each cluster so that its hosts get the agent that came with the release. Until then, fixes in the new agent do not reach the hosts. See [Upgrade the host agent](#upgrade-the-host-agent).
+
+An agent upgrade is refused while any host in the cluster is in maintenance mode or is running an OS upgrade. Finish OS upgrades and take every host out of maintenance mode before you upgrade the agents.
+
 ## Before you begin
 
 Check the following before you start an OS upgrade:
@@ -29,12 +35,14 @@ Check the following before you start an OS upgrade:
 - Check that every host shows **Connected** and **Agent tunnel: Up** on its **Overview** tab. The upgrade preflight fails if the control plane cannot reach a host.
 - Read the release notes for the target version in the host's **Available OS Versions** table, or in the **Target version** list when you start a rolling upgrade.
 - For a two-host cluster, expect one host to carry every VM during the upgrade.
+- Move or power off VMs that cannot live-migrate, such as VMs pinned to a host by their CPU profile and VMs with an ISO attached from storage that other hosts cannot reach. A rolling upgrade does not migrate them.
+- Don't start a rolling upgrade in the first few minutes after Talos Director starts. Talos Director refuses to drain a host until it has current information from it, and the upgrade fails on that host.
 
 ## Image lanes
 
 An image lane is the set of images a cluster's hosts are built from. The cluster's machine config profile names the lane, and every host in the cluster renders its configuration from it.
 
-To view the lane, navigate to **Compute** > **Host Clusters** > *cluster name* > **Updates**, and find the **Machine config profile** panel.
+To view the lane, navigate to **Compute** > **Host Clusters** > *cluster name* > **Configuration** > **Profiles**, and find the **Machine config profile** panel.
 
 | Field | Description |
 | --- | --- |
@@ -43,6 +51,10 @@ To view the lane, navigate to **Compute** > **Host Clusters** > *cluster name* >
 | **Agent image** | The host agent container image, pinned by digest. |
 | **Witness image** | The datastore heartbeat image, pinned by digest. |
 | **Registry mirrors** | Registries hosts pull images through, or **none**. |
+
+<Note>
+Talos Director installed through the Sidero Portal ships only the `upstream` installer, and agent upgrades require the `upstream` lane. Keep clusters on the `upstream` lane.
+</Note>
 
 To change the lane:
 
@@ -145,12 +157,14 @@ Use **Force** only when you have accepted that running VMs on the host will be k
 A rolling upgrade moves every host in the cluster to a new Talos Linux image, one host at a time, so VMs keep running throughout. To test a version on one host first, see [Upgrade a single host](#upgrade-a-single-host).
 
 1. Navigate to **Compute** > **Host Clusters** > *cluster name* > **Updates**.
-2. In the **Operating System — Rolling Upgrade** panel, confirm the host count under **Applies to all *N* hosts**.
-3. Click **Start Rolling Upgrade**. The **Start Rolling OS Upgrade** dialog opens and lists the hosts in upgrade order. The host marked **seed** is the etcd seed, which the cluster bootstraps from, so it upgrades first while the cluster is transitional. The remaining hosts follow.
+2. In the **Operating System** panel, check each host's current **Version** and whether an update is available.
+3. Click **Upgrade OS**. The **Start Rolling OS Upgrade** dialog opens. It shows how many hosts will be upgraded and lists them under **Upgrade order**. The etcd seed, which the cluster bootstraps from, upgrades first, then the other hosts that hold etcd members, then the remaining hosts.
 4. Under **Target version**, select a catalog version. Its release notes appear below the list.
 5. Optional: turn on **Auto-rollback a host on failed health check** so that if a host comes back unhealthy, Talos Director stages the previous image and power-cycles the host again. This is off by default.
 6. Click **Start**.
-7. Click **Refresh** to follow progress. The panel shows the status, the target image digest, hosts completed (for example `1/2 hosts`), and the current phase.
+7. Follow progress under **OS Upgrade in Progress** in the **Operating System** panel. It shows the hosts completed, for example `1/2 hosts`, and the current phase. Select the run to open **OS Upgrade Details**.
+
+Hosts already on the target version are skipped. When a rolling upgrade completes, the cluster's machine config profile is pinned to the new install image, so hosts you add to the cluster later install the new version.
 
 For each host, Talos Director:
 
@@ -169,22 +183,37 @@ If any host fails, the upgrade stops. The failed host stays in maintenance mode 
 
 Click **Roll Back** in the **Operating System** panel to return the host to its previous image.
 
+To return every host in the cluster to its previous image, click **Roll Back** in the cluster's **Operating System** panel. The **Roll Back Cluster OS** dialog lists the hosts. Each host is drained into maintenance mode, power-cycled into its previous image, and health-checked before the next one starts, as in a rolling upgrade. If the hosts would roll back to different versions, roll them back one at a time from each host's **Updates** tab.
+
 ## Upgrade the host agent
 
 An agent upgrade restarts the host agent and witness containers in place. VMs keep running, and hosts do not reboot or enter maintenance mode. The witness ships with the agent, so there is no separate witness upgrade: you choose its image in the same run.
 
+### Before you upgrade agents
+
+Talos Director refuses an agent upgrade unless all of the following are true:
+
+- The cluster's machine config profile is on the `upstream` lane. See [Image lanes](#image-lanes).
+- Every host in the cluster is connected, reachable over the overlay network, and out of maintenance mode.
+- No host is running an OS upgrade or a configuration change.
+
+A host left in maintenance mode after a single-host OS upgrade blocks the agent upgrade for the whole cluster.
+
 ### Run a rolling upgrade
 
 1. Navigate to **Compute** > **Host Clusters** > *cluster name* > **Updates**.
-2. In the **Agents — Rolling Upgrade** panel, check the host table for each host's current agent version and image.
-3. Complete the fields below.
-4. Click **Start**. The button stays disabled until you select a target agent image.
+2. In the **Agents** panel, check each host's **Agent version** and whether an update is available.
+3. Click **Upgrade Agents**. The **Start agent rolling upgrade** dialog opens.
+4. Complete the fields below.
+5. Click **Start**. The button stays disabled until you select a target agent image.
 
 | Field | Default | Description |
 | --- | --- | --- |
 | **Target agent image** | None | The agent image to roll out, listed by version, channel, and digest. The current pin is labeled **(current pin)**. |
 | **Witness image** | Keep current | The witness image to roll out with the agent. |
 | **Hosts at a time** | 1 | How many hosts upgrade in parallel. The minimum is 1. |
+
+The **Target agent image** list can offer more than one agent version. Choose the agent that came with your Talos Director release. Choosing an older agent downgrades the hosts.
 
 Each run appears as a job, with who started it, hosts completed, and the agent and witness digests before and after. Each host moves through these phases:
 
@@ -198,12 +227,12 @@ Each run appears as a job, with who started it, hosts completed, and the agent a
 | **Done** | The host is on the new version. |
 
 <Warning>
-Increasing the **Hosts at a time** field finishes sooner, but more hosts lose their management connection at once. High Availability treats a host whose agent is down but whose datastore heartbeat is fresh as isolated, not failed, so VMs are not restarted. Even so, keep it at 1 on production clusters so that one bad image affects only one host.
+Increasing the **Hosts at a time** field finishes sooner, but more hosts lose their management connection at once. In a cluster with a datastore heartbeat, High Availability treats a host whose agent is down but whose heartbeat is fresh as isolated, not failed, so its VMs are not restarted. Even so, keep it at 1 on production clusters so that one bad image affects only one host.
 </Warning>
 
 ### Revert an agent upgrade
 
-Click **Revert** in the **Agents — Rolling Upgrade** panel to return hosts to the previously pinned agent image. The panel header shows the current **Pinned agent image** and **Witness** digests.
+Click **Revert** under **Last Agent Upgrade** in the **Agents** panel to return hosts to the previously pinned agent image. The revert runs the same way as an upgrade, one host at a time, and VMs keep running.
 
 ## Troubleshoot a failed upgrade
 
