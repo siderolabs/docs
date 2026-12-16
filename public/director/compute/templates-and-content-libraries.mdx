@@ -24,6 +24,10 @@ A content library is one of the following types:
 - **Owned**: A content library created in this Talos Director instance. It stores its templates on S3-compatible object storage, an NFS export, an SMB share, or a directory on every host.
 - **Subscribed**: A copy of a content library that another Talos Director instance publishes. It syncs that library's templates according to its sync policy. To publish a content library and subscribe to it, see [Share a content library between instances](/director/compute/manage-templates-and-content-libraries#share-a-content-library-between-instances).
 
+A Talos Director appliance comes with an owned content library named `templates`, stored on the appliance's built-in object store. It holds the Talos Linux node images for Kubernetes clusters and, once the release's templates archive is imported, Debian 13 and Ubuntu 24.04 cloud images. The built-in object store uses plain HTTP, so uploads to it cross the network unencrypted, and the Talos Director backup doesn't include the content library. For production, use an S3-compatible store of your own with TLS.
+
+Some features need a content library on S3-compatible storage: importing an OVF or OVA file, and creating a template from a VM. A template in an NFS, SMB, or local-directory library can't be deployed onto a Fibre Channel or iSCSI shared LUN pool, because those pools hold VM disk volumes only.
+
 ### Templates
 
 A template is one of the following types:
@@ -56,7 +60,7 @@ The **Templates** tab lists every template in every content library.
 
 The **Add template** button adds a template from a file or a URL. For the steps, see [Add a template](/director/compute/manage-templates-and-content-libraries#add-a-template).
 
-For the **Administrator** and **VM Admin** roles, the arrow beside **Add template** opens **More ways to add a template**. It also offers **Import OVF or OVA**, which opens a page that imports a VMware OVF or OVA file and converts it to run on Talos Director.
+For the **Administrator** and **VM Admin** roles, the arrow beside **Add template** opens **More ways to add a template**. It also offers **Import OVF or OVA**, which opens a page that imports a VMware OVF or OVA file into an S3-backed content library and converts it to run on Talos Director.
 
 #### Template list filters
 
@@ -97,7 +101,7 @@ The **⋮** menu in each template's **Actions** column has the following items:
   - **Hosts**: Which of the cluster's hosts have the template's file, shown as **Present**, **Missing**, or **Failed**. **Sync now** copies the file to the hosts that are missing it. Shown only when Talos Director tracks the template on each host.
   - **VM Specifications**: The CPU cores, memory, disk size, network adapters, guest OS, and cloud-init support, when the template has them.
 - **Version History**: Opens **Sync History**, which lists each version with its checksum and sync time. The newest version is marked **current**. **Rollback** on an older version makes it the current version again.
-- **Delete**: Deletes the template.
+- **Delete**: Deletes the template. A template can't be deleted while VMs on a ZFS pool still use it as linked clones.
 
 ### Libraries tab
 

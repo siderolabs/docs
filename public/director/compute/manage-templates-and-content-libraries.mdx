@@ -39,6 +39,8 @@ To create a content library:
      <Tab title="S3-compatible object storage">
        S3-compatible storage includes AWS S3, NetApp StorageGRID, MinIO, and Ceph. Talos Director reaches it from its control plane.
 
+       To use the appliance's built-in object store, enter `http://<appliance address>:9000` as the **S3 Endpoint URL** and `content-library` as the **Bucket Name**, turn off **Use SSL/TLS (HTTPS)**, and use the `objectstoreAccessKey` and `objectstoreSecretKey` values from `/var/mnt/director/secrets/secrets.yaml` on the appliance. That store uses plain HTTP, and the Talos Director backup doesn't include it.
+
        Complete the following fields:
 
        - **S3 Endpoint URL**: Required. The full URL of the endpoint, including `http://` or `https://`.
@@ -80,7 +82,7 @@ To create a content library:
 
        Complete the following field:
 
-       - **Directory Path**: Required. Choose a parent directory from the hosts' storage paths, such as `/var/lib/libvirt/images/`, and then enter the name of the directory to create in it, such as `templates`.
+       - **Directory Path**: Required. Under **Storage pool directory**, choose the directory of an active storage pool, such as `/var/lib/libvirt/images/`, and then enter the name of the directory to create in it, such as `templates`. The path must sit below a storage pool's directory.
      </Tab>
    </Tabs>
 
@@ -229,7 +231,7 @@ To deploy a VM from a template:
 2. Complete the following fields:
    - **VM Name**: Required. The name of the new VM.
    - **Cluster**: Required. The cluster to deploy the VM to.
-   - **Host**: Required. The host to run the VM on, from the selected cluster.
+   - **Host**: Required. The host to run the VM on, from the selected cluster. When **Storage Pool** is a storage group, the host can be left empty, and the scheduler picks a host whose pool in the group has room.
    - **Storage Pool**: Required. The pool for the VM's disk, from the selected cluster.
    - **Network**: Required. The virtual network for the VM, from the selected cluster.
    - **Network Adapter Type**: **VirtIO (Recommended)**, **Intel E1000**, **Intel E1000e**, or **Realtek RTL8139**.
