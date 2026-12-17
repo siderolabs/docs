@@ -15,28 +15,73 @@ Talos Director runs on standard x86-64 servers with hardware virtualization, wit
 
 | **Area** | **Validated** | **Supported** | **Roadmap** |
 | --- | --- | --- | --- |
-| Deployment | Self-hosted, one control plane per data center | | Hosted by Sidero Labs |
-| Host operating system | Talos Linux 1.14 or later with the KVM hypervisor | | |
-| Servers | Dell PowerEdge; Cisco UCS | Any x86-64 server with Intel VT-x or AMD-V and an IOMMU | |
-| Out-of-band management | Dell iDRAC (Redfish) | Any Redfish-capable BMC for zero-touch onboarding; IPMI for fencing | |
-| Storage pools | NFS (NetApp) | iSCSI, Fibre Channel, Ceph (hyperconverged) | |
-| Networking | Active/backup or LACP bonding, 802.1Q VLANs; Cisco ACI integration | SR-IOV | |
-| Devices | | PCI passthrough (VFIO) | |
-| Migration sources | VMware vCenter | OVF and OVA packages; QCOW2 and raw disk images, uploaded to the content library | |
+| Deployment | Self-hosted: the Talos Director appliance, one virtual machine per data center on a hypervisor outside the hosts it manages | | Sidero Cloud, hosted by Sidero Labs |
+| Host operating system | Talos Linux 1.14.7 with the KVM hypervisor, installed by the appliance | | |
+| Servers | Dell PowerEdge; Cisco UCS | Any x86-64 server with Intel VT-x or AMD-V | |
+| Out-of-band management | Dell iDRAC (Redfish) | Any BMC with Redfish over HTTPS, for power control and fencing; IPMI for fencing | |
+| Storage pools | NFS (NetApp) | iSCSI and Fibre Channel shared LUNs; single-host pools: an iSCSI LUN, a local directory, or ZFS (opt-in) | |
+| Networking | Active/backup or LACP bonding, 802.1Q VLANs; Cisco ACI integration | | |
+| Devices | | PCI passthrough (VFIO), including vGPU virtual functions | |
+| Migration sources | VMware vCenter | Standalone VMware ESXi hosts; OVF and OVA packages; QCOW2 and raw disk images, uploaded to the content library | |
 | Guest operating systems | Linux and Windows Server with VirtIO drivers and the QEMU guest agent | Windows 11 and Windows Server 2025 with a virtual TPM 2.0 | |
 | Kubernetes | Talos Linux clusters created through Talos Director | | |
 | Identity | Microsoft Entra ID; LDAP | | |
-| Automation | REST API with OpenAPI specification | | Terraform provider after general availability |
+| Automation | REST API with OpenAPI specification; `directorctl` for installing and upgrading the appliance | | Terraform provider after general availability |
+
+## The appliance
+
+The Talos Director control plane is one virtual machine, the appliance, which runs on a hypervisor you already operate, outside the hosts it manages.
+
+- **Hypervisor:** any hypervisor that boots an x86-64 VM from a qcow2 disk. The appliance is tested on KVM with a virtio network adapter and disk, BIOS firmware, and Secure Boot off. UEFI and Secure Boot are not tested yet.
+- **Size:** 8 vCPU, 32 GiB of memory, and a 200 GiB disk are recommended. These are starting figures and have not been measured under load yet. The installer refuses less than 4 vCPU or 6 GiB of memory. With its default volume sizes it needs a disk of at least 84.4 GiB, so use 85 GiB or more. These minimums leave no room for growth as hosts and clusters are added.
+- **Address:** a fixed IPv4 address. Hosts reach the appliance at this address, so it must not change.
+- **Host name:** a DNS name that browsers and hosts resolve to the appliance's address.
+- **TLS certificate:** a certificate for that name and the appliance's address. Hosts pin the certificate when they enroll, so it cannot be replaced after install, and it should stay valid for as long as the appliance runs. The appliance can generate a self-signed certificate instead, but that is for evaluation: it lasts two years, and the one that replaces it isn't trusted by enrolled hosts.
 
 ## Hosts
 
-Each host needs hardware virtualization (Intel VT-x or AMD-V) and an IOMMU enabled in firmware. Zero-touch onboarding needs a Redfish-capable BMC that can boot the server once over UEFI HTTP. Servers without one can be onboarded by booting the Talos Linux image from an ISO or USB. See [How a server becomes a host](/director/overview/how-talos-director-works#how-a-server-becomes-a-host).
+Each host needs:
 
-Hosts in the same compute cluster share storage. Live migration and High Availability both depend on every host in the cluster being able to open a VM's disks. See [Storage Pools](/director/compute/storage-pools).
+- Hardware virtualization (Intel VT-x or AMD-V) turned on in firmware. Turn on the IOMMU (Intel VT-d or AMD-Vi) as well only if VMs will use PCI passthrough.
+- Secure Boot turned off in firmware. The boot ISO and installer that the appliance builds are not signed for it.
+- At least one network port on the appliance's network. With two or more, one carries management and the others carry VM traffic. With one, the port is a trunk whose untagged VLAN is management, with the VM networks tagged on it, so management cannot be bonded or put on a tagged VLAN.
+- A disk to install to, which is wiped. Name it by its kernel device path, such as `/dev/sda` or `/dev/nvme0n1`. A `/dev/disk/by-id` path is not accepted.
+- A DNS (A) record for its host name. Talos Director refuses a live migration to a host whose name does not resolve.
+
+Hosts are onboarded by booting a Talos Linux ISO that the appliance builds, from the BMC's virtual media or a USB stick, and accepting the host under **Compute** > **Hosts** > **Onboarding**. Network boot through the BMC is not validated yet. Give Talos Director each host's BMC details so High Availability can read the host's power state and power off a failed host. See [How a server becomes a host](/director/overview/how-talos-director-works#how-a-server-becomes-a-host).
+
+Shared storage pools (NFS, and iSCSI or Fibre Channel shared LUNs) are attached to every host in a compute cluster. High Availability restarts a VM on another host only when its disks are on shared storage or it is replicated to another host. While the control plane is offline, hosts restart a failed host's VMs only when those VMs' disks are on the NFS pool that carries the datastore heartbeat, and every host agent is version 0.26.7 or later and has restarted since High Availability was turned on. Live migration does not need shared storage: Talos Director copies the disks to the destination host, and shared storage avoids the copy. Each host also gets its own local pool when it joins a cluster. Ceph is not available in this release. See [Storage Pools](/director/compute/storage-pools).
+
+## Network ports
+
+Connections run in both directions between the appliance and its hosts, and between hosts. Allow these through any firewall between the appliance, the hosts, and the VMs of Kubernetes clusters. All ports are TCP unless marked UDP.
+
+| **From** | **To** | **Ports** |
+| --- | --- | --- |
+| Hosts | Appliance | 443, 4180, 5005 (registry), 8092 (Image Factory), 9000 (object store), 9443; UDP 51821. 8094 (iPXE builder) for network boot |
+| Appliance | Hosts | 9091 (host agent), 50000 (Talos Linux API) |
+| Hosts | Other hosts in the same compute cluster | 9091 (host agent), 50000 (Talos Linux API), 49152 to 49215 (live migration and disk copies), 9099 (ZFS replication, when ZFS is turned on), 2379 and 2380 (the hosts' shared state); UDP 4789 (VM overlay networks) |
+| Appliance | Host BMCs | 443 (Redfish) |
+| Kubernetes node VMs | Appliance | 5005 (registry), 8090; UDP 50180 |
+| Management cluster VMs | Appliance | 443 (console), 5005 (registry), 8099 (Omni) |
+| Operators | Appliance | 443 (console and API; 80 redirects to it), 3000 (Grafana), 8099 (Omni), 5556 (Omni sign-in), 8100 (Kubernetes access through Omni), 9500 (`directorctl`), 50000 (`talosctl`) |
+
+Ports 5005, 8092, 8094, 9000, and 3000 are plain HTTP, and the appliance accepts its ports from any address. See [Network exposure](/director/security/security#network-exposure).
+
+## Kubernetes clusters
+
+Every Kubernetes cluster is created through a management cluster, which an administrator creates once. With the form's default sizes it takes three VMs on your hosts, with 12 vCPU, 24 GiB of memory, and 600 GiB of disk in all. Creating it needs internet access from the appliance and from the management cluster's VM network. Its VMs must reach the appliance's registry on port 5005 and resolve the console's host name. Every Kubernetes node, the management cluster's included, needs to reach `time.cloudflare.com` on UDP port 123.
 
 ## Migrating from VMware
 
-Converting a VM from vCenter needs guest credentials, a VM with no existing vCenter snapshots, and VirtIO drivers and the QEMU guest agent installed in the guest. Scheduled and automatic cutover, which keep the VM running during the copy, also require VMware's Virtual Disk Development Kit (VDDK), uploaded from your VMware entitlement. Cold conversions do not. See [What Happens During a Migration](/director/compute/what-happens-during-a-migration).
+Converting a VM needs a source VM with no snapshots. Provide guest credentials, which Talos Director uses to remove VMware Tools and carry over the guest's network settings.
+
+**Scheduled cutover** and **Automatic cutover** keep the VM running during the copy. They need:
+
+- A conversion proxy: a VM imported from an OVA into the vSphere cluster or standalone ESXi host you convert from. These conversions read the source disks through it, and fail when no proxy can read the source. Talos Director does not use VMware's Virtual Disk Development Kit (VDDK).
+- VirtIO drivers and the QEMU guest agent already installed in the guest.
+
+**Cold (offline)** conversions do not need the proxy. A standalone ESXi host on the free ESXi license refuses API writes, so its VMs can only be converted cold, with the source powered off by hand. See [What Happens During a Migration](/director/compute/what-happens-during-a-migration).
 
 ## Availability
 
