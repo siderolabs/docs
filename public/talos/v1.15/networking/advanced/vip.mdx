@@ -69,6 +69,28 @@ link: enp0s2
 
 Virtual IP's can also be configured on a logical link (such as a VLAN); just update the configuration accordingly.
 
+## IPv6 virtual IP
+
+The shared IP can also be an IPv6 address:
+
+```yaml
+apiVersion: v1alpha1
+kind: Layer2VIPConfig
+name: 2001:db8::15
+link: enp0s2
+```
+
+When a node wins the election, it assigns the VIP to the link as a single address (`/128` for IPv6, `/32` for IPv4) and announces it, so the neighbors update their caches and stop sending traffic to the previous owner:
+an IPv4 VIP is announced with a gratuitous ARP, and an IPv6 VIP with an unsolicited Neighbor Advertisement.
+The announcement is only sent on Ethernet links.
+
+An IPv6 VIP is assigned with two special flags:
+
+- `nodad`: duplicate address detection is skipped, as the election already guarantees that the address is unique.
+  The address is usable immediately after a failover, even if the previous owner still holds it for a moment.
+- deprecated (preferred lifetime 0): the kernel never picks the VIP as the source address for outgoing connections, which would break when the VIP moves to another node.
+  The VIP still accepts incoming connections.
+
 ## Advertise a VIP through BGP
 
 A Layer2 VIP can also serve as an election-backed BGP route.

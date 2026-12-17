@@ -10,9 +10,18 @@ import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
 <VersionWarningBanner />
 
 External volumes allow mounting volumes that were created outside of Talos, over the hypervisor or network.
-Unlike [user volumes](./user) which provision new storage from Talos-managed disks, or [existing volumes](./existing) which mount pre-existing partitions, external volumes are provisioned and managed by the hypervisor.
+Unlike [user volumes](./user) which provision new storage from Talos-managed disks, or [existing volumes](./existing) which mount pre-existing partitions,
+external volumes are provisioned and managed outside of Talos: by the hypervisor, or by a network file server.
 
 External volumes are mounted under `/var/mnt/<name>`.
+The following filesystem types are supported:
+
+- `virtiofs`: a directory tree shared by the hypervisor with the virtual machine.
+- `nfs`: an export of an NFS server.
+
+External volumes are configured with the [`ExternalVolumeConfig`](../../../reference/configuration/block/externalvolumeconfig) document.
+
+## Virtiofs
 
 Virtiofs is a shared file system that lets virtual machines access a directory tree on the host.
 Unlike other approaches, it is designed to offer local file system semantics and performance.
@@ -23,9 +32,9 @@ A [VIRTIO](https://www.oasis-open.org/committees/tc_home.php?wg_abbrev=virtio) d
 
 Virtiofs is available in mainline Linux since version 5.4, QEMU 5.0, and libvirt 6.2.
 
-## Requirements
+### Requirements
 
-External volumes require Talos to run inside a virtual machine with virtiofs support from the hypervisor.
+Virtiofs volumes require Talos to run inside a virtual machine with virtiofs support from the hypervisor.
 The following hypervisors are supported:
 
 - QEMU
@@ -33,11 +42,11 @@ The following hypervisors are supported:
 - Proxmox VE
 - Other hypervisors that support virtiofs
 
-> Note: External volumes are not available on bare metal machines.
+> Note: Virtiofs volumes are not available on bare metal machines, use [NFS volumes](#nfs) instead.
 
-### Create external volumes
+### Create a virtiofs volume
 
-To create an external volume, append the following [document](../../../reference/configuration/block/externalvolumeconfig) to the machine configuration:
+To create a virtiofs volume, append the following [document](../../../reference/configuration/block/externalvolumeconfig) to the machine configuration:
 
 ```yaml
 # external-volume.patch.yaml
@@ -58,22 +67,116 @@ talosctl --nodes <NODE> patch mc --patch external-volume.patch.yaml
 
 In this example, an external volume named `virtiofs-data` is created, which will be mounted at `/var/mnt/virtiofs-data` on the node.
 
-The status of the volume can be checked using the following command:
+The status of the volume can be checked using the following command (note the `x-` prefix):
 
 ```bash
-$ talosctl get volumestatus x-virtiofs-data # note x- prefix
+talosctl get volumestatus x-virtiofs-data
+```
+
+```text
 NODE         NAMESPACE   TYPE           ID              VERSION   TYPE       PHASE   LOCATION   SIZE
 172.20.0.5   runtime     VolumeStatus   x-virtiofs-data 2         external   ready   Data
 ```
 
-The disk is immediately mounted to `/var/mnt/virtiofs-data`.
+The volume is immediately mounted to `/var/mnt/virtiofs-data`.
 
-### Remove external volumes
+## NFS
+
+NFS volumes mount an export of an NFS server, so they work both on bare metal and in virtual machines, as long as the server is reachable over the network.
+
+### Create an NFS volume
+
+To mount an NFS export, append the following [document](../../../reference/configuration/block/externalvolumeconfig) to the machine configuration:
+
+```yaml
+# nfs-volume.patch.yaml
+apiVersion: v1alpha1
+kind: ExternalVolumeConfig
+name: shared
+filesystemType: nfs
+mount:
+  nfs:
+    server: 10.0.0.10
+    path: /export
+    version: "4.1"
+```
+
+In this example, the export `/export` of the NFS server `10.0.0.10` is mounted at `/var/mnt/shared` on the node.
+The status of the volume can be checked with `talosctl get volumestatus x-shared`.
+
+The main fields of the `mount.nfs` section are:
+
+- `server` (required) is the hostname or the IP address (IPv4 or IPv6) of the NFS server.
+  A hostname is resolved when the volume is mounted.
+- `path` (required) is the absolute path of the export on the server.
+- `version` is the NFS protocol version: `3`, `4`, `4.1` or `4.2`, quoted as in the example.
+  Set it explicitly: if it is omitted, NFSv3 is used.
+
+### NFS mount options
+
+The `mount.nfs` section accepts more options, which map to the NFS mount options of the Linux kernel.
+Unless noted otherwise, an option which is not set is left at the kernel default.
+
+| Field | Mount option | Description |
+| --- | --- | --- |
+| `port` | `port` | NFS server port. |
+| `transport` | `proto` | Transport protocol: `tcp`, `tcp6`, `udp` or `udp6`. NFSv4 requires `tcp` or `tcp6`. If unset, Talos uses `tcp` or `tcp6`, depending on the address family of the server address. |
+| `mountPort` | `mountport` | NFS mount protocol port (NFSv3 only). If unset, the port is discovered with `rpcbind`. |
+| `mountTransport` | `mountproto` | NFS mount protocol transport (NFSv3 only). Must use the same address family as `transport`. |
+| `locking` | `lock` / `nolock` | NFSv3 locking mode: `local` (default) or `remote`. |
+| `recovery` | `hard` / `soft` / `softerr` | Behavior after a request times out: `hard`, `soft` or `soft-error`. Soft modes can risk data corruption. |
+| `timeout` | `timeo` | Request timeout in deciseconds (tenths of a second). |
+| `retransmissions` | `retrans` | Number of retransmissions before the recovery action is taken. |
+| `readSize` | `rsize` | Maximum read request payload in bytes: a multiple of 1024 between 1024 and 1048576. |
+| `writeSize` | `wsize` | Maximum write request payload in bytes: a multiple of 1024 between 1024 and 1048576. |
+| `connections` | `nconnect` | Number of TCP connections to the server, between 1 and 16. |
+| `reservedPort` | `resvport` / `noresvport` | Use a privileged source port. |
+| `security` | `sec` | RPC security flavor: `none` or `sys`. |
+
+For example, an NFSv3 export with remote locking and larger request sizes:
+
+```yaml
+apiVersion: v1alpha1
+kind: ExternalVolumeConfig
+name: shared-v3
+filesystemType: nfs
+mount:
+  nfs:
+    server: nfs.example.com
+    path: /export
+    version: "3"
+    transport: tcp
+    locking: remote
+    readSize: 1048576
+    writeSize: 1048576
+    connections: 4
+```
+
+See the [`ExternalVolumeConfig`](../../../reference/configuration/block/externalvolumeconfig) reference for the full list of fields.
+
+### Locking and security
+
+Talos does not run the `rpc.statd` and `rpc.gssd` daemons, which has two consequences:
+
+- NFSv3 uses local locking by default (the `nolock` mount option): file locks provide exclusion only against the processes on the same node.
+  `locking: remote` switches to network locking (the `lock` mount option).
+  NFSv4 has locking built into the protocol, so `locking` can only be set with NFSv3.
+- Kerberos security flavors (`krb5`, `krb5i`, `krb5p`) are not supported: `security` accepts only `none` and `sys`.
+
+## Mount options
+
+The `mount` section accepts the common options for both filesystem types:
+
+- `readOnly`: mount the volume read-only.
+- `disableAccessTime`: disable file access time updates.
+- `secure`: mount the volume with the `nosuid`, `nodev` and `noexec` options, enabled by default.
+
+## Remove external volumes
 
 Before removing an external volume, ensure that it is not used anymore.
 
 In order to remove an external volume, first remove the configuration document from the machine configuration.
 The `VolumeStatus` resource will be removed automatically by Talos Linux.
 
-> Note: The actual disk data hasn't been removed yet, so you can re-apply the external volume configuration back and the volume will be available again.
-> To remove the disk data, you need to remove it from the virtual machine host manually.
+> Note: The actual data hasn't been removed, so you can re-apply the external volume configuration back and the volume will be available again.
+> To remove the data, remove it on the virtual machine host or the NFS server.

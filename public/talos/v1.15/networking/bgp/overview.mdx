@@ -22,7 +22,7 @@ Only one instance can use the default routing domain, and only one instance can 
 
 Talos performs the following operations for each instance:
 
-- It originates the addresses assigned to links listed under `advertise` as `/32` IPv4 or `/128` IPv6 routes.
+- It originates the addresses assigned to links listed under `advertise` as connected networks, using their configured prefix lengths: `10.0.0.10/32` is advertised as a host route, while `192.0.2.10/24` is advertised as `192.0.2.0/24`. Loopback (`127.0.0.0/8`, `::1`) and link-local addresses are skipped.
 - It resolves and establishes numbered or unnumbered BGP sessions.
 - It installs learned best paths into the Linux forwarding information base (FIB) unless `installRoutes` is `false`.
 - It publishes session state as `BGPPeerStatus` resources.
@@ -57,9 +57,11 @@ neighbors:
 ```
 
 `routerID` must be an IPv4 address.
-If it is omitted, Talos derives it from the first address on an advertised link.
+If it is omitted, Talos derives it from the lowest IPv4 address on the advertised links.
+Every change of the router ID resets all sessions of the instance, so a derived router ID is kept while any session is established or opening.
+It switches to the newly derived address once no session is up, when its address leaves the advertised links, or when the instance is restarted for another change.
 Set `routerID` explicitly when an advertised link carries a [Layer2 VIP](../advanced/vip) or an anycast address.
-A derived router ID can follow that address to another node, and every change of the router ID resets all sessions of the instance.
+A derived router ID can follow that address to another node.
 
 `routeSource` sets the preferred source address on routes that Talos installs in Linux.
 This is equivalent to setting `RTA_PREFSRC`, or using an FRR route map with `set src`.
@@ -131,7 +133,7 @@ FRR negotiates it only for `neighbor <interface> interface` or with `capability 
 Without it, the session is `Established` but no IPv4 routes are exchanged.
 
 Set `multipath: true` to install multiple equal best paths.
-`maxPaths` limits the number of next hops; zero uses the implementation default.
+`maxPaths` limits the number of next hops; zero installs all best paths.
 Paths learned from neighbors in different ASes are combined as well, which FRR does only with `bgp bestpath as-path multipath-relax`.
 
 The presence of a `bfd` block enables BFD for that neighbor.
@@ -148,10 +150,14 @@ The remaining fields control session behavior:
 | `peerASN`  | Expected peer Autonomous System Number (ASN). Zero accepts any ASN the peer presents, including the instance's own ASN (iBGP). |
 | `localASN` | Overrides the instance ASN for this neighbor. Zero uses the instance `localASN`.                     |
 | `passive`  | Waits for the peer to establish the TCP session instead of initiating it.                            |
-| `holdTime` | Configures the negotiated BGP hold time. Zero uses the implementation default.                       |
+| `holdTime` | Configures the negotiated BGP hold time. Zero uses the implementation default; otherwise the value must be whole seconds between `3s` and `65535s`. The keepalive interval is set to a third of the hold time. The hold time is negotiated when the session is established, so a change applies to the next session. |
 | `bfd`      | Enables BFD and optionally configures transmit interval, receive interval, and detection multiplier. |
+| `ebgpMultiHop` | TTL of the BGP packets sent to an eBGP neighbor which is not directly connected, from `2` to `255`. Unset sends eBGP packets with a TTL of `1`. |
 | `authPassword` | Password for the session, up to 80 bytes. The neighbor must use the same password. Talos uses it for TCP MD5 authentication (RFC 2385). |
 | `gracefulRestart` | With `enabled: true`, enables BGP graceful restart (RFC 4724) in helper mode. The neighbor must enable graceful restart as well. When the neighbor restarts, Talos keeps the routes learned from it until the neighbor re-establishes the session and sends End-of-RIB, or until its advertised restart time expires. Enabling or disabling it resets the session. |
+
+`ebgpMultiHop` applies only to eBGP sessions with a configured `peerASN` that differs from the local ASN; it has no effect on iBGP sessions or on neighbors with `peerASN: 0`.
+When `ebgpMultiHop` is set, BFD for that neighbor runs in multihop mode (RFC 5883, UDP port `4784`) instead of single-hop mode (RFC 5881, UDP port `3784`), because single-hop BFD drops packets with a TTL below 255.
 
 A session torn down by BFD does not trigger graceful restart: Talos withdraws the neighbor's routes at once.
 Graceful restart retains routes only when the TCP connection fails, the hold timer expires, or, with `notification` enabled, the session ends with a NOTIFICATION message other than a hard reset.
@@ -174,6 +180,7 @@ A new `NetworkRuleConfig` does not tear down an established BGP session: the ing
 The `neighbors` list of a `BGPInstanceConfig` is replaced, not merged, when the document is patched.
 A patch that lists only a new neighbor removes every other neighbor and resets their sessions.
 Always patch with the complete list of neighbors.
+The `advertise` and `importRoutes` lists are replaced in the same way.
 
 ## Bind an instance to a VRF
 
@@ -462,7 +469,7 @@ Native BGP currently has these constraints:
 - Unnumbered sessions require one resolvable IPv6 link-local router neighbor per configured link.
 - `importRoutes` is selective and non-recursive; it is not a general-purpose route-reflector or arbitrary policy engine.
 - Import selectors in one target instance cannot overlap.
-- `advertise` originates link addresses as host routes; it does not originate connected subnets.
+- `advertise` originates only the addresses of the listed links; it cannot originate other prefixes.
 - There is no per-neighbor routing policy. Every best path is advertised to every neighbor, so each node is transit between its neighbors, and every path a neighbor sends is accepted. The AS path is passed on unchanged; private ASNs are not removed.
 - `installRoutes` applies to the whole instance; routes learned from one neighbor cannot be kept out of the FIB while others are installed.
 - A neighbor has no source address or source interface setting; the kernel selects the source address. For loopback-to-loopback iBGP, set `source` on the static route to the peer's loopback.

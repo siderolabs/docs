@@ -13,7 +13,7 @@ This is the equivalent of running the `fstrim` command, and it matters for SSDs 
 and for thin-provisioned storage (where the freed blocks are returned to the backing pool).
 
 Trimming is controlled by the [`FilesystemTrimConfig`](../../reference/configuration/block/filesystemtrimconfig) document,
-which sets the global trim interval, and by an optional per-volume `trim` section which overrides it.
+which sets the global trim interval and the [chunking options](#split-the-trim-into-chunks), and by an optional per-volume `trim` section which overrides them.
 
 ## Default behavior
 
@@ -95,6 +95,50 @@ trim:
   enabled: false
 ```
 
+## Split the trim into chunks
+
+By default, the whole filesystem is trimmed with a single operation, the same as the `fstrim` command.
+On a large filesystem this issues discards for all free space back-to-back,
+which might cause latency spikes for other workloads using the same disk (e.g. etcd).
+
+The [`FilesystemTrimConfig`](../../reference/configuration/block/filesystemtrimconfig) document accepts options to spread the trim out:
+
+```yaml
+apiVersion: v1alpha1
+kind: FilesystemTrimConfig
+interval: 168h0m0s
+chunkSize: 1GiB
+chunkDelay: 250ms
+minLength: 1MiB
+```
+
+- `chunkSize` splits the trim into multiple operations, each covering at most this much of the filesystem.
+  When set, it must be at least `1MiB`.
+  Unset (or zero) trims the whole filesystem at once.
+- `chunkDelay` is the delay between trimming consecutive chunks, and it is only used together with `chunkSize`.
+  The delay is skipped after a chunk which discarded nothing.
+- `minLength` skips free ranges smaller than this size, which reduces the number of discard operations at the expense of leaving small free ranges untrimmed.
+  The kernel raises the value to the discard granularity of the device.
+  The value cannot exceed `128MiB`, as ext4 rejects values larger than the block group size.
+  It applies with or without `chunkSize`.
+
+For ext4, a `chunkSize` which is a multiple of the block group size (128 MiB with 4 KiB blocks) keeps the kernel tracking of already trimmed block groups effective across runs.
+For btrfs, the trim address space isn't bounded by the filesystem size, so the last chunk might cover most of the filesystem in a single operation.
+
+The same options can be set in the per-volume `trim` section, where they override the global values for that volume:
+
+```yaml
+apiVersion: v1alpha1
+kind: VolumeConfig
+name: EPHEMERAL
+trim:
+  chunkSize: 512MiB
+  chunkDelay: 1s
+```
+
+In the per-volume section, an explicit `chunkSize: 0` trims the volume at once even if the global document sets a chunk size,
+and an explicit `chunkDelay: 0s` trims the chunks back-to-back.
+
 ## Which volumes are trimmed
 
 A volume is trimmed on a schedule when all of the following hold:
@@ -108,7 +152,8 @@ A volume is trimmed on a schedule when all of the following hold:
   Passing discards through an encrypted volume leaks information about the amount and location of used blocks, so this is opt-in.
 
 At the scheduled time, the volume is skipped if it is not mounted, mounted read-only, or mounted detached.
-The volume cannot be unmounted while its trim is in progress.
+The volume is not unmounted while its trim is in progress: if the volume is going to be unmounted, the trim is interrupted at the next chunk boundary.
+Without `chunkSize`, the trim is a single operation which can't be interrupted, so the unmount waits for it to finish.
 
 ## Trim schedule
 
@@ -176,14 +221,16 @@ spec:
     trimInterval: 168h0m0s
 ```
 
-Completed trims are reported in the `controller-runtime` logs, including the amount of space discarded:
+When any of the chunking options is set, the resolved values are shown under `trimOptions` in the volume status and under `options` in the `VolumeTrimSchedule` resource.
+
+Completed trims are reported in the `controller-runtime` logs, including the amount of space discarded and the duration of the trim:
 
 ```bash
 talosctl --nodes <NODE> logs controller-runtime | grep "trimmed volume"
 ```
 
 ```text
-172.20.0.5: [talos] trimmed volume {"component": "controller-runtime", "controller": "block.VolumeTrimController", "volume": "EPHEMERAL", "target": "/var", "trimmed": "1.2 GB"}
+172.20.0.5: [talos] trimmed volume {"component": "controller-runtime", "controller": "block.VolumeTrimController", "volume": "EPHEMERAL", "target": "/var", "trimmed": "1.2 GB", "duration": "41.3s"}
 ```
 
 ## Related

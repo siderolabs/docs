@@ -18,6 +18,68 @@ If you find more performance tuning knobs, please let us know by editing this do
 
 For host NUMA discovery and VM CPU and memory placement, see [NUMA topology and VM placement](./numa).
 
+## CPU frequency scaling
+
+Talos Linux uses the `schedutil` [CPU scaling governor](https://docs.kernel.org/admin-guide/pm/cpufreq.html) by default.
+The [`CPUScalingConfig`](../../reference/configuration/hardware/cpuscalingconfig) document configures CPU frequency scaling at runtime, without changing the kernel command line.
+For maximum performance, switch all cores to the `performance` governor:
+
+```yaml
+apiVersion: v1alpha1
+kind: CPUScalingConfig
+name: all-cores
+selector:
+  match: "true"
+governor: performance
+```
+
+Each document can set the following, and leaves the attributes it doesn't set alone:
+
+* `governor`: the scaling governor, such as `performance`, `powersave` or `schedutil`
+* `energyPerformancePreference`: the energy performance preference, such as `performance`, `balance_performance`, `balance_power` or `power` (only HWP-enabled `intel_pstate` and `amd-pstate` in active mode implement it)
+* `minFrequencyKhz` and `maxFrequencyKhz`: the frequency window the governor may use, in kHz
+
+Talos manages CPU frequency scaling per cpufreq policy, and one policy may drive several CPUs.
+To see the policies on a machine, along with their driver and the governor and frequency limits in effect, run:
+
+```bash
+talosctl get cpuscaling
+```
+
+With `-o yaml`, the output also lists the governors (`availableGovernors`) and energy performance preferences (`availableEPPs`) the driver offers for each policy.
+A value the driver doesn't offer is skipped with a warning in the logs.
+
+The `selector.match` field is a [CEL](https://cel.dev/) expression evaluated against each policy, so a document can target cores by their properties rather than by index.
+The `cpu` variable uses the protobuf field names of the `CPUScalingStatus` resource, such as `cpu.driver`, `cpu.core_type`, `cpu.cpu_capacity` and `cpu.cpu_info_max_frequency_khz`, which differ from the camelCase names in the YAML output above.
+The selector can't match on the governor or the energy performance preference, as those are the values the document sets.
+
+`cpu.core_type` is `performance` or `efficiency` on Intel hybrid CPUs and on Arm big.LITTLE systems, and is empty on machines whose cores are all alike.
+For example, to favor performance on the performance cores and power savings on the efficiency cores:
+
+```yaml
+apiVersion: v1alpha1
+kind: CPUScalingConfig
+name: efficiency-cores
+selector:
+  match: cpu.core_type == "efficiency"
+governor: powersave
+---
+apiVersion: v1alpha1
+kind: CPUScalingConfig
+name: performance-cores
+selector:
+  match: cpu.core_type == "performance"
+governor: performance
+```
+
+If several documents match the same policy, the one whose `name` sorts first wins.
+Removing a document, or a field from it, restores the values the policy had before Talos changed them.
+
+<Note>
+  A machine configuration which contains a `CPUScalingConfig` document can't set any cpufreq attribute (a `devices.system.cpu.*.cpufreq.*` key) through the [`SysfsConfig`](../../reference/configuration/runtime/sysfsconfig) document, as the two would overwrite each other continuously.
+  Such a configuration is rejected.
+</Note>
+
 ## Kernel parameters
 
 Talos Linux kernel parameters can be adjusted in the following ways:
@@ -28,11 +90,13 @@ Talos Linux kernel parameters can be adjusted in the following ways:
 
 ### CPU scaling
 
-Talos Linux uses the `schedutil` [CPU scaling governor](https://docs.kernel.org/admin-guide/pm/cpufreq.html) by default, for maximum performance, you can switch to the `performance` governor:
+The default [CPU scaling governor](https://docs.kernel.org/admin-guide/pm/cpufreq.html) can also be set from early boot with a kernel argument:
 
 ```text
 cpufreq.default_governor=performance
 ```
+
+To change the governor at runtime, or to configure cores differently, use the [`CPUScalingConfig`](#cpu-frequency-scaling) document instead.
 
 ### Processor sleep states
 

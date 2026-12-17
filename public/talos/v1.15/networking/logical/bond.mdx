@@ -48,3 +48,30 @@ The `links` field specifies the physical interfaces that are part of the bond, a
 
 Bond MTU can be set using the `mtu` field.
 Bond by default inherits MAC address from the first link in the `links` list, but a custom MAC address can be set using the `hardwareAddr` field.
+
+## Primary link
+
+In the bond modes with a single active link at a time (`active-backup`, `balance-tlb` and `balance-alb`), the `primary` field selects the link which is used as the active one whenever it is up.
+The other links are only used while the primary link is down:
+
+```yaml
+apiVersion: v1alpha1
+kind: BondConfig
+name: bond0
+links:
+    - enp0s2
+    - enp0s3
+bondMode: active-backup
+miimon: 100
+primary: enp0s2
+primaryReselect: always
+```
+
+The `primary` value must be one of the entries of the `links` list, written the same way (so if `links` uses a [link alias](./../configuration/aliases), `primary` should use the same alias).
+Setting `primary` in any other bond mode is a configuration error.
+
+The `primaryReselect` field controls when the primary link becomes active again after it recovers, and has no effect unless `primary` is set:
+
+- `always` (the default): the primary link becomes active as soon as it is back up;
+- `better`: the primary link becomes active again only if its speed and duplex are better than those of the current active link;
+- `failure`: the primary link becomes active again only when the current active link fails.
