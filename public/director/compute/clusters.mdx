@@ -1,17 +1,17 @@
 ---
 title: Clusters
-description: View compute cluster health and capacity in the All Clusters view, and manage hosts, virtual machines, storage, scheduling rules, and upgrades from the cluster detail screen.
+description: View compute cluster health and capacity in the Host Clusters view, and manage hosts, virtual machines, storage, scheduling rules, and upgrades from the cluster detail screen.
 ---
 
 import DirectorLimitedAvailability from '/snippets/director-limited-availability.mdx';
 
 <DirectorLimitedAvailability />
 
-Clusters in Talos Director are logical groupings of KVM hosts. Each host remains a standalone system with access to shared storage; Talos Director uses the cluster boundary to make virtual machine placement decisions, balance load with the Resource Scheduler (RS), and restart workloads on surviving hosts through High Availability (HA).
+Clusters in Talos Director are groups of KVM hosts that are placed, balanced, and protected by High Availability (HA) together, usually attached to the same shared storage pools. Talos Director uses the cluster boundary to make virtual machine placement decisions, balance load with the Resource Scheduler (RS), and restart workloads on surviving hosts through HA. The Resource Scheduler is part of Talos Director Plus.
 
-Use the **Clusters** page to answer fleet-level questions — is every cluster healthy, and how much capacity is committed? — before drilling into an individual cluster's hosts, VMs, storage, or upgrade state.
+Use the **Host Clusters** page to answer fleet-level questions, such as whether every cluster is healthy and how much capacity is committed, before drilling into an individual cluster's hosts, VMs, storage, or upgrade state.
 
-## The All Clusters view
+## The Host Clusters view
 
 Navigate to **Compute** > **Clusters** (`/clusters`) to see every cluster in one table.
 
@@ -26,68 +26,85 @@ The table shows the following columns.
 | **Hosts** | Host membership, shown as available/total. |
 | **VMs** | Virtual machine count, shown as running/total. |
 | **CPU Cores** | Allocated vCPUs versus physical CPU cores in the cluster. |
-| **CPU %** | Allocated vCPUs as a percentage of physical cores. Values over 100% indicate vCPU overcommit relative to physical capacity. |
+| **CPU alloc. %** | Allocated vCPUs as a percentage of physical cores. Values over 100% indicate vCPU overcommit relative to physical capacity. |
 | **Memory** | Allocated memory versus physical memory capacity. |
-| **Mem %** | Allocated memory as a percentage of total physical cluster memory. |
+| **Mem alloc. %** | Allocated memory as a percentage of total physical cluster memory. |
 | **RS** | Whether Resource Scheduler placement and load-balancing automation is enabled for the cluster. |
 | **HA** | Whether High Availability restart/failover behavior is enabled for workloads in the cluster. |
 | **Actions** | The row-level menu for cluster operations. |
 
 <Note>
-CPU and memory percentages measure *allocation*, not live utilization. A cluster showing 289% CPU is oversubscribed by design — compare this figure against actual host utilization on the cluster's **Performance** tab before adding capacity.
+CPU and memory percentages measure *allocation*, not live utilization. A cluster showing 289% CPU is oversubscribed by design. Compare this figure against actual host utilization on the cluster's **Observability** tab before adding capacity.
 </Note>
 
 ### Controls
 
 The controls above the table let you search, shape, and export the view:
 
-- **Filter clusters…** — filter the table with free text or query-style expressions, for example `health_status:healthy`.
-- **Columns** — choose which columns are visible.
-- **Export CSV** — download the current view for reporting or offline analysis.
-- **Create Cluster** — define a new cluster boundary for hosts you plan to add.
-- **Items per page** — page through large fleets at 25, 50, 100, or All rows.
-- **Global search** — the top-bar search spans VMs, hosts, networks, and users, and supports scoped queries such as `vm:name`.
+- **Filter clusters…**: filter the table with free text or query-style expressions, for example `health_status:healthy`.
+- **Columns**: choose which columns are visible.
+- **Export CSV**: download the current view for reporting or offline analysis.
+- **Create Cluster**: define a new cluster boundary for hosts you plan to add.
+- **Items per page**: page through large fleets at 25, 50, 100, or All rows.
+- **Global search**: the top-bar search spans VMs, hosts, networks, and users, and supports scoped queries such as `vm:name`.
 
 ### Create a cluster
 
 Select the **+ Create Cluster** button to provision a new KVM cluster. Complete the following fields.
 
-<img src="./images/create-cluster.png" alt="The Create Cluster dialog" width="480" />
-
 | **Field** | **Description** |
 | --- | --- |
-| **Name / Description** | The cluster's display name and an optional free-text description, shown throughout the console. |
+| **Cluster Name / Description** | The cluster's display name and an optional free-text description, shown throughout the console. |
 | **CPU Overcommit** | The ratio of virtual CPUs to the actual physical CPUs in the cluster, expressed as a multiple. The recommended default value is 4.0 (4:1 ratio). |
-| **Memory Overcommit** | The ratio of total RAM assigned to VMs to the total physical RAM across all hosts in the cluster, expressed as a multiple. The recommended default value is 1.5 (1.5:1 ratio). |
-| **Resource Scheduler** | Enable or disable the resource scheduler, which automatically balances workloads across hosts in the cluster. |
-| **Automation Level** | Determines how much the resource scheduler can act on its own: **Manual** — A human must review and approve each migration recommended by the scheduler. **Partially Automated** — the initial VM placement is automated, but rebalancing migrations require manual approval. **Fully Automated** — the resource scheduler acts autonomously to place new VMs and rebalancing migrations between hosts based on cluster usage data without human intervention. |
-| **Imbalance Threshold** | Determines how uneven the cluster must be before the resource scheduler considers it imbalanced. Expressed as a target deviation of how far a host's load is from the cluster's average load. **0.1** (minimum) is the tightest threshold for the resource scheduler, meaning it will try to keep all hosts evenly loaded and rebalance frequently. **1.0** (maximum) is the loosest threshold for the resource scheduler, meaning it will allow hosts to run unbalanced for longer. |
-| **Migration Aggressiveness** | Determines how aggressively the resource scheduler acts on migrations. **1 / Conservative** (minimum) sets the resource scheduler to only migrate when improvements to load are substantial and worth the migration cost. **5 / Aggressive** (maximum) sets the resource scheduler to migrate more readily in order to achieve a better balance. |
-| **High Availability** | Enable or disable High Availability, which automatically restarts a failed host's VMs on surviving hosts in the cluster. |
-| **Admission Control** | When enabled, the cluster reserves failover capacity and refuses to power on workloads that would consume the reserve, so HA restarts are guaranteed room to succeed. |
-| **Failover Capacity** | How much capacity admission control holds in reserve, expressed as the number of host failures the cluster must be able to tolerate. |
-| **VM Restart Priority** | The default restart order for VMs after a host failure, for example High, Medium, or Low. Individual VMs can override the cluster default from their Availability & Scheduling settings. |
-| **Isolation Response** | What happens to a host's running VMs when the host loses cluster connectivity but keeps running. VMs set to UseClusterDefault inherit this setting. |
-| **Power Management** | Enable or disable power management, which lets the resource scheduler consolidate workloads onto fewer hosts and place idle hosts in standby during periods of low demand. |
-| **Consolidation Threshold** | Determines how much consolidation benefit must be available before power management acts; higher thresholds make host power-down more conservative. |
+| **Memory Overcommit** | The ratio of total RAM assigned to VMs to the total physical RAM across all hosts in the cluster, expressed as a multiple, from 1.0 to 3.0. The default is 1.0. The console recommends 1.0 on hosts without swap and 1.5 on hosts with swap. The cluster created when Talos Director was installed uses 1.5. |
+| **Resource Scheduler** | Enable or disable the resource scheduler, which automatically balances workloads across hosts in the cluster. On by default. Automatic balancing moves a VM only when its disks are on shared storage, it has a replica, or disk-copy migration is on. |
+| **Automation Level** | Which of the resource scheduler's migration recommendations are applied without approval. **Manual**: every recommendation waits for approval. **Partially Automated**: moves off a host over a critical CPU or memory threshold, or with heavy CPU contention, are applied automatically, and other moves wait for approval. **Fully Automated** (the default): recommendations are applied automatically, within the limit set by **Migration Aggressiveness**. New VMs are placed automatically at every level. The cluster created when Talos Director was installed uses **Manual**. |
+| **Imbalance Threshold** | Determines how uneven the cluster must be before the resource scheduler considers it imbalanced. Expressed as a target deviation of how far a host's load is from the cluster's average load. **0.1** (minimum) is the tightest threshold for the resource scheduler, meaning it will try to keep all hosts evenly loaded and rebalance frequently. **1.0** (maximum) is the loosest threshold for the resource scheduler, meaning it will allow hosts to run unbalanced for longer. The default is 0.2, and the cluster created when Talos Director was installed uses 0.5. |
+| **Migration Aggressiveness** | Determines how aggressively the resource scheduler acts on migrations. **1 / Conservative** (minimum) sets the resource scheduler to only migrate when improvements to load are substantial and worth the migration cost. **5 / Aggressive** (maximum) sets the resource scheduler to migrate more readily in order to achieve a better balance. The default is 3. |
+| **High Availability** | Enable or disable High Availability, which automatically restarts a failed host's VMs on surviving hosts in the cluster. On by default. The cluster created when Talos Director was installed starts with HA off. |
+| **Admission control** | When on (the default), Talos Director checks that the cluster keeps enough spare capacity to restart its VMs after the number of host failures set in **Failover Capacity**, and raises the **HA Admission Control Failure** alert when it doesn't. It doesn't stop you from creating or powering on VMs. Power management won't power off a host if that would use up the reserve. |
+| **Failover Capacity** | The number of host failures admission control checks for, from 0 to 4. The default is 1. |
+| **VM Restart Priority** | The default restart order for VMs after a host failure: **Highest**, **High**, **Medium** (the default), or **Low**. **Disabled** means HA doesn't restart the VM after a host failure. Individual VMs can override the cluster default from their **Availability & Scheduling** settings. |
+| **Isolation Response** | What happens to a host's running VMs when the host loses cluster connectivity but keeps running. **Leave VMs Running** (the default) keeps them running. **Shutdown VMs** and **Power Off VMs** stop them, and Talos Director restarts them on other hosts once they are released. VMs set to **Use Cluster Default** inherit this setting. While **Automatic failover for replicated VMs** is on, which is the default on a new cluster, a host that has lost contact with Talos Director and every other host stops the VMs that would be restarted elsewhere after 60 seconds, whatever this setting says, and its watchdog may reset it. |
+| **Automatic failover for replicated VMs** | Restarts a failed host's replicated VMs from their replicas on another host, and lets the other hosts confirm a host failure (the peer verdict). The peer verdict counts only while HA is on, on a cluster of at least three hosts whose host agents support it and have a working watchdog, and a failure it confirms on its own restarts replicated VMs only. On by default. You can change it later under **Edit Cluster** > **High Availability**. |
+| **Power Management** | Enable or disable power management, which powers off idle hosts when cluster utilization is low and powers them back on when it rises. Off by default. Like the Resource Scheduler, it's part of Talos Director Plus. It doesn't power off a host that the cluster's HA failover capacity needs. |
+| **Consolidation Threshold** | The cluster utilization, as a percentage from 1 to 99, below which power management powers off hosts. The default is 30. A higher value powers hosts off more readily. |
+
+<Note>
+A cluster needs its own config profile before hosts can join it. When you create the cluster, its **Profiles** tab opens so you can create one.
+</Note>
+
+<Note>
+High Availability restarts a VM only when its disks are on shared storage or it is replicated to another host.
+
+HA restarts a host's VMs only after a second source confirms that the host is down, besides the lost connection to its host agent. The sources are a missing datastore heartbeat, the host's BMC reporting it powered off, Talos Director failing to reach the host directly, and the peer verdict. A host with none of these is never declared failed, and its VMs wait for it. A new cluster has no datastore heartbeat. Set one up after you create the cluster, under **Edit Cluster** > **High Availability** > **Storage Heartbeat & Fencing**.
+
+Even after a failure is confirmed, Talos Director may hold the restarts if it couldn't fence the host through its BMC and the host's disk locks weren't released. It raises an alert instead, and you start the VMs by hand. See [Configure High Availability and the Resource Scheduler](/director/compute/configure-ha-resource-scheduler).
+</Note>
 
 ## The cluster detail screen
 
-Click a cluster name to open its detail screen. The header summarizes the cluster's configuration and scale at a glance:
+Click a cluster name to open its detail screen. The header shows the number of hosts and VMs and whether HA and the Resource Scheduler are on.
+
+Below the header, tabs separate each operational dimension of the cluster. **Configuration** groups **Profiles** and **Services**.
+
+### Overview
+
+Summarizes the cluster's hosts, VMs, and CPU and memory allocation, followed by the **Cluster settings** tile:
 
 | **Field** | **Description** |
 | --- | --- |
-| **Name / Description** | Cluster identity. |
-| **Resource Scheduler Enabled** | Whether RS automation is active. |
-| **Resource Scheduler Automation** | The automation level, for example `FullyAutomated`. |
+| **Description** | The cluster's description. |
 | **HA Enabled** | Whether HA restart/failover is active for the cluster. |
-| **HA Admission Control** | Whether the cluster reserves failover capacity so HA restarts are guaranteed to have room to succeed. |
+| **HA Admission Control** | Whether Talos Director alerts when the cluster no longer has room to restart its VMs after the configured number of host failures. |
+| **Automatic Failover (replicated VMs)** | Whether a failed host's replicated VMs are restarted from their replicas. |
+| **Peer Verdict** | Whether the other hosts can confirm a host failure, and how many seconds of host silence it waits for. |
+| **Resource Scheduler Enabled** | Whether RS automation is active. |
+| **Resource Scheduler Automation** | The automation level. |
 | **CPU Overcommit Ratio** | The permitted vCPU-to-physical-core ratio, for example `6x`. |
 | **Memory Overcommit Ratio** | The permitted memory allocation ratio, for example `1.5x`. |
-| **Total Hosts / Total VMs** | Current membership counts. |
-| **Status** | The cluster's operational state. |
 
-Below the header, tabs separate each operational dimension of the cluster.
+**Failure channels** lists, for each host, the channels HA can use to confirm that the host has failed, and the ones it's missing. A host with no channel is never declared failed.
 
 ### Hosts
 
@@ -103,15 +120,17 @@ Shows the storage pools serving the cluster, with type, capacity, used and avail
 
 ### Profiles
 
-Manages the cluster configuration profile and the default per-OS CPU profiles applied to new virtual machines. Defining profiles at the cluster level standardizes how workloads are built and keeps per-host or per-VM overrides explicit exceptions rather than the norm.
+Under **Configuration**. Manages the cluster configuration profile and the default per-OS CPU profiles applied to new virtual machines. Defining profiles at the cluster level standardizes how workloads are built and keeps per-host or per-VM overrides explicit exceptions rather than the norm.
 
-### Resource Scheduler Rules
+### Scheduler
 
-Defines affinity and anti-affinity rules that constrain automated placement. Use affinity rules to keep chatty workloads together and anti-affinity rules to keep redundant workloads (for example, the members of a database cluster) on separate hosts. Each rule shows its type, scope, member VMs or hosts, and status. Click **Create Rule** to add one.
+Shows what the Resource Scheduler's last pass proposes for the cluster, followed by the affinity and anti-affinity rules that constrain automated placement. Use affinity rules to keep chatty workloads together and anti-affinity rules to keep redundant workloads (for example, the members of a database cluster) on separate hosts. Each rule shows its type, scope, member VMs or hosts, and status. Click **Create Rule** to add one.
 
 ### Updates
 
 Runs rolling operating system upgrades across the cluster's immutable hosts. A rolling upgrade updates hosts **one at a time**, so workloads keep running while the cluster converges on the new version. Start an upgrade with **Start Rolling Upgrade** and track progress from this tab.
+
+During an OS upgrade, each host is put into maintenance and its VMs are evacuated, then it is hard power-cycled into the new image, health-checked, and brought back before the next host starts. If a host fails, the run stops and that host stays in maintenance for inspection. An agent upgrade restarts the agent containers in place, and VMs keep running.
 
 <Warning>
 Confirm the cluster has spare capacity before starting a rolling upgrade. Each host is taken out of service in turn, and its workloads must fit on the remaining hosts.
@@ -119,8 +138,8 @@ Confirm the cluster has spare capacity before starting a rolling upgrade. Each h
 
 ### Services
 
-Shows the platform services running on the cluster, the effective state of each, and its provenance — whether the setting is inherited from the platform default or overridden for this cluster. This makes configuration drift visible and auditable.
+Under **Configuration**. Shows the platform services running on the cluster, the effective state of each, and its provenance: whether the setting is inherited from the platform default or overridden for this cluster. This makes configuration drift visible and auditable.
 
-### Performance
+### Observability
 
 Charts cluster-wide utilization over selectable time ranges (1 hour to 30 days, or a custom range) and resolutions. Use this tab to distinguish genuine saturation from allocation-level overcommit, and click **View hosts** to break the aggregate down by member host.
