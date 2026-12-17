@@ -1,6 +1,6 @@
 ---
 title: "CA Rotation"
-description: "How to rotate Talos and Kubernetes API root certificate authorities."
+description: "How to rotate the Talos API, Kubernetes API, and etcd root certificate authorities."
 canonical: https://docs.siderolabs.com/talos/v1.14/security/ca-rotation
 ---
 
@@ -8,191 +8,440 @@ import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
 
 <VersionWarningBanner />
 
-import { release_v1_15 } from '/snippets/custom-variables.mdx';
+Talos issues the certificates of the Talos API, the Kubernetes API, and etcd from root certificate authorities (CAs), which are valid for 10 years.
 
-In general, you almost never need to rotate the root CA certificate and key for the Talos API and Kubernetes API.
-Talos sets up root certificate authorities with the lifetime of 10 years, and all Talos and Kubernetes API certificates are issued by these root CAs.
-So the rotation of the root CA is only needed if:
+Rotate a root CA when:
 
-- you suspect that the private key has been compromised;
-- you want to revoke access to the cluster for a leaked `talosconfig` or `kubeconfig`;
-- once in 10 years.
+- its private key may have been compromised.
+- access granted by a leaked `talosconfig` or `kubeconfig` must be revoked.
+- it is close to expiring.
 
-## Overview
+## How CA rotation works
 
-There are some details which make Talos and Kubernetes API root CA rotation a bit different, but the general flow is the same:
+Every CA rotation follows the same stages:
 
-- generate new CA certificate and key;
-- add new CA certificate as 'accepted', so new certificates will be accepted as valid;
-- swap issuing CA to the new one, old CA as accepted;
-- refresh all certificates in the cluster;
-- remove old CA from 'accepted'.
+1. Generate a new CA certificate and key.
+2. Add the new CA as accepted, so certificates it issues are trusted.
+3. Make the new CA the issuing CA, and keep the old CA as accepted.
+4. Refresh the certificates in the cluster.
+5. Remove the old CA from the accepted CAs.
 
-At the end of the flow, old CA is completely removed from the cluster, so all certificates issued by it will be considered invalid.
+Once the old CA is removed, every certificate it issued is invalid.
 
-Both rotation flows are described in detail below.
+You can run these stages with [`talosctl rotate-ca`](#rotate-a-ca-with-talosctl), which checks the cluster between stages, or [manually](#rotate-a-ca-manually) by patching the machine configuration of each node.
+After a Talos API or Kubernetes API rotation, [update the clients](#after-the-rotation) that still use the old CA.
 
-## Talos API
+## What each rotation affects
 
-### Automated Talos API CA rotation
+Each CA is rotated on its own, and each rotation affects the cluster differently:
 
-Talos API CA rotation doesn't interrupt connections within the cluster, and it doesn't require a reboot of the nodes.
+| CA | Issues certificates for | During the rotation |
+| --- | --- | --- |
+| Talos API | The Talos API on each node, and `talosconfig` files | Nodes don't reboot, and connections within the cluster continue. Every `talosconfig` must be replaced. |
+| Kubernetes API | `kube-apiserver`, `kubelet`, and `kubeconfig` files | The Kubernetes control plane components and `kubelet` restart, and pods might need a restart. The Talos API stays available, so changes can be reverted through the machine configuration. |
+| etcd | The etcd members, and etcd clients such as `kube-apiserver` and Talos | etcd and `kube-apiserver` restart twice on each control plane node. |
 
-Run the following command in dry-run mode to see the steps which will be taken:
+Rotating the Kubernetes API CA doesn't rotate other Kubernetes secrets, such as the aggregator CA, which is set in the [`KubeAggregatorCAConfig`](../reference/configuration/kubernetes/kubeaggregatorcaconfig) document.
 
-```shell
-$ talosctl -n <CONTROLPLANE> rotate-ca --dry-run=true --talos=true --kubernetes=false
-> Starting Talos API PKI rotation, dry-run mode true...
-> Using config context: "talos-default"
-> Using Talos API endpoints: ["172.20.0.2"]
-> Cluster topology:
-  - control plane nodes: ["172.20.0.2"]
-  - worker nodes: ["172.20.0.3"]
-> Current Talos CA:
-...
+## CA key types
+
+Talos 1.15 creates new CAs with ECDSA P-384 keys.
+CAs in clusters created with earlier versions keep their key types until they are rotated.
+
+When rotated, the Kubernetes API and etcd CAs get ECDSA P-384 keys.
+The Talos API CA keeps its key type, except that an Ed25519 CA is replaced with an ECDSA P-384 one.
+To change the Talos API CA's key type, add one of these flags to `talosctl rotate-ca`:
+
+- `--with-pqc` rotates to a post-quantum ML-DSA CA. Every node must run Talos 1.15 or later.
+- `--with-pqc=false` rotates a post-quantum CA back to ECDSA P-384.
+
+## Before you rotate
+
+Before any rotation, check that:
+
+- your `talosconfig` has the `os:admin` role.
+- you have the `secrets.yaml` file, if you generate machine configurations from one. The last step of each procedure copies the new CA into it, so that the machine configurations you generate later use the new CA.
+- for the Talos API CA, you have noted who else uses the Talos API and with which role. Each of them needs a new `talosconfig` after the rotation, and Talos keeps no record of the `talosconfig` files it has issued.
+- for the Kubernetes API CA, if you rotate it manually or use a `secrets.yaml` file, the machine configuration has a [`KubeAPIServerCAConfig`](../reference/configuration/kubernetes/kubeapiservercaconfig) document. Machine configurations generated for Talos 1.14 or later include it. A configuration that still uses the deprecated `.cluster.ca` section has to move to the `KubeAPIServerCAConfig` document first.
+- for the etcd CA, the machine configuration of the control plane nodes has an [`EtcdCAConfig`](../reference/configuration/etcd/etcdcaconfig) document. Machine configurations generated for Talos 1.15 include it. A configuration that still uses the deprecated `.cluster.etcd` section has to move to the `EtcdCAConfig` and [`EtcdMemberConfig`](../reference/configuration/etcd/etcdmemberconfig) documents first.
+
+## Rotate a CA with talosctl
+
+`talosctl rotate-ca` rotates a CA on every node in the cluster in one run, so it doesn't need to be repeated for each node.
+It finds the nodes through [cluster discovery](../configure-your-talos-cluster/system-configuration/discovery), patches the control plane nodes first, and checks the cluster between stages.
+If cluster discovery is turned off, list the nodes with the `--control-plane-nodes` and `--worker-nodes` flags.
+
+By default, the command rotates the Talos API and Kubernetes API CAs, and `--etcd=true` adds the etcd CA.
+It runs in dry-run mode, which shows the steps without making changes, unless `--dry-run=false` is set.
+
+The following sections rotate one CA at a time.
+
+Before you begin, set `CONTROLPLANE` to the IP address of the control plane node that the commands connect through.
+Any control plane node works, because each one holds the CA keys and can issue the new `talosconfig` and `kubeconfig` files:
+
+```bash
+export CONTROLPLANE=<control-plane-ip>
 ```
 
-No changes will be done to the cluster in dry-run mode, so you can safely run it to see the steps.
+### Rotate the Talos API CA with talosctl
 
-Before proceeding, make sure that you can capture the output of `talosctl` command, as it will contain the new CA certificate and key.
-Record a list of Talos API users to make sure they can all be updated with new `talosconfig`.
+Run the following steps to rotate the Talos API CA:
 
-Run the following command to rotate the Talos API CA:
+1. Run the rotation in dry-run mode to see the steps it will take:
 
-<CodeBlock lang="sh">
-  {`
-$ talosctl -n <CONTROLPLANE> rotate-ca --dry-run=false --talos=true --kubernetes=false
-> Starting Talos API PKI rotation, dry-run mode false...
-> Using config context: "talos-default-268"
-> Using Talos API endpoints: ["172.20.0.2"]
-> Cluster topology:
-  - control plane nodes: ["172.20.0.2"]
-  - worker nodes: ["172.20.0.3"]
-> Current Talos CA:
-...
-> New Talos CA:
-...
-> Generating new talosconfig:
-context: talos-default
-contexts:
-    talos-default:
-        ....
-> Verifying connectivity with existing PKI:
-  - 172.20.0.2: OK (version ${release_v1_15})
-  - 172.20.0.3: OK (version ${release_v1_15})
-> Adding new Talos CA as accepted...
-  - 172.20.0.2: OK
-  - 172.20.0.3: OK
-> Verifying connectivity with new client cert, but old server CA:
-2024/04/17 21:26:07 retrying error: rpc error: code = Unavailable desc = connection error: desc = "error reading server preface: remote error: tls: unknown certificate authority"
-  - 172.20.0.2: OK (version ${release_v1_15})
-  - 172.20.0.3: OK (version ${release_v1_15})
-> Making new Talos CA the issuing CA, old Talos CA the accepted CA...
-  - 172.20.0.2: OK
-  - 172.20.0.3: OK
-> Verifying connectivity with new PKI:
-2024/04/17 21:26:08 retrying error: rpc error: code = Unavailable desc = connection error: desc = "transport: authentication handshake failed: tls: failed to verify certificate: x509: certificate signed by unknown authority (possibly because of \"x509: Ed25519 verification failure\" while trying to verify candidate authority certificate \"talos\")"
-  - 172.20.0.2: OK (version ${release_v1_15})
-  - 172.20.0.3: OK (version ${release_v1_15})
-> Removing old Talos CA from the accepted CAs...
-  - 172.20.0.2: OK
-  - 172.20.0.3: OK
-> Verifying connectivity with new PKI:
-  - 172.20.0.2: OK (version ${release_v1_15})
-  - 172.20.0.3: OK (version ${release_v1_15})
-> Writing new talosconfig to "talosconfig"
-  `}
-</CodeBlock>
+   ```bash
+   talosctl -n $CONTROLPLANE rotate-ca --dry-run=true --talos=true --kubernetes=false
+   ```
 
-Once the rotation is done, stash the new Talos CA, update `secrets.yaml` (if using that for machine configuration generation) with new CA key and certificate.
+2. Rotate the CA. The command writes a new `talosconfig` to the current directory:
 
-The new client `talosconfig` is written to the current directory as `talosconfig`.
-You can merge it to the default location with `talosctl config merge ./talosconfig`.
+   ```bash
+   talosctl -n $CONTROLPLANE rotate-ca --dry-run=false --talos=true --kubernetes=false
+   ```
 
-If other client access `talosconfig` files needs to be generated, use `talosctl config new` with new `talosconfig`.
+3. Merge the new `talosconfig` into the default location. If a context with the same name exists, the new context gets a numbered suffix, such as `<cluster-name>-1`, and becomes the current context:
 
-> Note: if using [Talos API access from Kubernetes](../../../kubernetes-guides/advanced-guides/talos-api-access-from-k8s) feature, pods might need to be restarted manually to pick up new `talosconfig`.
+   ```bash
+   talosctl config merge ./talosconfig
+   ```
 
-### Manual steps for Talos API CA rotation
+4. Remove the old context, which no longer connects. Replace `<old-context>` with its name, as listed by `talosctl config contexts`:
 
-1. Generate new Talos CA (e.g. use `talosctl gen secrets` and use Talos CA).
-2. Patch machine configuration on all nodes updating `.machine.acceptedCAs` with new CA certificate.
-3. Generate `talosconfig` with client certificate generated with new CA, but still using old CA as server CA, verify connectivity, Talos should accept new client certificate.
-4. Patch machine configuration on all nodes updating `.machine.ca` with new CA certificate and key, and keeping old CA certificate in `.machine.acceptedCAs` (on worker nodes `.machine.ca` doesn't have the key).
-5. Generate `talosconfig` with both client certificate and server CA using new CA PKI, verify connectivity.
-6. Remove old CA certificate from `.machine.acceptedCAs` on all nodes.
-7. Verify connectivity.
+   ```bash
+   talosctl config remove <old-context>
+   ```
 
-## Kubernetes API
+5. If you use a `secrets.yaml` file, copy the new CA into it:
 
-### Automated Kubernetes API CA rotation
+   ```bash
+   talosctl -n $CONTROLPLANE get machineconfig v1alpha1 -o jsonpath='{.spec}' | yq 'select(.machine) | .machine.ca' > new-os-ca.yaml
+   yq -i '.certs.os = load("new-os-ca.yaml")' secrets.yaml
+   ```
 
-The automated process only rotates Kubernetes API CA, used by the `kube-apiserver`, `kubelet`, etc.
-Other Kubernetes secrets might need to be rotated manually as required.
-Kubernetes pods might need to be restarted to handle changes, and communication within the cluster might be disrupted during the rotation process.
+6. Update the other clients of the Talos API, as described in [Update the clients of the Talos API](#update-the-clients-of-the-talos-api).
 
-Run the following command in dry-run mode to see the steps which will be taken:
+### Rotate the Kubernetes API CA with talosctl
 
-```shell
-$ talosctl -n <CONTROLPLANE> rotate-ca --dry-run=true --talos=false --kubernetes=true
-> Starting Kubernetes API PKI rotation, dry-run mode true...
-> Cluster topology:
-  - control plane nodes: ["172.20.0.2"]
-  - worker nodes: ["172.20.0.3"]
-> Building current Kubernetes client...
-> Current Kubernetes CA:
-...
+Run the following steps to rotate the Kubernetes API CA:
+
+1. Run the rotation in dry-run mode to see the steps it will take:
+
+   ```bash
+   talosctl -n $CONTROLPLANE rotate-ca --dry-run=true --talos=false --kubernetes=true
+   ```
+
+2. Rotate the CA:
+
+   ```bash
+   talosctl -n $CONTROLPLANE rotate-ca --dry-run=false --talos=false --kubernetes=true
+   ```
+
+3. Fetch a new `kubeconfig`. The `--force` flag replaces the cluster's entry in the default `kubeconfig`, which no longer connects:
+
+   ```bash
+   talosctl -n $CONTROLPLANE kubeconfig --force
+   ```
+
+4. If you use a `secrets.yaml` file, copy the new CA into it:
+
+   ```bash
+   talosctl -n $CONTROLPLANE get machineconfig v1alpha1 -o jsonpath='{.spec}' | yq 'select(.kind == "KubeAPIServerCAConfig") | .issuingCA | {"crt": (.cert | @base64), "key": (.key | @base64)}' > new-k8s-ca.yaml
+   yq -i '.certs.k8s = load("new-k8s-ca.yaml")' secrets.yaml
+   ```
+
+5. Restart the workloads that connect to the Kubernetes API, as described in [Update the clients of the Kubernetes API](#update-the-clients-of-the-kubernetes-api).
+
+### Rotate the etcd CA with talosctl
+
+Run the following steps to rotate the etcd CA:
+
+1. Run the rotation in dry-run mode to see the steps it will take:
+
+   ```bash
+   talosctl -n $CONTROLPLANE rotate-ca --dry-run=true --talos=false --kubernetes=false --etcd=true
+   ```
+
+2. Rotate the CA. If the etcd configuration accepts other CAs, they stay accepted, and the command lists them for review:
+
+   ```bash
+   talosctl -n $CONTROLPLANE rotate-ca --dry-run=false --talos=false --kubernetes=false --etcd=true
+   ```
+
+3. If you use a `secrets.yaml` file, copy the new CA into it:
+
+   ```bash
+   talosctl -n $CONTROLPLANE get machineconfig v1alpha1 -o jsonpath='{.spec}' | yq 'select(.kind == "EtcdCAConfig") | .issuingCA | {"crt": (.cert | @base64), "key": (.key | @base64)}' > new-etcd-ca.yaml
+   yq -i '.certs.etcd = load("new-etcd-ca.yaml")' secrets.yaml
+   ```
+
+## Rotate a CA manually
+
+A manual rotation runs the same stages by patching the machine configuration of each node.
+The commands use [`yq`](https://github.com/mikefarah/yq) v4 to build and edit YAML files.
+
+### Set the cluster variables
+
+The manual steps read the cluster's nodes from environment variables.
+In the following commands, replace:
+
+- `<cluster-name>` with the name of the cluster.
+- `<control-plane-ips>` with a comma-separated list of the IP addresses of the control plane nodes.
+- `<worker-ips>` with a comma-separated list of the IP addresses of the worker nodes.
+
+Then run the commands. `CONTROLPLANE` is set to the first control plane node, which the commands read the current CAs from and connect through:
+
+```bash
+export CLUSTER_NAME=<cluster-name>
+export CONTROLPLANES=<control-plane-ips>
+export WORKERS=<worker-ips>
+export CONTROLPLANE=${CONTROLPLANES%%,*}
 ```
 
-Before proceeding, make sure that you can capture the output of `talosctl` command, as it will contain the new CA certificate and key.
-As Talos API access will not be disrupted, the changes can be reverted back if needed by reverting machine configuration.
+<Note>If the cluster has no worker nodes, set `WORKERS` to an empty value, and skip the commands that run with `-n $WORKERS`.</Note>
 
-Run the following command to rotate the Kubernetes API CA:
+### Rotate the Talos API CA manually
 
-```shell
-$ talosctl -n <CONTROLPLANE> rotate-ca --dry-run=false --talos=false --kubernetes=true
-> Starting Kubernetes API PKI rotation, dry-run mode false...
-> Cluster topology:
-  - control plane nodes: ["172.20.0.2"]
-  - worker nodes: ["172.20.0.3"]
-> Building current Kubernetes client...
-> Current Kubernetes CA:
-...
-> New Kubernetes CA:
-...
-> Verifying connectivity with existing PKI...
- - OK (2 nodes ready)
-> Adding new Kubernetes CA as accepted...
-  - 172.20.0.2: OK
-  - 172.20.0.3: OK
-> Making new Kubernetes CA the issuing CA, old Kubernetes CA the accepted CA...
-  - 172.20.0.2: OK
-  - 172.20.0.3: OK
-> Building new Kubernetes client...
-> Verifying connectivity with new PKI...
-2024/04/17 21:45:52 retrying error: Get "https://172.20.0.1:6443/api/v1/nodes": EOF
- - OK (2 nodes ready)
-> Removing old Kubernetes CA from the accepted CAs...
-  - 172.20.0.2: OK
-  - 172.20.0.3: OK
-> Verifying connectivity with new PKI...
- - OK (2 nodes ready)
-> Kubernetes CA rotation done, new 'kubeconfig' can be fetched with `talosctl kubeconfig`.
+Run the commands in the order shown: worker nodes get their trusted CAs from the control plane nodes, so the control plane nodes are patched first.
+
+If a worker command fails with `certificate has expired or is not yet valid` right after the control plane nodes are patched, run it again.
+
+Run the following steps to rotate the Talos API CA:
+
+1. Generate a secrets bundle with a new CA, and save the new and current CA in variables. To create a post-quantum ML-DSA CA, add `--with-pqc` to `talosctl gen secrets`:
+
+   ```bash
+   talosctl gen secrets -o new-secrets.yaml
+   export NEW_CA_CRT=$(yq '.certs.os.crt' new-secrets.yaml)
+   export NEW_CA_KEY=$(yq '.certs.os.key' new-secrets.yaml)
+   export OLD_CA_CRT=$(talosctl -n $CONTROLPLANE get machineconfig v1alpha1 -o jsonpath='{.spec}' | yq 'select(.machine) | .machine.ca.crt')
+   ```
+
+2. Add the new CA as accepted on every node:
+
+   ```bash
+   cat <<EOF > accept-new-ca.yaml
+   machine:
+     acceptedCAs:
+       - crt: ${NEW_CA_CRT}
+   EOF
+   talosctl -n $CONTROLPLANES patch machineconfig --patch @accept-new-ca.yaml
+   talosctl -n $WORKERS patch machineconfig --patch @accept-new-ca.yaml
+   ```
+
+3. Create `new-talosconfig`, with a client certificate from the new CA.
+   The nodes still present certificates from the old CA until step 6, so the `yq` command makes `new-talosconfig` trust both CAs for now:
+
+   ```bash
+   talosctl gen config $CLUSTER_NAME https://$CONTROLPLANE:6443 --with-secrets new-secrets.yaml --output-types talosconfig -o new-talosconfig
+   talosctl --talosconfig new-talosconfig config endpoint $CONTROLPLANE
+   yq -i '.contexts[.context].ca = ((strenv(OLD_CA_CRT) | @base64d) + (strenv(NEW_CA_CRT) | @base64d) | @base64)' new-talosconfig
+   ```
+
+4. Check that the nodes accept the new client certificate:
+
+   ```bash
+   talosctl --talosconfig new-talosconfig -n $CONTROLPLANES version
+   ```
+
+5. Create the patches that make the new CA the issuing CA, and keep the old CA as accepted. Control plane nodes also get the new CA's key:
+
+   ```bash
+   cat <<EOF > issue-new-ca-controlplane.yaml
+   machine:
+     ca:
+       crt: ${NEW_CA_CRT}
+       key: ${NEW_CA_KEY}
+     acceptedCAs:
+       - crt: ${OLD_CA_CRT}
+   EOF
+   cat <<EOF > issue-new-ca-worker.yaml
+   machine:
+     ca:
+       crt: ${NEW_CA_CRT}
+     acceptedCAs:
+       - crt: ${OLD_CA_CRT}
+   EOF
+   ```
+
+6. Apply the patches:
+
+   ```bash
+   talosctl --talosconfig new-talosconfig -n $CONTROLPLANES patch machineconfig --patch @issue-new-ca-controlplane.yaml
+   talosctl --talosconfig new-talosconfig -n $WORKERS patch machineconfig --patch @issue-new-ca-worker.yaml
+   ```
+
+7. Make `new-talosconfig` trust only the new CA, which the nodes now use, and check that it connects:
+
+   ```bash
+   yq -i '.contexts[.context].ca = strenv(NEW_CA_CRT)' new-talosconfig
+   talosctl --talosconfig new-talosconfig -n $CONTROLPLANES version
+   ```
+
+8. Remove the old and new CA from the accepted CAs of each node. The new CA doesn't need to be listed, because it is now the issuing CA:
+
+   ```bash
+   for NODE in $(echo "$CONTROLPLANES,$WORKERS" | tr ',' ' '); do
+     talosctl --talosconfig new-talosconfig -n $NODE get machineconfig v1alpha1 -o jsonpath='{.spec}' > $NODE.yaml
+     yq -i '(select(.machine) | .machine.acceptedCAs) |= map(select(.crt != strenv(OLD_CA_CRT) and .crt != strenv(NEW_CA_CRT)))' $NODE.yaml
+     talosctl --talosconfig new-talosconfig -n $NODE apply-config --file $NODE.yaml
+   done
+   ```
+
+9. Merge `new-talosconfig` into the default location. If a context with the same name exists, the new context gets a numbered suffix, such as `<cluster-name>-1`, and becomes the current context:
+
+    ```bash
+    talosctl config merge new-talosconfig
+    ```
+
+10. Remove the old context, which no longer connects. Replace `<old-context>` with its name, as listed by `talosctl config contexts`:
+
+    ```bash
+    talosctl config remove <old-context>
+    ```
+
+11. If you use a `secrets.yaml` file, copy the new CA into it:
+
+    ```bash
+    yq -i '.certs.os = load("new-secrets.yaml").certs.os' secrets.yaml
+    ```
+
+12. Update the other clients of the Talos API, as described in [Update the clients of the Talos API](#update-the-clients-of-the-talos-api).
+
+### Rotate the Kubernetes API CA manually
+
+The Kubernetes API CA is set in the [`KubeAPIServerCAConfig`](../reference/configuration/kubernetes/kubeapiservercaconfig) document.
+
+Run the following steps to rotate the Kubernetes API CA:
+
+1. Generate a secrets bundle with a new CA, and save the new and current CA in variables:
+
+   ```bash
+   talosctl gen secrets -o new-k8s-secrets.yaml
+   export NEW_K8S_CA=$(yq '.certs.k8s.crt | @base64d' new-k8s-secrets.yaml)
+   export OLD_K8S_CA=$(talosctl -n $CONTROLPLANE get machineconfig v1alpha1 -o jsonpath='{.spec}' | yq 'select(.kind == "KubeAPIServerCAConfig") | .issuingCA.cert')
+   ```
+
+2. Add the new CA as accepted on every node:
+
+   ```bash
+   yq -n '.apiVersion = "v1alpha1" | .kind = "KubeAPIServerCAConfig" | .acceptedCAs = [load("new-k8s-secrets.yaml").certs.k8s.crt | @base64d]' > accept-new-k8s-ca.yaml
+   talosctl -n $CONTROLPLANES patch machineconfig --patch @accept-new-k8s-ca.yaml
+   talosctl -n $WORKERS patch machineconfig --patch @accept-new-k8s-ca.yaml
+   ```
+
+3. Make the new CA the issuing CA on the control plane nodes, and keep the old CA as accepted:
+
+   ```bash
+   yq -n '.apiVersion = "v1alpha1" | .kind = "KubeAPIServerCAConfig" | .issuingCA.cert = (load("new-k8s-secrets.yaml").certs.k8s.crt | @base64d) | .issuingCA.key = (load("new-k8s-secrets.yaml").certs.k8s.key | @base64d) | .acceptedCAs = [strenv(OLD_K8S_CA)]' > issue-new-k8s-ca.yaml
+   talosctl -n $CONTROLPLANES patch machineconfig --patch @issue-new-k8s-ca.yaml
+   ```
+
+4. Fetch a `kubeconfig` signed by the new CA, and run the `kubectl` command until the `kube-apiserver`, `kube-controller-manager`, and `kube-scheduler` pods on every control plane node have restarted and are ready. The `--force` flag replaces the cluster's entry in the default `kubeconfig`:
+
+   ```bash
+   talosctl -n $CONTROLPLANE kubeconfig --force
+   kubectl -n kube-system get pods -l 'k8s-app in (kube-apiserver,kube-controller-manager,kube-scheduler)' -o wide
+   ```
+
+5. Remove the old CA from the accepted CAs of each node.
+
+   On control plane nodes, the second `yq` command also removes the new CA, which is now the issuing CA. Worker nodes keep the new CA, because it is the CA they trust:
+
+   ```bash
+   for NODE in $(echo "$CONTROLPLANES,$WORKERS" | tr ',' ' '); do
+     talosctl -n $NODE get machineconfig v1alpha1 -o jsonpath='{.spec}' > $NODE.yaml
+     yq -i '(select(.kind == "KubeAPIServerCAConfig") | .acceptedCAs) |= map(select(trim != (strenv(OLD_K8S_CA) | trim)))' $NODE.yaml
+     yq -i '(select(.kind == "KubeAPIServerCAConfig" and has("issuingCA")) | .acceptedCAs) |= map(select(trim != (strenv(NEW_K8S_CA) | trim)))' $NODE.yaml
+     talosctl -n $NODE apply-config --file $NODE.yaml
+   done
+   ```
+
+6. If you use a `secrets.yaml` file, copy the new CA into it:
+
+   ```bash
+   yq -i '.certs.k8s = load("new-k8s-secrets.yaml").certs.k8s' secrets.yaml
+   ```
+
+7. Restart the workloads that connect to the Kubernetes API, as described in [Update the clients of the Kubernetes API](#update-the-clients-of-the-kubernetes-api).
+
+### Rotate the etcd CA manually
+
+The etcd CA is set in the [`EtcdCAConfig`](../reference/configuration/etcd/etcdcaconfig) document, which only control plane nodes have.
+Adding or removing an accepted CA restarts etcd and `kube-apiserver` on the node, so patch one control plane node at a time, and wait until `talosctl etcd status` lists every member before patching the next node.
+
+Run the following steps to rotate the etcd CA:
+
+1. Generate a secrets bundle with a new CA, and save the new and current CA in variables:
+
+   ```bash
+   talosctl gen secrets -o new-etcd-secrets.yaml
+   export NEW_ETCD_CA=$(yq '.certs.etcd.crt | @base64d' new-etcd-secrets.yaml)
+   export OLD_ETCD_CA=$(talosctl -n $CONTROLPLANE get machineconfig v1alpha1 -o jsonpath='{.spec}' | yq 'select(.kind == "EtcdCAConfig") | .issuingCA.cert')
+   ```
+
+2. Create the patches that add the new CA as accepted, and that make it the issuing CA:
+
+   ```bash
+   yq -n '.apiVersion = "v1alpha1" | .kind = "EtcdCAConfig" | .acceptedCAs = [load("new-etcd-secrets.yaml").certs.etcd.crt | @base64d]' > accept-new-etcd-ca.yaml
+   yq -n '.apiVersion = "v1alpha1" | .kind = "EtcdCAConfig" | .issuingCA.cert = (load("new-etcd-secrets.yaml").certs.etcd.crt | @base64d) | .issuingCA.key = (load("new-etcd-secrets.yaml").certs.etcd.key | @base64d) | .acceptedCAs = [strenv(OLD_ETCD_CA)]' > issue-new-etcd-ca.yaml
+   ```
+
+3. Add the new CA as accepted. Replace `<node-ip>` with the IP address of one control plane node, and repeat both commands for every control plane node:
+
+   ```bash
+   talosctl -n <node-ip> patch machineconfig --patch @accept-new-etcd-ca.yaml
+   talosctl -n $CONTROLPLANES etcd status
+   ```
+
+4. Make the new CA the issuing CA. Repeat both commands for every control plane node:
+
+   ```bash
+   talosctl -n <node-ip> patch machineconfig --patch @issue-new-etcd-ca.yaml
+   talosctl -n $CONTROLPLANES etcd status
+   ```
+
+5. Remove the old and new CA from the accepted CAs. Repeat the commands for every control plane node:
+
+   ```bash
+   talosctl -n <node-ip> get machineconfig v1alpha1 -o jsonpath='{.spec}' > node.yaml
+   yq -i '(select(.kind == "EtcdCAConfig") | .acceptedCAs) |= map(select(trim != (strenv(OLD_ETCD_CA) | trim) and trim != (strenv(NEW_ETCD_CA) | trim)))' node.yaml
+   talosctl -n <node-ip> apply-config --file node.yaml
+   talosctl -n $CONTROLPLANES etcd status
+   ```
+
+6. If you use a `secrets.yaml` file, copy the new CA into it:
+
+   ```bash
+   yq -i '.certs.etcd = load("new-etcd-secrets.yaml").certs.etcd' secrets.yaml
+   ```
+
+## After the rotation
+
+Clients other than the nodes, such as the `talosconfig` files of other users and the workloads in the cluster, keep using the old CA until they are updated.
+
+### Update the clients of the Talos API
+
+Run the following steps after rotating the Talos API CA:
+
+1. Create a new `talosconfig` for each other user of the Talos API.
+
+   Replace `<role>` with the user's [role](../security/rbac), such as `os:reader`, and `<user-talosconfig>` with the name of the file to write, such as `reader-talosconfig`:
+
+   ```bash
+   talosctl -n $CONTROLPLANE config new <user-talosconfig> --roles <role>
+   ```
+
+2. Restart the workloads that use [Talos API access from Kubernetes](../../../kubernetes-guides/advanced-guides/talos-api-access-from-k8s). Talos updates the `talosconfig` in their secret, and the restart makes them load it. Replace `<namespace>` and `<deployment>` with the workload's namespace and name:
+
+   ```bash
+   kubectl -n <namespace> rollout restart deployment <deployment>
+   ```
+
+### Update the clients of the Kubernetes API
+
+After rotating the Kubernetes API CA, restart the workloads that connect to the Kubernetes API, so they load the new CA.
+Replace `<namespace>` and `<deployment>` with the workload's namespace and name:
+
+```bash
+kubectl -n <namespace> rollout restart deployment <deployment>
 ```
-
-At the end of the process, Kubernetes control plane components will be restarted to pick up CA certificate changes.
-Each node `kubelet` will re-join the cluster with new client certificate.
-
-New `kubeconfig` can be fetched with `talosctl kubeconfig` command from the cluster.
-
-Kubernetes pods might need to be restarted manually to pick up changes to the Kubernetes API CA.
-
-### Manual steps for Kubernetes API CA rotation
-
-Steps are similar [to the Talos API CA rotation](#manual-steps-for-talos-api-ca-rotation), but the Kubernetes API CA lives in the [`KubeAPIServerCAConfig`](../reference/configuration/kubernetes/kubeapiservercaconfig) document, so use:
-
-- `acceptedCAs` of `KubeAPIServerCAConfig` in place of `.machine.acceptedCAs`;
-- `issuingCA` of `KubeAPIServerCAConfig` in place of `.machine.ca` (on worker nodes only `acceptedCAs` is set);
-- `kubeconfig` in place of `talosconfig`.
-
-The Kubernetes API aggregator CA is configured separately with the [`KubeAggregatorCAConfig`](../reference/configuration/kubernetes/kubeaggregatorcaconfig) document, which has the same `issuingCA` and `acceptedCAs` fields.
