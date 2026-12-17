@@ -1,13 +1,15 @@
 ---
 title: Add Shared Storage
-description: Add an NFS or Fibre Channel storage pool that every host in a Talos Director cluster shares, or an iSCSI pool for a single host.
+description: Add a storage pool that every host in a Talos Director cluster shares (NFS, Fibre Channel, or a shared iSCSI LUN), or an iSCSI pool for a single host.
 ---
 
 import DirectorLimitedAvailability from '/snippets/director-limited-availability.mdx';
 
 <DirectorLimitedAvailability />
 
-A storage pool holds virtual machine (VM) disks. A shared pool is one that every host in a cluster can mount. Live migration and High Availability both need shared storage, because they start a VM on another host that must reach the same disks.
+A storage pool holds virtual machine (VM) disks. A shared pool is one that every host in a cluster can mount. High Availability (HA) restarts a failed host's VMs on another host only when their disks are on a shared pool, or the VM is replicated. Live migration works without shared storage, because Talos Director copies the disks to the other host. On a shared pool, it skips the copy.
+
+Each host also gets its own local pool, named `<host>-local`, when it joins a cluster. Add a shared pool for the VMs you want HA to protect.
 
 This page shows how to add a storage pool from the Talos Director console, then check that its hosts mounted it. To see the pools you already have, see [Storage Pools](/director/compute/storage-pools).
 
@@ -20,7 +22,8 @@ Ensure you have the following:
 - Storage that the cluster's hosts can reach:
   - **NFS**: An export that every host can mount, with the NFS server reachable from each host's network. The export path must already exist on the server, because Talos Director mounts it and doesn't create it.
   - **Fibre Channel**: A LUN zoned and presented to every host in the cluster.
-  - **iSCSI**: A LUN that already holds an ext4 or xfs filesystem. Talos Director never reformats it.
+  - **iSCSI (shared LUN)**: An iSCSI target that every host in the cluster can log in to, with the LUN mapped to every host's initiator name under the same LUN number.
+  - **iSCSI (single host)**: A LUN that already holds an ext4 or xfs filesystem. Talos Director never reformats it.
 
 See [Requirements](/director/overview/requirements) for which storage types are validated and which are supported.
 
@@ -48,6 +51,8 @@ Choose the tab for your storage type.
        - **NFS Version**: **3** is the default and the recommended version. Versions **4**, **4.1**, and **4.2** are also offered.
        - **Hard mount**: Leave it on. Hosts retry NFS operations instead of returning I/O errors to VMs. Talos Director refuses to create a pool without it.
        - **Export uses root_squash**: Turn this on when the export maps the root user to `nobody`.
+
+       **Cluster locking** is shown as a read-only badge, **NLM (legacy)** or **TDIR leases**. Talos Director sets it from the cluster and switches it automatically, and it refuses the `lock`, `nolock`, and `local_lock` options, including in the verbatim override.
 
        For every mount option, see [Add a storage pool](/director/compute/storage-pools#add-a-storage-pool).
 
@@ -77,8 +82,27 @@ Choose the tab for your storage type.
     Formatting a LUN destroys everything on it. Check the WWID and the **Contents** column before you format.
     </Warning>
   </Tab>
-  <Tab title="iSCSI">
-    An iSCSI pool is a single LUN with a filesystem. Only one host in the cluster mounts it at a time, so it isn't shared. A second host that mounted it at the same time would corrupt it. VMs on an iSCSI pool can't live-migrate or fail over to another host.
+  <Tab title="iSCSI (shared LUN)">
+    A shared iSCSI pool is a LUN that every host in its cluster logs in to over iSCSI. Like a Fibre Channel pool, it's shared, so HA can restart its VMs on another host.
+
+    To add a shared iSCSI pool:
+
+    1. Navigate to **Storage** > **Storage Pools** and select **Add Storage Pool**.
+    2. Set **Type** to **iSCSI (shared LUN)**, then select the **Cluster**.
+    3. Enter the target's **Portal** and **Target IQN**, and the **CHAP Username (optional)** and **CHAP Password (optional)** if the target needs them. Then select **Connect hosts**.
+
+       Each host in the cluster logs in to the target, and the dialog lists each host's status and initiator name. If the hosts see no LUN, map the LUN to those initiator names on the storage array, then select **Connect hosts** again.
+
+    4. Select the LUN from the list, as for a Fibre Channel pool: **Import** a LUN whose **Contents** shows **Hypervisor pool**, or select **Format…** for a new one.
+    5. Check the **Pool Name**, and optionally enter a **Description**.
+    6. Select **Create Storage Pool**.
+
+    <Warning>
+    Formatting a LUN destroys everything on it. Check the WWID and the **Contents** column before you format.
+    </Warning>
+  </Tab>
+  <Tab title="iSCSI (single host)">
+    An iSCSI pool is a single LUN with a filesystem. Only one host in the cluster mounts it at a time, so it isn't shared. A second host that mounted it at the same time would corrupt it. HA doesn't restart VMs on an iSCSI pool on another host, and live-migrating one copies its disks to the other host.
 
     To add an iSCSI pool:
 
@@ -104,17 +128,17 @@ Choose the tab for your storage type.
 
 ## Step 2: Check the pool
 
-After you create the pool, the hosts mount it. An iSCSI pool is mounted only after you attach it to a host. Check that the pool is mounted before you place VM disks on it.
+After you create the pool, the hosts mount it. A single-host iSCSI pool is mounted only after you attach it to a host. Check that the pool is mounted before you place VM disks on it.
 
 To check the pool:
 
 1. Navigate to **Storage** > **Storage Pools**.
 
-   The pool appears in the list with its type, cluster, usage, and state. A new pool shows **no report** until its hosts report on it. NFS and Fibre Channel pools show **Shared** in the **Host** column. An iSCSI pool shows the host it's attached to, or **Not attached**.
+   The pool appears in the list with its type, cluster, usage, and state. A new pool shows **no report** until its hosts report on it. Shared pools show **Shared** in the **Host** column. A single-host iSCSI pool shows the host it's attached to, or **Not attached**.
 
 2. Select the pool's name to open its **Overview** tab.
 
-   The **Host Mounts** table lists each host with its mount state. A host shows **configured** until it mounts the pool, which takes about a minute. Then every host, or for an iSCSI pool the attached host, should show **mounted**. For an NFS pool, the table also lists each host's mount options and whether they comply with the pool's settings, and every host should show **compliant**.
+   The **Host Mounts** table lists each host with its mount state. A host shows **configured** until it mounts the pool. Then every host, or for a single-host iSCSI pool the attached host, should show **mounted**. For an NFS pool, the table also lists each host's mount options and whether they comply with the pool's settings, and every host should show **compliant**.
 
 If a host of an NFS pool shows **remount pending**, the host applies the pool's current mount options at its next mount. Running VMs keep running.
 
@@ -128,7 +152,7 @@ To configure the pool:
 2. Select **Actions** at the top right of its detail screen, then select **Configure pool**.
 3. Set any of the following:
 
-   - **Purpose**: What the pool is for, such as **Database** or **Archive**. Talos Director places Kubernetes node VMs first on pools set to **TDK (automated Kubernetes node VM placement)**.
+   - **Purpose**: **General**, **Kubernetes**, **Database**, or **Archive**. Talos Director places Kubernetes node disks on a shared pool when one has space, and on a host-local pool only when none does. Within each, pools marked **Kubernetes** come first. The other purposes are labels only.
    - **Storage Tier**: The pool's performance class, from **Platinum** to **Archive**. The Storage Resource Scheduler uses the tier to place VMs.
    - **Rated IOPS** and **Throughput (MB/s)**: The pool's expected performance.
    - **Replication Settings**: Whether your storage system replicates the pool to a disaster recovery site, with its type, target, RPO, and RTO. VMs that require replication are placed only on replicated pools.
