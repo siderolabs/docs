@@ -1,17 +1,31 @@
 ---
 title: Security
-description: Micro-segment VM traffic with security groups and firewall policies, test flows with the policy simulator, and review security posture, findings, and compliance across Kubernetes clusters.
+description: Control sign-in and MFA, micro-segment VM traffic with security groups and firewall policies, test flows with the policy simulator, and review security posture, findings, and compliance across Kubernetes clusters.
 ---
 
 import DirectorLimitedAvailability from '/snippets/director-limited-availability.mdx';
 
 <DirectorLimitedAvailability />
 
-Talos Director handles security at two levels. For virtual machines, a distributed firewall enforces policy on every VM's network interface, wherever the VM runs. For Kubernetes clusters, the **Security** section brings runtime detection, admission policy, and compliance scanning from every cluster into one place.
+Talos Director handles security at two levels. For virtual machines, a distributed firewall enforces policy on the network interfaces of VMs attached to networks with **Enforce ACLs** on, wherever the VM runs. For Kubernetes clusters, the **Security** section brings runtime detection, admission policy, and compliance scanning from every cluster into one place.
+
+## Sign-in and access
+
+Sign-in is set under **Administration** > **Settings** > **Authentication**, which has **General**, **LDAP**, and **SSO (Entra ID)** tabs. Talos Director supports three ways to sign in:
+
+- **Local accounts**, stored in Talos Director. By default, five failed sign-ins lock the account for 30 minutes. A wrong authenticator code counts as a failed sign-in.
+- **LDAP or Active Directory**, over `ldaps://`, or over `ldap://` with **STARTTLS (upgrade plaintext to TLS)** turned on. That option is off by default, and without it an `ldap://` connection, including the directory password check, is unencrypted. Directory groups map to Talos Director roles; a user with no matching group gets the default role.
+- **Microsoft Entra ID** single sign-on. Entra ID is the only single sign-on provider. SAML and other OIDC providers aren't supported.
+
+Multi-factor authentication uses an authenticator app (TOTP) and is off by default. Turn on **Require MFA for local users** and **Require MFA for LDAP users** to require it. For Entra ID users, enforce MFA in Entra Conditional Access. Talos Director can't check MFA on Entra ID sign-ins today, because Entra ID doesn't send the claim it would need, so leave **Require MFA for SSO users** off: turning it on refuses every SSO sign-in.
+
+By default, a session ends after 12 hours without activity, and after 7 days at most.
+
+Access is granted through roles. Talos Director includes built-in roles and lets you create your own, under **Administration** > **Users & Roles**. **Administration** > **Projects** groups resources so a role can be granted within one project. Scripts and integrations authenticate with API keys, created under **Administration** > **Users & Roles** > **API Keys**. Their activity is on the **API Key Usage** tab of **Administration** > **Audit Logs**.
 
 ## VM micro-segmentation
 
-The firewall pages live under **Network** in the console. They are built from two objects: security groups, which decide which VMs a rule applies to, and policies, which hold the rules.
+The firewall pages live under **Network** in the console. They are built from two objects: security groups, which decide which VMs a rule applies to, and policies, which hold the rules. VM micro-segmentation is part of Talos Director Plus.
 
 ### Security groups
 
@@ -28,31 +42,42 @@ Selecting VMs by tag is usually the simplest approach. Tag a VM when you create 
 
 ### Policies
 
-Navigate to **Network** > **Policies** (`/policies`). Each policy has a priority, a scope (the security groups it applies to), and a set of rules that allow or deny traffic. Policies are evaluated highest priority first. Select **Add Policy** to create one.
+Navigate to **Network** > **Security Policies** (`/policies`). Each policy has a priority, a scope (the security groups it applies to), and a set of rules that allow or deny traffic. Policies are evaluated highest priority first, and the first rule that matches decides. Select **Create Policy** to create one. Changes stay unpublished until you select **PUBLISH**; **REVERT** discards them.
 
 A VM's **Network** tab lists every policy applied to it. See [The VM detail screen](/director/compute/virtual-machines#network).
+
+If you're moving from VMware NSX, select **Import from NSX** on **Security Groups**, **Security Policies**, and **Network** > **Services** to bring in NSX's JSON export. A policy import shows a preview before anything is created. The import is a one-time copy; later changes in NSX aren't synced.
+
+### Default action
+
+Out of the box, traffic that no policy matches is allowed. To make the firewall fail closed, go to **Administration** > **Settings** > **Network** and, under **Firewall**, set **Default action for unmatched traffic** to **Deny**. The same section sets what happens to **Non-first IP fragments** and **Unclassified traffic (non-IP)**, which rules can't match. Set each to **Observe** first: traffic still flows, and the firewall logs what **Deny** would drop. Turn on **Hardening profile** to require **Deny** for all three.
 
 ### Test and observe traffic
 
 - **Network** > **Policy Simulator** answers "would this flow be allowed?" before you depend on it. Enter a source and destination (a VM or an IP address), a protocol, and a port, then select **Run connectivity test** to see the verdict and the rule responsible. The same test is on each VM's **Network** tab.
 - A VM's **Firewall Activity** tab captures the firewall's live verdicts on that VM's traffic for a fixed period, so you can see what is being dropped and why.
-- Firewall deny events can be exported to a SIEM in CEF, OCSF, or syslog format.
+- Firewall deny events, along with audit events, can be forwarded to a SIEM. Syslog destinations take CEF or OCSF; Splunk, Elastic, Microsoft Sentinel, and webhook destinations take OCSF. Deny forwarding is off until you turn on **Firewall deny verdicts** for a destination. Verdicts can be sent **From each host**, which needs a syslog destination over TLS, or **Via the manager**, which relays them to any of these destinations.
 
 ## Kubernetes cluster security
 
-The **Security** section covers the Kubernetes clusters Talos Director manages. It draws on four sources, each installed as a cluster add-on: CIS benchmark scans (kube-bench), Falco and Tetragon for runtime detection, and Kyverno for admission policy. See [Add-ons](/director/kubernetes/kubernetes-clusters#add-ons).
+The **Security** section covers the Kubernetes clusters Talos Director manages. It draws on sources installed as cluster add-ons: CIS benchmark scans (kube-bench), Falco and Tetragon for runtime detection, Kyverno for admission policy, and image vulnerability scans (Trivy). See [Add-ons](/director/kubernetes/kubernetes-clusters#add-ons).
 
-| **Page** | **What it shows** |
+Navigate to **Kubernetes** > **Security**. The page has five tabs.
+
+| **Tab** | **What it shows** |
 | --- | --- |
-| **Security Posture** | An overall posture score across clusters, open findings by severity and source, the riskiest workloads, and recent high and critical findings. |
-| **Findings Inbox** | Every finding across clusters, filterable by severity, source, status, cluster, and time. Acknowledge findings, mark them remediated, or request an exception. |
-| **Workload Risks** | Workloads ranked by a risk score from 0 to 10 that combines vulnerabilities, exposure, and runtime behavior. |
-| **Policy Authoring** | The Kyverno, Falco, and Tetragon policies on each cluster. |
-| **Compliance** | Scores for each cluster against frameworks including CIS Kubernetes, PCI DSS, HIPAA, NIST 800-53, and SOC 2, with **Generate Report** and **Download Evidence** for audits. |
-| **Audit Log** | A read-only record of every change to security policy, and every decision on a finding, with who made it and when. |
+| **Overview** | An overall posture score across clusters, open findings by severity and source, the riskiest workloads ranked by a risk score from 0 to 10, and recent high and critical findings. |
+| **Findings** | Every finding across clusters, filterable by severity, source, status, cluster, and time. CIS findings can be acknowledged or marked resolved, and Falco findings can have an exception requested. Findings from the other sources clear on their own when the violation stops. |
+| **Vulnerabilities** | Vulnerability findings from image scans across clusters. |
+| **Compliance** | Scores for each cluster against CIS Kubernetes, with PCI DSS, HIPAA, NIST 800-53, and SOC 2 scores derived from the CIS results. Select **Generate Report** to produce a report for audits. |
+| **Audit** | A read-only record of every change to security policy, and every decision on a finding, with who made it and when. |
 
-Each cluster's own **Security** tab shows the same information for that cluster alone. See [The cluster detail screen](/director/kubernetes/kubernetes-clusters#security).
+Each cluster's own **Security** tab is where the add-ons are set up, with a view for each one. Its **API audit** view is the cluster's Kubernetes API audit log, which is separate from the **Audit** tab above. See [The cluster detail screen](/director/kubernetes/kubernetes-clusters#security).
 
 ## Certificates
 
-**Security** > **Certificates** lists the TLS certificates Talos Director uses between its components and hosts, with their purpose, host, issue and expiry dates, and status. Summary tiles count certificates that are expiring soon. Pending certificate signing requests and the certificate authorities in use are on their own tabs.
+**Administration** > **Certificates** lists the TLS certificates Talos Director uses between its components and hosts, with their purpose, host, issue and expiry dates, and status. Summary tiles count certificates that are expiring soon. Pending certificate signing requests and the certificate authorities in use are on the **Signing Requests** and **Certificate Authorities** tabs.
+
+## Network exposure
+
+Some appliance services listen on plain HTTP, without TLS: the image registry (5005), Image Factory (8092), the iPXE builder (8094), the S3 object store for content libraries and VM backups (9000), and Grafana (3000). The appliance accepts connections to them from any address, so limit them with your own network firewall. Hosts reach the registry, Image Factory, and object store over the management network, and the VMs of Kubernetes clusters pull images from the registry. Grafana's admin password crosses the network unencrypted, so allow port 3000 only from administrators' networks.

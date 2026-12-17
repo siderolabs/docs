@@ -17,9 +17,9 @@ These cards describe the hardware Talos Director manages: its total capacity and
 
 | Card | Metrics | Description |
 | --- | --- | --- |
-| **Hosts** | Total, Online, Offline | Hypervisor hosts under management and their connection state. Click this tile to go to the **Compute** > **Hosts** > **All Hosts** screen. See [Hosts](/director/compute/hosts). |
-| **CPU Cores** | Physical, vCPUs Alloc, Ratio | Physical CPU cores across all hosts, vCPUs allocated to VMs, and the allocation ratio. See the vCPUs Allocated card below for how to read this percentage. |
-| **Memory** | Total, Used, Available | Physical memory across all hosts, memory actually in use, and memory remaining. |
+| **Hosts** | Total, Online, Maintenance, Offline | Hypervisor hosts under management and their connection state. **Online** counts connected hosts that are not in maintenance mode. **Maintenance** appears only when a host is in maintenance mode or failed to enter it. Click this tile to go to the **Compute** > **Hosts** > **All Hosts** screen. See [Hosts](/director/compute/hosts). |
+| **CPU** | Cores, Used, Free | CPU cores across connected hosts, how many are in use, and how many are free, with a usage bar. This card shows measured usage, not allocation. |
+| **Memory** | Total, Used, Free | Physical memory across connected hosts, memory actually in use, and memory remaining. |
 | **Storage** | Total, Used, Free | Combined capacity of all storage pools, with a usage bar showing consumed space. |
 
 ## Virtual resources
@@ -28,17 +28,17 @@ These cards describe the workloads running on that infrastructure and the resour
 
 | Card | Metrics | Description |
 | --- | --- | --- |
-| **Virtual Machines** | Total, Running, Stopped | Every VM in scope, split by power state. |
-| **vCPUs Allocated** | Allocated, vs Physical | Total vCPUs assigned to VMs, and that total as a percentage of physical cores. A ratio percentage over 100% means vCPUs are overcommitted relative to physical cores. Overcommit is normal and by design, and is bounded per cluster by each cluster's CPU overcommit ratio. |
-| **VM Memory** | Allocated, vs Physical | Total memory assigned to VMs, and that total as a percentage of physical memory. |
-| **Alerts** | Firing, Critical, Warning | Alerts currently firing, broken down by severity. |
+| **Virtual Machines** | Total, Running, Stopped | Every VM in scope, split by power state. **Suspended** and **Other** also appear when any VM is in those states. |
+| **vCPUs** | Allocated, of Physical | Total vCPUs assigned to running VMs, and that total as a percentage of physical cores. Above 100% the label reads **of Physical (overcommitted)**. Overcommit is normal and by design, and is bounded per cluster by each cluster's CPU overcommit ratio. That ratio applies to hardware threads, not cores, so on hosts with two threads per core this percentage can reach twice the ratio before placement stops. |
+| **VM Memory** | Allocated, of Physical | Total memory assigned to running VMs, and that total as a percentage of physical memory. |
+| **Alerts** | Active, Critical, Warning | Alerts that are not resolved (firing, pending, or silenced), broken down by severity. **Info** also appears when any info alert is active. |
 
 ### Allocation versus usage
 
 The Dashboard reports two different kinds of memory figures:
 
-- **Memory (Used)** is what all hosts are currently using.
-- **VM Memory (Allocated)** is what VMs have been assigned — the sum of every VM's allocated memory amount.
+- **Memory (Used)** is what connected hosts are currently using.
+- **VM Memory (Allocated)** is what VMs have been assigned: the sum of every running VM's allocated memory. Stopped VMs aren't counted.
 
 Allocated memory is typically well above used memory, because guests rarely use their full assignment. A large gap indicates headroom; allocation exceeding physical memory indicates the cluster is relying on memory overcommit.
 
