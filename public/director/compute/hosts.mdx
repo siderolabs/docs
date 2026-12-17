@@ -25,6 +25,7 @@ The table shows the following columns.
 | **Cluster** | The cluster the host belongs to. The cluster is the placement, load-balancing, and HA boundary for the host's VMs. |
 | **Status** | The host's connection and health state, for example `Connected`. Hover over the status to see more detail. |
 | **Agent Version** | The version of the Talos Director agent running on the host. |
+| **Secure Boot** | Whether Secure Boot is in effect on the host. |
 | **CPU Usage** | Current CPU usage on the host, as a percentage. |
 | **Memory Usage** | Current memory usage on the host, as a percentage. |
 | **VMs** | The number of virtual machines on the host. |
@@ -47,31 +48,32 @@ The controls above the table let you search, shape, and export the view:
 The **Actions** menu on each row offers the following:
 
 - **Edit**: opens the host detail screen. See [The host detail screen](#the-host-detail-screen).
-- **Move to Folder**: moves the host to a different folder in the inventory.
+- **Add to Cluster**: adds a host that isn't in a cluster to one. Shown only for standalone hosts.
 - **Enter Maintenance Mode**: takes the host out of service. See [Manage hosts](#manage-hosts).
+- **Exit Maintenance Mode**: returns a host that is in maintenance mode to service.
+
+While a host is entering maintenance mode, the menu shows **View Maintenance** with the evacuation's progress instead.
 
 ## Add a host
 
-Servers become hosts through the **Onboarding** page under **Compute** > **Hosts**. A server boots an installer image, either from boot media or through its BMC, checks in with Talos Director, and waits there until you accept it into a cluster. For the steps, see [Add a Host](/director/compute/add-a-host).
+Servers become hosts through the **Onboarding** page under **Compute** > **Hosts**. A server boots an installer image, either from boot media or through its BMC, checks in with Talos Director, and waits there until you accept it. Boot media is the supported way to start a server, because network boot of hosts through the BMC isn't validated yet. For the steps, see [Add a Host](/director/compute/add-a-host).
 
 ## Manage hosts
 
 To act on one or more hosts at once, select their check boxes in the **Hosts** view. A bar appears above the table showing how many hosts are selected and how many VMs are running on them, with the following actions:
 
-![The Hosts view with one host selected, showing the Reboot, Power Off, and Maintenance Mode actions](./images/hosts-bulk-actions.png)
-
-- **Reboot**: reboots the selected hosts.
-- **Power Off**: powers down the selected hosts.
-- **Maintenance Mode**: puts the selected hosts into maintenance mode. The dialog that opens lets you live-migrate the hosts' VMs to other hosts in the cluster before maintenance mode begins.
+- **Reboot**: reboots the selected hosts. VMs aren't evacuated first.
+- **Power Off**: powers down the selected hosts. With **Evacuate VMs first (live-migrate to other hosts)** on, which is the default, running VMs move to other hosts in the cluster first, and a host whose VMs can't all move stays on. With it off, or when no other host in the cluster can take the VMs, the VMs stop with the host.
+- **Maintenance Mode**: puts the selected hosts into maintenance mode. The dialog that opens lets you live-migrate the hosts' VMs to other hosts in the cluster before maintenance mode begins. A host that isn't in a cluster can't evacuate, so its running VMs are powered off and stay off when maintenance ends.
 - **Clear**: clears the selection.
 
 <Warning>
-Rebooting or powering off a host stops every VM running on it. To keep workloads running, put the host into maintenance mode and migrate its VMs first, and confirm the remaining hosts in the cluster have the capacity to take them.
+Rebooting a host stops every VM running on it, and so does powering it off without evacuating. To keep workloads running, put the host into maintenance mode and migrate its VMs first, and confirm the remaining hosts in the cluster have the capacity to take them.
 </Warning>
 
 ## The host detail screen
 
-Click a hostname to open its detail screen. Tabs separate each aspect of the host.
+Click a hostname to open its detail screen. Tabs separate each aspect of the host, and some are grouped. **Configuration** holds Profiles, Services, Network, and Storage. **Observability** holds Performance, Hardware, Alerts, Events, Logs, and Diagnostics, plus ZFS on hosts that use ZFS.
 
 ### Overview
 
@@ -99,7 +101,7 @@ The host's network configuration. Select **Columns** to show, reorder, or resize
 
 ### Storage
 
-The folders and files stored on the host. Use the **Actions** column to rename, copy, move, or delete them.
+The storage pools the host uses, with each pool's type and capacity. Select a pool to browse its folders and files, and use the **Actions** column to rename, copy, move, or delete them.
 
 <Warning>
 Files here can include VM disk images and platform-managed data. Moving or deleting a file that a VM depends on breaks that VM. Treat anything you did not create yourself as platform-managed.
@@ -107,10 +109,13 @@ Files here can include VM disk images and platform-managed data. Moving or delet
 
 ### Updates
 
-The history of system updates run on the host. Select **Run Update** to update this host.
+Upgrades this host's operating system and agent.
+
+- **Operating System** shows the Talos Linux version the host runs. Select **Upgrade…** on a version under **Available OS Versions** to upgrade, or **Roll Back** to return to the previous image. The host is hard power-cycled into the new image and is offline for several minutes.
+- **Agent** upgrades the Talos Director agent on this host with **Upgrade Agent**. VMs keep running.
 
 <Warning>
-Updating a host reboots it, which stops every VM running on it. Put the host into maintenance mode and migrate its VMs first, and confirm the remaining hosts have capacity to take them.
+Talos Director upgrades or rolls back a host's operating system only when the host is in maintenance mode with no running VMs, unless you force it. A forced upgrade stops any VM still running on the host. Put the host into maintenance mode and migrate its VMs first, and confirm the remaining hosts have capacity to take them.
 </Warning>
 
 To upgrade every host in a cluster without taking workloads down, use a rolling upgrade from the cluster's **Updates** tab instead. See [Clusters](/director/compute/clusters#updates).
