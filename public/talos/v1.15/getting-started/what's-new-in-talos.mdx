@@ -538,7 +538,7 @@ The new Talos CA keeps the key type of the current one, except for an Ed25519 Ta
 An existing cluster can be moved to a post-quantum Talos PKI with `talosctl rotate-ca --with-pqc` (once every node runs Talos 1.15+),
 and back to ECDSA P-384 with `talosctl rotate-ca --with-pqc=false`.
 
-The etcd CA can be rotated as well, see [etcd CA rotation](#etcd-ca-rotation).
+The etcd CA can be rotated as well, see [etcd CA rotation](#etcd-ca-rotation) and the updated [CA rotation](../security/ca-rotation) guide.
 
 ### trustd server certificate verification
 
@@ -633,7 +633,8 @@ The rotation follows the same flow as the Kubernetes API CA rotation: the new CA
 Each step is applied to the control plane machines one by one, waiting for etcd and `kube-apiserver` to come back healthy with the new PKI,
 so the rotation can be interrupted at any point without breaking the cluster, and started over to finish it.
 
-The rotation requires the etcd CA to be configured with the `EtcdCAConfig` machine configuration document.
+The rotation requires the etcd CA to be configured with the `EtcdCAConfig` machine configuration document (the deprecated `.cluster.etcd` section isn't supported).
+See [CA rotation](../security/ca-rotation#rotate-the-etcd-ca-with-talosctl) for the procedure, with `talosctl rotate-ca` or by patching the machine configuration manually.
 Talos now restarts etcd and `kube-apiserver` when the set of the etcd CAs changes in the machine configuration, as the trusted CAs are only loaded on start.
 
 ## Kubernetes
