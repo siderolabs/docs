@@ -15,7 +15,7 @@ This guide covers a cluster that already exists. To set HA and the Resource Sche
 
 1. Go to **Compute** → **Host Clusters**.
 2. Click the name of the cluster to open its detail page. The **Cluster settings** tile shows whether High Availability and the Resource Scheduler are enabled.
-3. In the upper-right corner, click **Actions** → **Edit**.
+3. In the upper-right corner, click **Actions** → **Edit Cluster**.
 
 The **Edit Cluster** dialog opens with five tabs. This guide covers two of them:
 
@@ -131,7 +131,7 @@ The **Storage Heartbeat & Fencing** section, at the bottom of the High Availabil
 | **Enable Datastore Heartbeat** | Off | Monitors host health through heartbeats written to shared storage. When on, you must also select a **Heartbeat Storage Pool**. |
 | **Heartbeat Storage Pool** | None | Required when Datastore Heartbeat is on. Select a shared NFS storage pool that every host in the cluster can access. |
 | **Automatic fencing enablement** | On | Hosts whose BMC credentials verify as ready on consecutive sweeps get fencing enabled automatically. The change is audited and never automatically reversed, and explicit per-host settings are not overridden. Turn this off to require manual per-host enablement. |
-| **Automatic failover for replicated VMs** | On (Off on the cluster created at install) | When a host fails, its replicated VMs are restarted from their replicas on another host. On a cluster with no datastore heartbeat, where not every host has verified fencing, turning this on also lets the other hosts confirm a failure (the peer verdict). An isolated host then stops its replicated VMs, and its watchdog may reset it. |
+| **Automatic failover for replicated VMs** | On (also on the cluster created at install, where HA itself starts off) | When a host fails, its replicated VMs are restarted from their replicas on another host. On a cluster with no datastore heartbeat, where not every host has verified fencing, turning this on also lets the other hosts confirm a failure (the peer verdict). An isolated host then stops its replicated VMs, and its watchdog may reset it. |
 | **Host watchdog backstop** | On | Fencing-enabled hosts that have a hardware watchdog keep a countdown that the agent renews. If the agent hangs or crashes and can no longer renew its storage locks, the watchdog recovers the host before any other host may take over its VMs. Turning this off suppresses the backstop for the whole cluster. |
 | **Watchdog action** | Restart the host | What the watchdog does when it fires. **Restart the host** is self-healing: the host reboots and rejoins the cluster. **Power the host off** keeps the host down for inspection until an operator powers it back on. |
 | **Failover restart concurrency** | 32 | How many failover VM restarts each surviving host runs in parallel. Leave blank to use the default. |
