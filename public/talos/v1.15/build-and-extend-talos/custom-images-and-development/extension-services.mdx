@@ -218,6 +218,38 @@ The socket doesn't use TLS, and it expects a role, such as `os:reader`, in the `
     The node still powers off after a shutdown and reboots after a reboot, upgrade or reset, but a reset or a `talosctl upgrade --legacy` upgrade doesn't complete.
 </Warning>
 
+## Extension service configuration
+
+Machine-specific config files and environment variables are passed to an extension service with the
+[`ExtensionServiceConfig`](../../reference/configuration/extensions/extensionserviceconfig) document in the machine configuration.
+The document `name` must match the extension service `name`, and the extension service manifest must declare the `configuration: true` dependency.
+
+```yaml
+apiVersion: v1alpha1
+kind: ExtensionServiceConfig
+name: nut-client
+configFiles:
+  - content: MONITOR ${upsmonHost} 1 remote username password
+    mountPath: /usr/local/etc/nut/upsmon.conf
+environment:
+  - NUT_UPS=upsname
+```
+
+Each config file is mounted read-only into the extension service container at its `mountPath`, and the `environment` entries are added to the container environment.
+
+Talos validates the document as follows:
+
+* `name` is required and must match `^[-_a-z0-9]+$`.
+* At least one config file or environment variable is required, and every config file must have non-empty `content`.
+* `mountPath` must be an absolute, clean path: no `.` or `..` elements, no repeated or trailing slashes, and not `/` itself.
+* A mount path must not repeat within the document, and must not be nested under another mount path of the same service
+  (for example, `/usr/local/etc/nut` and `/usr/local/etc/nut/upsmon.conf` in the same document are rejected).
+
+Talos versions before 1.15 accepted invalid mount paths.
+Fix them in the machine configuration before upgrading, as a node with an invalid mount path in its saved machine configuration fails to load the configuration on boot.
+
+Talos stores the config files of all extension services on a dedicated 1 MiB tmpfs, which limits the total size of all extension service config files.
+
 ## Example
 
 Example layout of the Talos root filesystem contents for the extension service:

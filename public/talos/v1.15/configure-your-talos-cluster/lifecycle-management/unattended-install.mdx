@@ -50,6 +50,9 @@ talosctl --nodes <NODE> patch mc --patch unattended-install.patch.yaml
 After the configuration is applied, Talos waits for disks to be discovered, selects the first matching disk, runs the installer container, and records progress in `UnattendedInstallStatus`.
 If multiple disks match, Talos logs a warning and uses the first match.
 
+The installer refuses to install to a disk which is in use, for example when a partition of the disk is mounted, or the disk is a member of an active [RAID](../storage-and-disk-management/raid) array.
+Make sure the selector does not match such a disk: to install to an MD RAID array, select the array device rather than one of its member disks.
+
 ## Installer image
 
 Set `installer.image` to the installer image you want the node to write to disk.

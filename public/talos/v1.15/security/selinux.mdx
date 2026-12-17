@@ -12,6 +12,10 @@ Talos Linux 1.10 introduces initial SELinux support.
 Talos currently contains a basic SELinux policy that is designed to protect the OS from workloads, including privileged pods.
 The policy denies access to machine configuration, prevents debuggers from attaching to system processes, however it is out of its scope to secure the Kubernetes components themselves.
 
+The policy also keeps pods away from `/etc/kubernetes`, which holds the kubelet's kubeconfigs: a pod mounting the directory, even a privileged one, cannot read its files, and no pod can execute files from it.
+Only the kubelet keeps access.
+In enforcing mode, workloads which read `/etc/kubernetes` from a hostPath mount are denied.
+
 ## Configuration
 
 SELinux is enabled by default in Talos 1.10 images.
@@ -39,11 +43,11 @@ customization:
 
 You can query the SELinux state with:
 
-```shellsession
-$ talosctl --nodes <IP> get SecurityState
-NODE         NAMESPACE   TYPE            ID              VERSION   SECUREBOOT   UKISIGNINGKEYFINGERPRINT   PCRSIGNINGKEYFINGERPRINT   SELINUXSTATE
-172.20.0.2   runtime     SecurityState   securitystate   1         false                                                              enabled, permissive
+```sh
+talosctl --nodes <IP> get SecurityState
 ```
+
+The `SELINUXSTATE` column shows `disabled`, `enabled, permissive` or `enabled, enforcing`, and the `SELINUXCATEGORIES` column shows whether [workload categories](#workload-categories) are in effect.
 
 > Please note that SELinux is still in an experimental state in Talos Linux.
 > Extensions currently do not support enforcing mode, which is a known missing feature being worked on.
@@ -78,6 +82,59 @@ The label only applies if the driver passes mount options through to the filesys
 Drivers backed by a block device generally do, including local disks, LVM volumes, SAN and cloud disks.
 This has been tested with [OpenEBS LocalPV-LVM](https://github.com/openebs/lvm-localpv) and [OpenEBS Mayastor](https://github.com/openebs/mayastor).
 Volumes requested as `volumeMode: Block` contain no filesystem, so they need no label.
+
+## Workload categories
+
+By default, pods run as `pod_t` without any categories, so the policy doesn't separate pods of the same type from each other.
+SELinux MCS (Multi-Category Security) categories add that separation: workloads with different categories cannot access each other's processes and files, even when they share an SELinux type.
+
+Workload categories are disabled by default.
+To enable them, set `selinuxCategories: true` in the [`SecurityProfileConfig`](../reference/configuration/runtime/securityprofileconfig) document.
+`talosctl gen config` already generates this document with `workloadIsolation: true`, so add the field to the existing document:
+
+```yaml
+apiVersion: v1alpha1
+kind: SecurityProfileConfig
+workloadIsolation: true
+selinuxCategories: true
+```
+
+The categories only take effect when SELinux is enabled.
+The categories `c0` to `c1023` are split three ways:
+
+- The CRI labels each pod with a random pair of categories from `c0-c767`.
+  It skips the pairs of running containers, so a pair is exclusive to the pod only while the pod runs.
+- Containers declared via `ContainerConfig` get a stable pair from `c768-c1007`, derived from their name.
+- `c1008-c1023` are reserved for Talos.
+  The kube-apiserver static pod runs at the fixed level `s0:c1022,c1023`, so that it keeps access to its audit log across reboots.
+
+Privileged containers run as `pod_privileged_t`, which can read the host files and `/proc`, and isn't restricted by the categories.
+`spc_t` is an alias of `pod_privileged_t`, so charts written for Fedora and RHEL keep working.
+
+### Persistent pod data
+
+A pod gets a new random pair of categories every time it starts.
+A pod which writes files that outlive it, to a hostPath or a local volume, needs a fixed level, or else the next pod to start can't read the files.
+Set the level in the pod's `securityContext`, and use the same level for all pods which share the data:
+
+```yaml
+apiVersion: v1
+kind: Pod
+metadata:
+  name: data-writer
+spec:
+  securityContext:
+    seLinuxOptions:
+      level: "s0:c600,c601"
+  # ...
+```
+
+Don't use the categories reserved for Talos (`c1008-c1023`) in the fixed level.
+
+### Container runtimes
+
+With workload categories enabled, the CRI passes an SELinux label to every container runtime.
+Runtimes which don't support SELinux labels, such as gVisor, youki and Spin, fail to start pods.
 
 ## Obtaining and processing denial logs
 

@@ -22,7 +22,10 @@ The volume configuration is managed by Talos Linux based on machine configuratio
 To see configured volumes, use the following command:
 
 ```bash
-$ talosctl get volumeconfigs
+talosctl get volumeconfigs
+```
+
+```text
 NODE         NAMESPACE   TYPE           ID                                  VERSION
 172.20.0.2   runtime     VolumeConfig   /etc/cni                            2
 172.20.0.2   runtime     VolumeConfig   /var/run                            2
@@ -84,7 +87,10 @@ spec:
 Current volume status can be obtained using the following command:
 
 ```bash
-$ talosctl get volumestatus
+talosctl get volumestatus
+```
+
+```text
 NODE         NAMESPACE   TYPE           ID                                  VERSION   TYPE        PHASE   LOCATION    SIZE
 172.20.0.2   runtime     VolumeStatus   /etc/cni                            3         overlay     ready
 172.20.0.2   runtime     VolumeStatus   EPHEMERAL                           6         partition   ready   /dev/vda4   5.2 GB
@@ -117,7 +123,10 @@ Mount requests are created automatically by Talos Linux based on the volume conf
 To see the current mount requests, you can use the following command:
 
 ```bash
-$ talosctl get mountrequests
+talosctl get mountrequests
+```
+
+```text
 NODE         NAMESPACE   TYPE           ID                                  VERSION   VOLUME                              PARENT                     REQUESTERS
 172.20.0.5   runtime     MountRequest   /etc/cni                            2         /etc/cni                                                       ["service/cri"]
 172.20.0.5   runtime     MountRequest   /etc/kubernetes                     2         /etc/kubernetes                                                ["service/cri"]
@@ -145,7 +154,10 @@ NODE         NAMESPACE   TYPE           ID                                  VERS
 As the volumes are mounted, the status of the mounts is updated in the `MountStatus` resource:
 
 ```bash
-$ talosctl get mountstatus
+talosctl get mountstatus
+```
+
+```text
 NODE         NAMESPACE   TYPE          ID                                  VERSION   SOURCE      TARGET                              FILESYSTEM   VOLUME
 172.20.0.5   runtime     MountStatus   /etc/cni                            2                     /etc/cni                            none         /etc/cni
 172.20.0.5   runtime     MountStatus   /etc/kubernetes                     2                     /etc/kubernetes                     none         /etc/kubernetes
@@ -167,3 +179,24 @@ NODE         NAMESPACE   TYPE          ID                                  VERSI
 172.20.0.5   runtime     MountStatus   /var/run/lock                       2                     /var/run/lock                       none         /var/run/lock
 172.20.0.5   runtime     MountStatus   EPHEMERAL                           5         /dev/vda4   /var                                xfs          EPHEMERAL
 ```
+
+### Disk usage
+
+The `talosctl diskfree` command (aliased to `df`) reports storage usage of the mounted volumes, based on the `MountStatus` resources:
+
+```bash
+talosctl diskfree
+```
+
+```text
+NODE         VOLUME           FILESYSTEM       SIZE      USED     AVAILABLE   USAGE   MOUNT POINT
+172.20.0.5   EPHEMERAL        /dev/vda4        4.9GiB    1.2GiB   3.7GiB      25%     /var
+172.20.0.5   u-local-volume   /dev/nvme0n1p2   49.9GiB   1.1GiB   48.8GiB     3%      /var/mnt/local-volume
+```
+
+Only volumes backed by a filesystem of their own are listed: directory, symlink, and overlay volumes are omitted, as their usage is accounted for by the volume they are located on.
+Use `talosctl mounts` to see every mount the kernel reports.
+
+Pass a volume ID to report a single volume (for example, `talosctl df EPHEMERAL`); the command fails if the volume is not ready, not mounted, or does not have a filesystem of its own.
+Use the `--inodes` (`-i`) flag to report inode usage (`INODES`, `IUSED`, `IFREE`, `%IUSED`) instead of block usage, and the `--bytes` (`-b`) flag to print exact numbers instead of human-readable sizes.
+See the [CLI reference](../../../reference/cli#talosctl-diskfree) for all options.

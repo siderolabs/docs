@@ -147,9 +147,12 @@ A resource which has nothing left to read once redacted (for example, the Kubern
 More resource types are now marked sensitive, as they carry the extra arguments, the environment variables and
 the manifests of the machine configuration verbatim: `StaticPod`, `Manifest`, `ExtraManifestsConfig`,
 `ControllerManagerConfig`, `SchedulerConfig`, `AdmissionControlConfig`, `ContainerSpec`,
-`ContainerInstanceSpec`, `Environment`, `MetaKey`, `UniqueMachineToken`, `PlatformConfig` and `BGPInstanceConfigs`.
+`ContainerInstanceSpec`, `Environment`, `MetaKey`, `UniqueMachineToken`, `PlatformConfig`, `ProbeSpec` and `BGPInstanceConfigs`.
 All of them support redaction, so they stay readable with any role, but a client which doesn't ask for redaction
 (including a `talosctl` older than this release) needs the `os:admin` role to read them.
+
+`CertSAN`, `NodeLabelSpec` and `NodeTaintSpec` are no longer marked sensitive, as their values are visible elsewhere anyway,
+so they are served in full with any role.
 
 The `TimeService/TimeCheck` API (`talosctl time --check`) is no longer available to the `os:reader` role, as it allows querying arbitrary time servers from the node.
 The `TimeService/Time` API (querying the configured time server) is still available to `os:reader`.
@@ -1097,7 +1100,7 @@ to every kernel log message sent to that destination:
 apiVersion: v1alpha1
 kind: KmsgLogConfig
 name: apiSink
-url: https://kmsglog.api/logs
+url: tcp://192.168.3.7:3478/
 extraTags:
   cluster: staging-west
   node: worker-1
