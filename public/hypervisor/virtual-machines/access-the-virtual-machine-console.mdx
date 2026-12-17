@@ -1,6 +1,6 @@
 ---
 title: Access the Virtual Machine Console
-description: Attach to a virtual machine's serial console or VNC console with talosctl, and read the console output it has produced.
+description: Attach to a virtual machine's serial console or VNC console with talosctl, read the console output it has produced, and capture a screenshot of its display.
 ---
 
 A virtual machine has two consoles. Neither depends on the guest's network, so both work when the guest has no IP address:
@@ -126,6 +126,22 @@ The following steps open a local endpoint for the VNC console and connect a view
 3. To stop, press `Ctrl+C` in the terminal where `talosctl hypervisor vnc` runs.
 
 While the command runs, any program on your computer can connect to the printed port and use the guest's console.
+
+## Capture a screenshot
+
+To save an image of a running guest's display without opening a VNC viewer, run:
+
+```bash
+talosctl hypervisor screenshot <vm-name> --nodes <host-ip>
+```
+
+The command writes the image to `<vm-name>.png` in the current directory. It does not need the VNC console to be turned on.
+
+- To write to a different file, add `-o <path>`.
+- To replace an existing file, add `--force`.
+- To scale the image down, add `--max-width <pixels>`, `--max-height <pixels>`, or both. The image keeps its aspect ratio and is never enlarged.
+
+This command requires Talos v1.15.0-rc.0 or later, on the host and in `talosctl`.
 
 ## Next steps
 
