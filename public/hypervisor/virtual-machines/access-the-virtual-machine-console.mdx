@@ -6,7 +6,7 @@ description: Attach to a virtual machine's serial console or VNC console with ta
 A virtual machine has two consoles. Neither depends on the guest's network, so both work when the guest has no IP address:
 
 - The serial console is a text connection to the guest. It shows output as the guest prints it and sends keyboard input to the guest. Talos also records the output, so it can be read later.
-- The VNC console shows the guest's screen.
+- The VNC console shows the guest's screen and sends keyboard and mouse input to the guest.
 
 The console to use depends on where the guest writes its output: to a serial port, to a display, or to both. Both consoles can be turned on at the same time.
 
@@ -107,7 +107,7 @@ The VNC console is off by default. The following steps turn it on.
    talosctl patch machineconfig --nodes <host-ip> --patch vnc.yaml
    ```
 
-   If the virtual machine is running, the guest restarts, because Talos replaces the virtual machine to add the display.
+   If the virtual machine is running, the guest restarts, because Talos replaces the virtual machine to add the VNC console.
 
 ### Step 2: Connect a VNC viewer
 
