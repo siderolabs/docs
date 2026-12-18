@@ -209,6 +209,56 @@ ingress:
   - subnet: $CLUSTER_SUBNET
 ```
 
+## Filtering by link and destination address
+
+The rules above match on the destination port and the source address.
+The [NetworkLinkIngressConfig](../reference/configuration/network/networklinkingressconfig) document adds a different kind of filter:
+it drops every packet arriving on a link unless the packet's destination address is in the allowed set.
+It is meant for clusters with an encapsulating CNI (e.g. VXLAN), where packets addressed to pod or service IPs should never arrive unencapsulated on an external interface.
+
+```yaml
+apiVersion: v1alpha1
+kind: NetworkLinkIngressConfig
+name: enp0s2
+---
+apiVersion: v1alpha1
+kind: NetworkLinkIngressConfig
+name: enp0s2.35
+destinationAddresses:
+  - 192.168.10.0/24
+```
+
+The `name` is the link to filter on: a physical link, a [link alias](./configuration/aliases), or a logical link like the [VLAN](./logical/vlan) `enp0s2.35`.
+Add one document per link.
+
+The `destinationAddresses` field controls which destinations are accepted on the link:
+
+* omitted (`enp0s2` above): the node's own addresses, the broadcast addresses of their IPv4 subnets, `255.255.255.255/32`, the multicast ranges `224.0.0.0/4` and `ff00::/8`, and the IPv6 link-local range `fe80::/10`.
+  The node addresses come from all links, not just the filtered one, and exclude the SideroLink address and any addresses from the Kubernetes pod and service subnets.
+  Until the node addresses are known, only the broadcast, multicast and link-local ranges are accepted.
+* set to a list of CIDRs (`enp0s2.35` above): only those destinations are accepted.
+  The node addresses and the broadcast, multicast and link-local ranges are no longer added, so list them explicitly if the link needs them.
+* set to an empty list (`destinationAddresses: []`): every packet arriving on the link is dropped, and the configuration validation prints a warning.
+
+The filter works independently of `NetworkDefaultActionConfig` and `NetworkRuleConfig`, so it applies with either default action.
+It runs in the `prerouting` hook before destination NAT, so it sees every packet arriving on the link, including packets that the node would route to a pod or translate to a service backend, and drops those whose destination isn't in the allowed set.
+Packets that pass the filter are still subject to the ingress rules described above.
+Traffic on `lo`, the SideroLink interfaces (`siderolink` and `siderolinktun`) and `kubespan` is always accepted.
+
+Because of that, `NetworkLinkIngressConfig` should not be used:
+
+* with the Cilium CNI with the `kube-proxy` replacement;
+* with pod-to-pod direct routing (without a tunnel like VXLAN), as packets addressed to pod IPs arrive on the node's link unencapsulated;
+* with MetalLB (L2 or BGP), Cilium LB IPAM or kube-vip in service mode, as they deliver packets whose destination is the load balancer IP rather than a node address.
+
+To check the generated rules, inspect the `prerouting` chain:
+
+```bash
+talosctl get nftableschain prerouting -o yaml
+```
+
+Each `NetworkLinkIngressConfig` document appears as a rule that matches the link name in `matchIIfName`, lists the accepted destinations in `matchDestinationAddress` with `invert: true`, and has the `drop` verdict.
+
 ## Learn more
 
 Talos Linux Ingress Firewall uses `nftables` to perform the filtering.
@@ -218,8 +268,10 @@ With the default action set to `accept`, the following rules are applied (exampl
 ```text
 table inet talos {
   chain ingress {
-    type filter hook input priority filter; policy accept;
-    iifname { "lo", "siderolink", "kubespan" }  accept
+    type filter hook input priority mangle + 10; policy accept;
+    iifname { "lo", "siderolink", "siderolinktun", "kubespan" }  accept
+    ct state { established, related } accept
+    ct state invalid drop
     ip saddr != { 172.20.0.0/24 } tcp dport { 10250 } drop
     meta nfproto ipv6 tcp dport { 10250 } drop
   }
@@ -231,8 +283,8 @@ With the default action set to `block`, the following rules are applied (example
 ```text
 table inet talos {
   chain ingress {
-    type filter hook input priority filter; policy drop;
-    iifname { "lo", "siderolink", "kubespan" }  accept
+    type filter hook input priority mangle + 10; policy drop;
+    iifname { "lo", "siderolink", "siderolinktun", "kubespan" }  accept
     ct state { established, related } accept
     ct state invalid drop
     meta l4proto icmp type { timestamp-request, timestamp-reply, address-mask-request, address-mask-reply } drop
