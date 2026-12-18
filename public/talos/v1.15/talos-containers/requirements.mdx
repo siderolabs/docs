@@ -1,0 +1,71 @@
+---
+title: "Requirements for Talos Containers"
+sidebarTitle: "Requirements"
+description: "The machine setup, disk space, Talos Linux version, container image, registry access, talosctl version, and roles needed to run Talos Containers."
+canonical: https://docs.siderolabs.com/talos/v1.15/talos-containers/requirements
+---
+
+import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
+
+<VersionWarningBanner />
+
+This page lists what the machine, the Talos Linux version, the container image, and the `talosctl` client need to run Talos Containers.
+
+## Machine and disk requirements
+
+The machine that runs the container must meet the following requirements:
+
+- **Machine configuration**: The machine must have a machine configuration applied. Talos starts the container runtime only on a configured machine, and each container's `ContainerConfig` document is added to this configuration. The machine configuration is generated in one of two ways, depending on whether the machine is part of a Kubernetes cluster:
+  - **With Kubernetes**: The machine is a control plane or worker node in a Kubernetes cluster. Its configuration is generated with the cluster's Kubernetes API endpoint:
+
+    ```bash
+    talosctl gen config <cluster-name> https://<control-plane-ip>:6443
+    ```
+
+  - **Without Kubernetes**: The machine runs neither the kubelet nor etcd. Its configuration is generated without an endpoint:
+
+    ```bash
+    talosctl gen config <cluster-name> --with-kubernetes=false
+    ```
+
+    Upgrade such a machine with `talosctl upgrade --drain=false`, because there is no Kubernetes node to drain.
+- **Disk space**: Container images are stored on the `CRI` [system volume](../configure-your-talos-cluster/storage-and-disk-management/disk-management/system), together with the images of any Kubernetes pods. By default, the `CRI` volume is a directory on the `EPHEMERAL` volume. The volume needs enough free space for every image the machine runs.
+- **Persistent storage (optional)**: A container that keeps data across restarts stores it on a volume declared with a [`UserVolumeConfig`](../reference/configuration/block/uservolumeconfig), [`ExistingVolumeConfig`](../reference/configuration/block/existingvolumeconfig), or [`ExternalVolumeConfig`](../reference/configuration/block/externalvolumeconfig) document, or in a host directory mounted with `hostPath`.
+
+Talos Containers do not need special hardware.
+
+## Talos Linux version requirements
+
+The pages in this section describe Talos Linux v1.15.
+
+## Container image requirements
+
+Talos pulls a container's image from a registry when its `ContainerConfig` document is applied.
+If the image is already on the machine, Talos uses it instead.
+
+The image and the registry must meet the following requirements:
+
+- **Architecture**: The image must be built for the machine's architecture, amd64 or arm64. For multi-architecture images, Talos pulls the matching variant.
+- **Registry access**: The machine must reach the registry, either directly or through a registry mirror such as a [pull-through image cache](../configure-your-talos-cluster/images-container-runtime/pull-through-cache). A machine without registry access can use images from the [image cache](../configure-your-talos-cluster/images-container-runtime/image-cache).
+- **Image signatures**: If the machine has an image verification policy, Talos checks an image against it when it pulls the image, and does not run an image that fails the check. An image already on the machine, such as one pulled before the policy was added, is not checked. [Verifying Image Signatures](../security/verifying-image-signatures) describes the policy.
+
+## Client requirements
+
+The `talosctl` version must be the same as the machine's Talos Linux version or newer.
+
+Each operation also needs a role in the `talosconfig`.
+[Role-Based Access Control](../security/rbac) describes each role.
+
+The following table lists the minimum role for each operation:
+
+| Operation | Command | Minimum role |
+| --- | --- | --- |
+| Apply or patch a `ContainerConfig` document | `talosctl apply-config`, `talosctl patch machineconfig` | `os:admin` |
+| Restart a container | `talosctl restart --namespace taloscontainers` | `os:operator` |
+| List containers, read logs, and read resource usage | `talosctl containers`, `talosctl logs`, `talosctl stats` with `--namespace taloscontainers` | `os:reader` |
+| Read container status | `talosctl get containerstatuses` | `os:reader` |
+| List pulled images | `talosctl image list --namespace taloscontainers` | `os:reader` |
+
+## Next steps
+
+To run a first container on a machine that meets these requirements, see [Run Your First Talos Container](./run-your-first-talos-container).
