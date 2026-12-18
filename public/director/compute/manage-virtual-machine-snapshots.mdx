@@ -15,9 +15,13 @@ This page shows how to take, revert to, delete, and hold a snapshot from the Tal
 A snapshot stays on the same storage as the VM, so it's lost if that storage or host is lost. To keep a copy that survives the loss of the host, [back up the VM](/director/compute/back-up-and-restore-a-virtual-machine).
 </Note>
 
+<Note>
+Snapshots limit how a VM can move. While a VM has snapshots, Talos Director refuses to move its disks to another storage pool with **Migrate Storage**. It also refuses a live migration that has to copy the VM's disks, such as a move off a host's local pool, so host maintenance can't move the VM either. On shared storage, the VM can be live-migrated only when both hosts' agents can carry its snapshots over. ZFS snapshots work differently: when a copy can't carry them, Talos Director asks you to confirm that they'll be dropped. Delete snapshots once a change is done, and before you move the VM or put its host into maintenance.
+</Note>
+
 ## Before you begin
 
-Ensure you have a role that grants the **VMs - Snapshot** permission (`vms:snapshot`). The built-in **Administrator**, **Operator**, **VM Admin**, **Project administrator**, and **Project member** roles grant it.
+Ensure you have a role that grants the **VMs - Snapshot** permission (`vms:snapshot`). The built-in **Administrator**, **Operator**, **VM Admin**, **Project administrator**, and **Project member** roles grant it. A custom role also needs write access to VMs for the snapshot buttons to appear in the console.
 
 ## Take a snapshot
 
@@ -28,13 +32,14 @@ To take a snapshot:
 1. Navigate to **Compute** > **Virtual Machines** > **All VMs** and select the VM's name.
 2. Select **Protection** > **Snapshots**.
 
-   The tab shows how many snapshots the VM has out of its maximum, for example **0 of 16 for web-01**. When the VM reaches the maximum, **Create Snapshot** is unavailable until you delete a snapshot.
+   The tab shows how many snapshots the VM has out of its maximum, for example **0 of 16 for web-01**. A VM can have up to 16 snapshots, or 256 if its disks are on ZFS storage. When the VM reaches the maximum, **Create Snapshot** is unavailable until you delete a snapshot.
 
 3. Select **Create Snapshot**, then fill in the following fields:
 
    - **Name**: A name that's unique within this VM, for example `before-kernel-update`. The console suggests a name in the form `snapshot-YYYY-MM-DD-HHMM`.
    - **Description** (optional): What the snapshot is for.
-   - **Include memory state** (optional): Saves the VM's memory (RAM) as well as its disks. A snapshot with memory is larger and slower to take.
+   - **Include memory state** (optional): Saves the VM's memory (RAM) as well as its disks. A snapshot with memory is larger and slower to take. ZFS snapshots capture disks only, not memory.
+   - **Consistency**: **crash-consistent** saves the disks as they are, like a power cut. **application-consistent (quiesced)** asks the guest agent to freeze the file systems first, so databases and other applications restore cleanly. It needs a running VM whose guest agent answers, and captures disks only. Except for ZFS snapshots, it is offered only when the host's agent can freeze the guest.
    - **Reason** (optional): Why you took the snapshot.
 
 4. Select **Create**.
@@ -43,7 +48,7 @@ The snapshot appears in the list with its name, whether it captured memory, its 
 
 ## Revert to a snapshot
 
-Reverting returns the VM's disks to the snapshot and discards every change made after it. You can't undo a revert.
+Reverting returns the VM's disks to the snapshot and discards every change made after it. It can also delete the snapshots taken after it, depending on the host's agent, and Talos Director refuses the revert if one of those is under a legal hold. You can't undo a revert.
 
 To revert the VM to a snapshot:
 
@@ -61,11 +66,11 @@ Delete a snapshot once you no longer need it, such as after a change works. Dele
 
 To delete a snapshot, open the VM's **Protection** > **Snapshots** tab, find the snapshot, and select the trash-can icon in its **Actions** column, then select **Delete** in the **Delete Snapshot** dialog.
 
-Talos Director refuses to delete a snapshot under a legal hold, or one whose **Retained until** date hasn't passed. To lock a snapshot this way, see [Place a legal hold on a snapshot](#place-a-legal-hold-on-a-snapshot).
+Talos Director refuses to delete a snapshot under a legal hold, or one whose **Retained until** date hasn't passed. To lock a snapshot this way, see [Place a legal hold on a snapshot](#place-a-legal-hold-on-a-snapshot). It also refuses to delete a snapshot that two or more later snapshots were taken from. Delete the later snapshots first.
 
 ## Place a legal hold on a snapshot
 
-A legal hold locks a snapshot so that no one can delete it until the hold is released. Use a hold to keep a snapshot as evidence, or to protect a known-good state.
+A legal hold locks a snapshot so that no one can delete it, or revert past it, until the hold is released. Use a hold to keep a snapshot as evidence, or to protect a known-good state.
 
 To place a legal hold, open the VM's **Protection** > **Snapshots** tab, find the snapshot, and select the padlock icon in its **Actions** column. The hold applies at once, without a confirmation.
 
