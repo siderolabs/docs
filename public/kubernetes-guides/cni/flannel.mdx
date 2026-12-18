@@ -81,6 +81,36 @@ Once applied, only pods with the label `app: api` can reach port 80 on pods labe
 
 <Note>Network policies require `kubeNetworkPoliciesEnabled: true` in the Flannel configuration as shown above. Without this setting, NetworkPolicy resources are accepted but not enforced.</Note>
 
+### How Talos enforces network policies
+
+Talos enforces network policies with [kube-network-policies](https://github.com/kubernetes-sigs/kube-network-policies).
+When `kubeNetworkPoliciesEnabled` is `true`, Talos adds a `kube-network-policies` container to the `kube-flannel` DaemonSet in the `kube-system` namespace, so it runs next to `flanneld` on every node.
+When the setting is `false` or not set, the container is not deployed.
+
+### Customize kube-network-policies arguments
+
+<Note>The `kubeNetworkPoliciesArgs` field is available starting with Talos 1.15. The legacy `cluster.network.cni.flannel` configuration has no equivalent.</Note>
+
+By default, Talos starts kube-network-policies with `--hostname-override=$(MY_NODE_NAME)` and `--v=2`.
+To change these arguments, for example the log verbosity or format, set `kubeNetworkPoliciesArgs` in the [`KubeFlannelCNIConfig`](../../talos/v1.15/reference/configuration/kubernetes/kubeflannelcniconfig) document.
+
+A non-empty list replaces the default arguments completely, so include every default argument you want to keep.
+Always keep `--hostname-override=$(MY_NODE_NAME)`: Talos sets the `MY_NODE_NAME` environment variable to the name of the node.
+If the list is empty or not set, Talos uses the default arguments.
+
+kube-network-policies always runs a metrics server, and because the pod uses host networking, it listens on port `9080` on all node addresses by default.
+The following patch keeps the default arguments and restricts the metrics server to the loopback interface:
+
+```yaml
+apiVersion: v1alpha1
+kind: KubeFlannelCNIConfig
+kubeNetworkPoliciesEnabled: true
+kubeNetworkPoliciesArgs:
+  - --hostname-override=$(MY_NODE_NAME)
+  - --v=2
+  - --metrics-bind-address=127.0.0.1:9080
+```
+
 ## Customize your Flannel configuration
 
 Most Flannel customization is available directly through the `KubeFlannelCNIConfig` document — including the backend type, backend port, and MTU. For example, to change the backend from the default VXLAN to host-gw:
