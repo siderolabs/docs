@@ -15,7 +15,7 @@ Talos Director runs on standard x86-64 servers with hardware virtualization, wit
 
 | **Area** | **Validated** | **Supported** | **Roadmap** |
 | --- | --- | --- | --- |
-| Deployment | Self-hosted, one control plane per data center | | Hosted by Sidero Labs |
+| Deployment | Hosted by Sidero Labs | Self-hosted, one control plane per data center (Enterprise) | |
 | Host operating system | Talos Linux 1.14 or later with the KVM hypervisor | | |
 | Servers | Dell PowerEdge; Cisco UCS | Any x86-64 server with Intel VT-x or AMD-V and an IOMMU | |
 | Out-of-band management | Dell iDRAC (Redfish) | Any Redfish-capable BMC for zero-touch onboarding; IPMI for fencing | |
@@ -30,7 +30,7 @@ Talos Director runs on standard x86-64 servers with hardware virtualization, wit
 
 ## Hosts
 
-Each host needs hardware virtualization (Intel VT-x or AMD-V) and an IOMMU enabled in firmware. Zero-touch onboarding needs a Redfish-capable BMC that can boot the server once over UEFI HTTP. Servers without one can be onboarded by booting the Talos Linux image from an ISO or USB. See [How a server becomes a host](/director/overview/how-talos-director-works#how-a-server-becomes-a-host).
+Each host needs hardware virtualization (Intel VT-x or AMD-V) and an IOMMU enabled in firmware. Zero-touch onboarding needs a Redfish-capable BMC that can boot the server once over UEFI HTTP. The control plane reaches hosts and their BMCs over SideroLink, the outbound tunnel the hosts open, so no inbound connectivity to your data center is required. Servers without one can be onboarded by booting the Talos Linux image from an ISO or USB. See [How a server becomes a host](/director/overview/how-talos-director-works#how-a-server-becomes-a-host).
 
 Hosts in the same compute cluster share storage. Live migration and High Availability both depend on every host in the cluster being able to open a VM's disks. See [Storage Pools](/director/compute/storage-pools).
 

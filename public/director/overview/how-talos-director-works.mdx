@@ -11,13 +11,13 @@ import DirectorLimitedAvailability from '/snippets/director-limited-availability
 
 ## The parts of a deployment
 
-A Talos Director deployment is one Talos Director control plane plus the hosts it manages. It has four parts, connected by two management paths. On this page, "control plane" on its own means the Talos Director control plane, and a Kubernetes control plane is always called that.
+A Talos Director deployment is a Talos Director control plane plus the hosts it manages. It has four parts, connected by two management paths. On this page, "control plane" on its own means the Talos Director control plane, and a Kubernetes control plane is always called that.
 
 | **Part** | **Where it runs** | **What it does** |
 | --- | --- | --- |
 | **Talos Director hosts** | On your servers | Run the virtual machines. Each host is Talos Linux 1.14 or later with the KVM hypervisor, QEMU, and libvirt, configured entirely by its machine configuration document. |
 | **Host agent** | On every host, as a Talos-managed container | Carries out instructions from the control plane: define and start virtual machines, attach disks and networks, move a running VM to another host, collect metrics, enforce firewall policy. The agent is declared in the host's machine configuration like any other Talos component, and upgrading it is a change of image digest with the guests left running. |
-| **Talos Director control plane** | As a service, one per data center | The console, the API, the inventory of hosts and VMs, the scheduler, the High Availability decision logic, and conversion jobs. Keeps its own state. Operators and automation interact with this layer. |
+| **Talos Director control plane** | As a hosted service run by Sidero Labs, spanning data centers. Self-hosted, one per data center, for Enterprise clients | The console, the API, the inventory of hosts and VMs, the scheduler, the High Availability decision logic, and conversion jobs. Keeps its own state. Operators and automation interact with this layer. |
 | **Omni** | As its own service, driven by the control plane | Sidero's Kubernetes management platform. Talos Director creates the virtual machines that become Kubernetes nodes, and drives Omni to form them into clusters and manage their lifecycle. See [Virtual machines and Kubernetes together](#virtual-machines-and-kubernetes-together). |
 
 ```mermaid
@@ -30,7 +30,7 @@ flowchart BT
     pool[("<b>Shared storage</b><br/>NFS, iSCSI, or Fibre Channel")]
   end
 
-  cp["<b>Talos Director control plane</b><br/>console, API, scheduler, High Availability<br/>one per data center"]
+  cp["<b>Talos Director control plane</b><br/>console, API, scheduler, High Availability<br/>hosted by Sidero Labs"]
   omni["<b>Omni</b><br/>Kubernetes cluster lifecycle,<br/>driven by Talos Director"]
 
   h1 & h2 & h3 --- pool
@@ -49,7 +49,7 @@ flowchart BT
   style cluster fill:#F5F0EB,stroke:#DDD9D4,color:#131316
 ```
 
-Every management connection to a configured host is opened by the host, outbound. The one exception is a server's BMC: the control plane connects to it to boot new servers and to power off failed hosts. The two management paths work like this.
+Every management connection to a configured host is opened by the host, outbound, over SideroLink. A server's BMC is reached the same way: through the SideroLink tunnel, to boot new servers and to power off failed hosts. No inbound connectivity to your data center is required; the hosts and their BMCs are reached through the tunnel the hosts open. The two management paths work like this.
 
 **SideroLink** is a WireGuard overlay network for the machines Talos Director manages. The control plane runs its own SideroLink endpoint, and a new server dials it before it has any configuration, which is how Talos Director configures a server it has never seen. Kubernetes node VMs join Omni through Omni's SideroLink endpoint, which is currently separate from Talos Director's.
 
@@ -59,7 +59,7 @@ Separately from the two management paths, a host-to-host channel carries live mi
 
 ## Deployment options
 
-Talos Director is self-hosted today: the control plane runs in your data center, one per data center. It can run on the hosts it manages, so it needs no separate hardware. A version hosted by Sidero Labs is planned, in which Sidero Labs runs the control plane as a service and your hosts stay where they are. In both cases the virtual machines, their disks, and their network traffic stay on your hardware.
+Talos Director is a hosted service run by Sidero Labs: Sidero Labs runs the control plane, one global service spanning your data centers, and your hosts stay where they are. The virtual machines, their disks, and their network traffic stay on your hardware. Self-hosted deployments, where the control plane runs in your data center, are available to Enterprise clients. In a self-hosted deployment the control plane can run on the hosts it manages, so it needs no separate hardware.
 
 ## The host operating system
 
