@@ -27,7 +27,7 @@ flowchart BT
     h1["<b>Talos Director host</b><br/>KVM and host agent<br/>VMs and Kubernetes nodes"]
     h2["<b>Talos Director host</b><br/>KVM and host agent<br/>VMs and Kubernetes nodes"]
     h3["<b>Talos Director host</b><br/>KVM and host agent<br/>VMs and Kubernetes nodes"]
-    pool[("<b>Shared storage</b><br/>NFS, iSCSI, Fibre Channel, or Ceph")]
+    pool[("<b>Shared storage</b><br/>NFS, iSCSI, or Fibre Channel")]
   end
 
   cp["<b>Talos Director control plane</b><br/>console, API, scheduler, High Availability<br/>one per data center"]
@@ -126,7 +126,7 @@ High Availability does not depend on the control plane being reachable. If the c
 
 ## Storage and networking
 
-VM disks live in **storage pools** attached to a compute cluster: NFS and iSCSI datastores, Fibre Channel LUNs, and Ceph for hyperconverged clusters where the hosts' own drives form the pool. Pools are shared across the cluster, which is what makes live migration and High Availability possible. See [Storage Pools](/director/compute/storage-pools).
+VM disks live in **storage pools** attached to a compute cluster: NFS and iSCSI datastores and Fibre Channel LUNs. Pools are shared across the cluster, which is what makes live migration and High Availability possible. See [Storage Pools](/director/compute/storage-pools).
 
 VM networking is VLAN-backed. Each host carries bonded uplinks, in active/backup or LACP mode, and a **virtual network** maps to a VLAN on those uplinks. A VM's network interface attaches to a virtual network. Existing networks can be imported from Cisco ACI instead of being defined again by hand. See [Virtual Networks](/director/networking/virtual-networks).
 
