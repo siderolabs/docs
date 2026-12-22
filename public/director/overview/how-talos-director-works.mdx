@@ -49,7 +49,7 @@ flowchart BT
   style cluster fill:#F5F0EB,stroke:#DDD9D4,color:#131316
 ```
 
-Every management connection to a configured host is opened by the host, outbound, over SideroLink. A server's BMC is reached the same way: through the SideroLink tunnel, to boot new servers and to power off failed hosts. No inbound connectivity to your data center is required; the hosts and their BMCs are reached through the tunnel the hosts open. The two management paths work like this.
+Every management connection to a configured host is opened by the host, outbound, so hosts need no inbound management port. BMC features are different: to boot a new server or power off a failed host, the control plane must be able to reach the server's BMC over the network (Redfish, or IPMI on UDP 623). Without that route, boot servers from an ISO or USB. High Availability then relies on disk locks and the hardware watchdog for fencing. The two management paths work like this.
 
 **SideroLink** is a WireGuard overlay network for the machines Talos Director manages. The control plane runs its own SideroLink endpoint, and a new server dials it before it has any configuration, which is how Talos Director configures a server it has never seen. Kubernetes node VMs join Omni through Omni's SideroLink endpoint, which is currently separate from Talos Director's.
 
@@ -77,16 +77,16 @@ Talos Director hosts run Talos Linux 1.14 or later. The KVM, VFIO, IOMMU, vhost,
 
 ## How a server becomes a host
 
-Talos Director brings a bare-metal server under management without anyone touching a keyboard on it. Onboarding takes six steps:
+Talos Director brings a bare-metal server under management without anyone touching a keyboard on it, when the control plane can reach the server's BMC over the network. Onboarding takes six steps:
 
-1. **Register:** Give Talos Director the server's out-of-band management address (iDRAC, iLO, or another Redfish-capable BMC) and credentials.
+1. **Register:** Give Talos Director the server's out-of-band management address (iDRAC, iLO, or another Redfish-capable BMC) and credentials. The control plane connects directly to the BMC (Redfish, or IPMI on UDP 623), so the BMC must be routable from the control plane. Without that route, boot the server from an ISO or USB instead; see below.
 2. **Boot:** Talos Director instructs the BMC to boot the server once from the network, over UEFI HTTP, into a Talos Linux boot image prepared for that host.
 3. **Dial in:** The server boots into Talos Linux without a configuration (the state Talos Linux calls maintenance mode) and dials Talos Director over SideroLink. It appears in **Compute** > **Hosts** > **Onboarding** as a pending host.
 4. **Accept:** Accept the pending host into a compute cluster and give it a host profile: hostname, install disk, network bonds and VLANs, management and storage addresses.
 5. **Configure:** Talos Director renders a complete Talos machine configuration from the cluster's profile plus the host's profile, and applies it over the overlay. The server installs Talos to disk and reboots.
 6. **Connect:** On the configured system, the host agent starts, opens the reverse tunnel, and the host becomes **active**. From this point, everything about the host is defined by its machine configuration.
 
-Servers without a Redfish-capable BMC boot the same image from an ISO or USB and receive their configuration directly. The result is the same managed host.
+Servers without a Redfish-capable BMC, or whose BMC is not routable from the control plane, boot the same image from an ISO or USB and receive their configuration directly. The result is the same managed host, but without zero-touch onboarding and without BMC-based fencing.
 
 Because a host's entire configuration is one document that Talos Director owns, two hosts in a cluster with the same profile are configured identically. There is no configuration drift to audit, and replacing a host means running the same six steps again.
 
@@ -120,7 +120,7 @@ Only when the management channel is down, the datastore heartbeat is stale, and 
 
 The datastore heartbeat is optional. In a cluster without one, Talos Director cannot tell an isolated host from a failed one, so it acts on weaker evidence: it restarts a host's VMs when the management channel is down and the peers cannot confirm the host is alive. Configure a datastore heartbeat on every compute cluster that relies on High Availability.
 
-Fencing makes sure a host declared failed cannot keep writing to its VMs' disks. Every running VM holds a lock on its disks in shared storage, and the VM does not start on another host while a live host holds that lock. Each host also runs a hardware watchdog that resets the host if its own heartbeat stops, timed to fire before any other host could take over its disk locks. Where a host's BMC is registered, the control plane also powers the host off through the BMC and confirms it is off before another host takes over the disks. If many hosts appear to fail at the same moment, Talos Director treats it as a fault in the network, the storage, or the monitoring itself, and suppresses fences and restarts for that round.
+Fencing makes sure a host declared failed cannot keep writing to its VMs' disks. Every running VM holds a lock on its disks in shared storage, and the VM does not start on another host while a live host holds that lock. Each host also runs a hardware watchdog that resets the host if its own heartbeat stops, timed to fire before any other host could take over its disk locks. Where a host's BMC is registered and reachable from the control plane, the control plane also powers the host off through the BMC and confirms it is off before another host takes over the disks. Without a route to the BMC, fencing relies on the disk locks and the hardware watchdog alone. If many hosts appear to fail at the same moment, Talos Director treats it as a fault in the network, the storage, or the monitoring itself, and suppresses fences and restarts for that round.
 
 High Availability does not depend on the control plane being reachable. If the control plane goes offline, the hosts keep running their VMs and the compute cluster enters **local HA mode**: the hosts elect a cluster leader, and the leader decides whether a host has failed until the control plane returns. Until then, fencing relies on the disk locks and the hardware watchdog alone, because the BMC power-off comes from the control plane.
 
