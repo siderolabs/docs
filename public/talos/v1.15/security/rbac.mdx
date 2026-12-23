@@ -3,7 +3,7 @@ title: "Role-based access control (RBAC)"
 description: "Set up RBAC on the Talos Linux API."
 aliases:
   - ../../guides/rbac
-canonical: https://docs.siderolabs.com/talos/v1.14/security/rbac
+canonical: https://docs.siderolabs.com/talos/v1.15/security/rbac
 ---
 
 import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
@@ -27,14 +27,64 @@ There is a set of predefined roles that allow access to different [API methods](
 Roles in the current `talosconfig` can be checked with the following command:
 
 ```sh
-$ talosctl config info
+talosctl config info
+```
 
+```text
 [...]
 Roles:               os:admin
 [...]
 ```
 
 RBAC is enabled by default in new clusters created with `talosctl` v0.11+ and disabled otherwise.
+
+## Sensitive resources
+
+Some resources carry secrets, such as keys, tokens and passwords, and are marked sensitive.
+With the `os:admin` role, sensitive resources are always served in full.
+
+The `os:reader` and `os:operator` roles can read most sensitive resources in a redacted form:
+the sensitive values of the spec are replaced with `REDACTED`, and the resource carries the `talos.dev/redacted: "true"` annotation.
+A resource which has no sensitive values set is served as it is, without the annotation.
+
+The client has to ask for the redacted form.
+`talosctl get` does so automatically, so it prints sensitive resources with any role:
+
+```sh
+talosctl -n 172.20.0.2 get linkspecs kubespan -o yaml
+```
+
+```yaml
+node: 172.20.0.2
+metadata:
+    namespace: network
+    type: LinkSpecs.net.talos.dev
+    id: kubespan
+    annotations:
+        talos.dev/redacted: "true"
+    # ...
+spec:
+    name: kubespan
+    wireguard:
+        privateKey: REDACTED
+        # ...
+```
+
+A client which doesn't ask for redaction, including `talosctl` older than v1.15, needs the `os:admin` role to read any sensitive resource.
+
+Some sensitive resources have nothing left to read once redacted, for example `KubernetesSecrets`.
+They are never served in the redacted form, and still require the `os:admin` role.
+
+Talos v1.15 marks more resource types as sensitive, as they carry extra arguments, environment variables and manifests from the machine configuration verbatim:
+`StaticPods`, `Manifests`, `ExtraManifestsConfigs`, `ControllerManagerConfigs`, `SchedulerConfigs`, `AdmissionControlConfigs`,
+`ContainerSpecs`, `ContainerInstanceSpecs`, `Environments`, `MetaKeys`, `UniqueMachineTokens`, `PlatformConfigs`, `ProbeSpecs` and `BGPInstanceConfigs`.
+All of them support redaction, so `talosctl get` shows them with any role.
+`CertSANs`, `NodeLabelSpecs` and `NodeTaintSpecs` are no longer sensitive, as their values are visible elsewhere anyway, and are served in full with any role.
+
+## Time check
+
+`talosctl time --check <server>` (the `TimeService/TimeCheck` API) queries an arbitrary time server from the node, so it requires the `os:operator` or `os:admin` role.
+`talosctl time` without `--check` (the `TimeService/Time` API) queries the configured time server, and it is still available to `os:reader`.
 
 ## Enabling RBAC
 

@@ -1,7 +1,7 @@
 ---
 description: Talosctl CLI tool reference.
 title: talosctl
-canonical: https://docs.siderolabs.com/talos/v1.14/reference/cli
+canonical: https://docs.siderolabs.com/talos/v1.15/reference/cli
 ---
 
 {/*
@@ -140,7 +140,7 @@ talosctl cluster create dev [flags]
       --bad-rtc[=true|false]                          launch VM with bad RTC state
       --cidr string                                   CIDR of the cluster network (IPv4, ULA network for IPv6 is derived in automated way) (default "10.5.0.0/24")
       --cni-bin-path strings                          search path for CNI binaries (default [/.talos/cni/bin])
-      --cni-bundle-url string                         URL to download CNI bundle from (default "https://github.com/siderolabs/talos/releases/download/v1.15.0-rc.0/talosctl-cni-bundle-${ARCH}.tar.gz")
+      --cni-bundle-url string                         URL to download CNI bundle from (default "https://github.com/siderolabs/talos/releases/download/v1.15.0/talosctl-cni-bundle-${ARCH}.tar.gz")
       --cni-cache-dir string                          CNI cache directory path (default "/.talos/cni/cache")
       --cni-conf-dir string                           CNI config directory path (default "/.talos/cni/conf.d")
       --config-injection-method string                a method to inject machine config: default is HTTP server, 'metal-iso' to mount an ISO
@@ -179,13 +179,13 @@ talosctl cluster create dev [flags]
       --image-cache-tls-key-file string               path to image cache TLS key
       --init-node-as-endpoint[=true|false]            use init node as endpoint instead of any load balancer endpoint
       --initrd-path string                            initramfs image to use (default "_out/initramfs-${ARCH}.xz")
-      --install-image string                          the installer image to use (default "factory.talos.dev/metal-installer/376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba:v1.15.0-rc.0")
+      --install-image string                          the installer image to use (default "factory.talos.dev/metal-installer/376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba:v1.15.0")
       --ipv4[=true|false]                             enable IPv4 network in the cluster (default true)
       --ipv6[=true|false]                             enable IPv6 network in the cluster
       --ipxe-boot-script string                       iPXE boot script (URL) to use
       --iso-path string                               the ISO path to use for the initial boot
       --kubeprism-port int                            KubePrism port (set to 0 to disable) (default 7445)
-      --kubernetes-version string                     desired kubernetes version to run (default "1.38.0-rc.0")
+      --kubernetes-version string                     desired kubernetes version to run (default "1.38.0")
       --memory string(mb,gb)                          the limit on memory usage for each control plane/VM (default 2.0GiB)
       --memory-workers string(mb,gb)                  the limit on memory usage for each worker/VM (default 2.0GiB)
       --mtu int                                       MTU of the cluster network (default 1500)
@@ -202,7 +202,7 @@ talosctl cluster create dev [flags]
       --skip-k8s-node-readiness-check[=true|false]    skip k8s node readiness checks
       --skip-kubeconfig[=true|false]                  skip merging kubeconfig from the created cluster
       --skip-unattended-install-config[=true|false]   skip generating UnattendedInstallConfig document
-      --talos-version string                          the desired Talos version to generate config for (default "v1.15.0-rc.0")
+      --talos-version string                          the desired Talos version to generate config for (default "v1.15.0")
       --talosconfig string                            The location to save the generated Talos configuration file to. Defaults to 'TALOSCONFIG' env variable if set, otherwise '$HOME/.talos/config' and '/var/run/secrets/talos.dev/config' in order.
       --uki-path string                               the UKI image path to use for the initial boot
       --usb-path string                               the USB stick image path to use for the initial boot
@@ -259,6 +259,13 @@ talosctl cluster create dev [flags]
 
 Create a local Docker based kubernetes cluster
 
+### Synopsis
+
+Create a local Docker based kubernetes cluster.
+
+This command respects DOCKER_* environment variables.
+If you are using a non-standard Docker socket location, please ensure that DOCKER_HOST is set correctly.
+
 ```
 talosctl cluster create docker [flags]
 ```
@@ -274,8 +281,8 @@ talosctl cluster create docker [flags]
   -p, --exposed-ports string                     comma-separated list of ports/protocols to expose on init node. Ex -p <hostPort>:<containerPort>/<protocol (tcp or udp)>
   -h, --help[=true|false]                        help for docker
       --host-ip string                           Host IP to forward exposed ports to (default "0.0.0.0")
-      --image string                             the talos image to run (default "ghcr.io/siderolabs/talos:v1.15.0-rc.0")
-      --kubernetes-version string                desired kubernetes version to run (default "1.38.0-rc.0")
+      --image string                             the talos image to run (default "ghcr.io/siderolabs/talos:v1.15.0")
+      --kubernetes-version string                desired kubernetes version to run (default "1.38.0")
       --memory-controlplanes string(mb,gb)       the limit on memory usage for each control plane/VM (default 2.0GiB)
       --memory-workers string(mb,gb)             the limit on memory usage for each worker/VM (default 2.0GiB)
       --mount mount                              attach a mount to the container (docker --mount syntax)
@@ -334,13 +341,13 @@ talosctl cluster create qemu [flags]
   -h, --help[=true|false]                        help for qemu
       --image-factory-auth string                username:password for authenticating with the Image Factory
       --image-factory-url string                 Image Factory url (default "https://factory.talos.dev/")
-      --kubernetes-version string                desired kubernetes version to run (default "1.38.0-rc.0")
+      --kubernetes-version string                desired kubernetes version to run (default "1.38.0")
       --memory-controlplanes string(mb,gb)       the limit on memory usage for each control plane/VM (default 2.0GiB)
       --memory-workers string(mb,gb)             the limit on memory usage for each worker/VM (default 2.0GiB)
       --omni-api-endpoint string                 the Omni API endpoint (must include a scheme, a hostname and a join token, e.g. 'https://siderolink.omni.example?jointoken=foobar')
       --presets strings                          list of presets to apply (default [iso])
       --schematic-id string                      Image Factory schematic id (defaults to an empty schematic)
-      --talos-version string                     the desired talos version (default "v1.15.0-rc.0")
+      --talos-version string                     the desired talos version (default "v1.15.0")
       --talosconfig-destination string           The location to save the generated Talos configuration file to. Defaults to 'TALOSCONFIG' env variable if set, otherwise '$HOME/.talos/config' and '/var/run/secrets/talos.dev/config' in order.
       --with-pqc[=true|false]                    generate post-quantum (ML-DSA) certificate authorities for the PKIs which support it (currently Talos API only)
       --workers int                              the number of workers to create (default 1)
@@ -1869,8 +1876,8 @@ talosctl gen config <cluster name> [<cluster endpoint>] [flags]
       --dns-domain string                        the dns domain to use for cluster (default "cluster.local")
   -h, --help[=true|false]                        help for config
       --install-disk string                      the disk to install to (default "/dev/sda")
-      --install-image string                     the image used to perform an installation (default "factory.talos.dev/metal-installer/376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba:v1.15.0-rc.0")
-      --kubernetes-version string                desired kubernetes version to run (default "1.38.0-rc.0")
+      --install-image string                     the image used to perform an installation (default "factory.talos.dev/metal-installer/376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba:v1.15.0")
+      --kubernetes-version string                desired kubernetes version to run (default "1.38.0")
   -o, --output string                            destination to output generated files. when multiple output types are specified, it must be a directory. for a single output type, it must either be a file path, or "-" for stdout
   -t, --output-types strings                     types of outputs to be generated. valid types are: ["controlplane" "worker" "talosconfig"] (default [controlplane,worker,talosconfig])
       --registry-mirror strings                  list of registry mirrors to use in format: <registry host>=<mirror URL>
@@ -2435,6 +2442,91 @@ talosctl hypervisor stop <vm-name> [flags]
 
 * [talosctl hypervisor](#talosctl-hypervisor)	 - Manage the Talos hypervisor
 
+## talosctl hypervisor storage-pool delete
+
+Delete a volume from a storage pool
+
+```
+talosctl hypervisor storage-pool delete <pool_id> <name> [flags]
+```
+
+### Options
+
+```
+  -h, --help[=true|false]   help for delete
+```
+
+### Options inherited from parent commands
+
+```
+  -c, --cluster string             cluster to connect to if a proxy endpoint is used
+      --context string             context to be used in command
+  -e, --endpoints strings          override default endpoints in Talos configuration
+  -n, --nodes strings              target the specified nodes
+      --siderov1-keys-dir string   the path to the SideroV1 auth PGP keys directory, defaults to 'SIDEROV1_KEYS_DIR' env variable if set, otherwise '$HOME/.talos/keys'; only valid for Contexts that use SideroV1 auth
+      --talosconfig string         the path to the Talos configuration file, defaults to 'TALOSCONFIG' env variable if set, otherwise '$HOME/.talos/config' and '/var/run/secrets/talos.dev/config' in order
+```
+
+### SEE ALSO
+
+* [talosctl hypervisor storage-pool](#talosctl-hypervisor-storage-pool)	 - Manage volumes in storage pools
+
+## talosctl hypervisor storage-pool list
+
+List volumes in a storage pool
+
+```
+talosctl hypervisor storage-pool list <pool_id> [flags]
+```
+
+### Options
+
+```
+  -h, --help[=true|false]   help for list
+```
+
+### Options inherited from parent commands
+
+```
+  -c, --cluster string             cluster to connect to if a proxy endpoint is used
+      --context string             context to be used in command
+  -e, --endpoints strings          override default endpoints in Talos configuration
+  -n, --nodes strings              target the specified nodes
+      --siderov1-keys-dir string   the path to the SideroV1 auth PGP keys directory, defaults to 'SIDEROV1_KEYS_DIR' env variable if set, otherwise '$HOME/.talos/keys'; only valid for Contexts that use SideroV1 auth
+      --talosconfig string         the path to the Talos configuration file, defaults to 'TALOSCONFIG' env variable if set, otherwise '$HOME/.talos/config' and '/var/run/secrets/talos.dev/config' in order
+```
+
+### SEE ALSO
+
+* [talosctl hypervisor storage-pool](#talosctl-hypervisor-storage-pool)	 - Manage volumes in storage pools
+
+## talosctl hypervisor storage-pool
+
+Manage volumes in storage pools
+
+### Options
+
+```
+  -h, --help[=true|false]   help for storage-pool
+```
+
+### Options inherited from parent commands
+
+```
+  -c, --cluster string             cluster to connect to if a proxy endpoint is used
+      --context string             context to be used in command
+  -e, --endpoints strings          override default endpoints in Talos configuration
+  -n, --nodes strings              target the specified nodes
+      --siderov1-keys-dir string   the path to the SideroV1 auth PGP keys directory, defaults to 'SIDEROV1_KEYS_DIR' env variable if set, otherwise '$HOME/.talos/keys'; only valid for Contexts that use SideroV1 auth
+      --talosconfig string         the path to the Talos configuration file, defaults to 'TALOSCONFIG' env variable if set, otherwise '$HOME/.talos/config' and '/var/run/secrets/talos.dev/config' in order
+```
+
+### SEE ALSO
+
+* [talosctl hypervisor](#talosctl-hypervisor)	 - Manage the Talos hypervisor
+* [talosctl hypervisor storage-pool delete](#talosctl-hypervisor-storage-pool-delete)	 - Delete a volume from a storage pool
+* [talosctl hypervisor storage-pool list](#talosctl-hypervisor-storage-pool-list)	 - List volumes in a storage pool
+
 ## talosctl hypervisor vnc
 
 Expose a virtual machine's VNC console on a local TCP port
@@ -2494,6 +2586,7 @@ Manage the Talos hypervisor
 * [talosctl hypervisor screenshot](#talosctl-hypervisor-screenshot)	 - Capture the display of a virtual machine
 * [talosctl hypervisor start](#talosctl-hypervisor-start)	 - Start a virtual machine
 * [talosctl hypervisor stop](#talosctl-hypervisor-stop)	 - Stop a virtual machine
+* [talosctl hypervisor storage-pool](#talosctl-hypervisor-storage-pool)	 - Manage volumes in storage pools
 * [talosctl hypervisor vnc](#talosctl-hypervisor-vnc)	 - Expose a virtual machine's VNC console on a local TCP port
 
 ## talosctl image cache-cert-gen
@@ -2550,7 +2643,7 @@ talosctl image cache-create [flags]
 ### Examples
 
 ```
-talosctl images cache-create --images=ghcr.io/siderolabs/kubelet:v1.38.0-rc.0 --image-cache-path=/tmp/talos-image-cache
+talosctl images cache-create --images=ghcr.io/siderolabs/kubelet:v1.38.0 --image-cache-path=/tmp/talos-image-cache
 
 Alternatively, stdin can be piped to the command:
 talosctl images default | talosctl images cache-create --image-cache-path=/tmp/talos-image-cache --images=-
@@ -2638,10 +2731,10 @@ talosctl image k8s-bundle [flags]
 
 ```
       --coredns-version semver                 CoreDNS semantic version (default v1.15.0)
-      --etcd-version semver                    ETCD semantic version (default v3.7.4)
-      --flannel-version semver                 Flannel CNI semantic version (default v0.28.11)
+      --etcd-version semver                    ETCD semantic version (default v3.7.5)
+      --flannel-version semver                 Flannel CNI semantic version (default v0.29.0)
   -h, --help[=true|false]                      help for k8s-bundle
-      --k8s-version semver                     Kubernetes semantic version (default v1.38.0-rc.0)
+      --k8s-version semver                     Kubernetes semantic version (default v1.38.0)
       --kube-network-policies-version semver   kube-network-policies semantic version (default v1.1.3)
 ```
 
@@ -3051,8 +3144,8 @@ talosctl machineconfig gen <cluster name> [<cluster endpoint>] [flags]
   -f, --force[=true|false]                       will overwrite existing files
   -h, --help[=true|false]                        help for gen
       --install-disk string                      the disk to install to (default "/dev/sda")
-      --install-image string                     the image used to perform an installation (default "factory.talos.dev/metal-installer/376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba:v1.15.0-rc.0")
-      --kubernetes-version string                desired kubernetes version to run (default "1.38.0-rc.0")
+      --install-image string                     the image used to perform an installation (default "factory.talos.dev/metal-installer/376567988ad370138ad8b2698212367b8edcb69b5fd68c80be1f2ec7d603b4ba:v1.15.0")
+      --kubernetes-version string                desired kubernetes version to run (default "1.38.0")
   -o, --output string                            destination to output generated files. when multiple output types are specified, it must be a directory. for a single output type, it must either be a file path, or "-" for stdout
   -t, --output-types strings                     types of outputs to be generated. valid types are: ["controlplane" "worker" "talosconfig"] (default [controlplane,worker,talosconfig])
       --registry-mirror strings                  list of registry mirrors to use in format: <registry host>=<mirror URL>
@@ -3851,7 +3944,7 @@ talosctl upgrade -n <NODE(S)> --image=factory.talos.dev/metal-installer-securebo
       --image-factory-host string   Image Factory host to use for the installer image, e.g. factory.talos.dev (defaults to the node's factory)
       --k8s-endpoint string         use endpoint instead of kubeconfig default when draining the Kubernetes node
       --legacy[=true|false]         force use of legacy upgrade method
-      --namespace string            namespace to use: "system" (etcd and kubelet images), "cri" for all Kubernetes workloads, "inmem" for in-memory containerd instance (default "system")
+      --namespace string            namespace to use: "system" (etcd and kubelet images), "cri" for all Kubernetes workloads, "inmem" for in-memory containerd instance (the only one supported when SELinux is in enforcing mode) (default "system")
       --no-reboot[=true|false]      do not reboot the node after upgrade (skip reboot and drain)
   -n, --nodes strings               target the specified nodes
       --progress string             output mode for upgrade progress. Values: [auto plain] (default "auto")
@@ -3859,7 +3952,7 @@ talosctl upgrade -n <NODE(S)> --image=factory.talos.dev/metal-installer-securebo
       --schematic-id string         Image Factory schematic ID to use for the installer image (defaults to the node's current schematic)
       --secure-boot[=true|false]    use the SecureBoot installer image (defaults to the node's current SecureBoot state)
       --siderov1-keys-dir string    the path to the SideroV1 auth PGP keys directory, defaults to 'SIDEROV1_KEYS_DIR' env variable if set, otherwise '$HOME/.talos/keys'; only valid for Contexts that use SideroV1 auth
-      --talos-version string        Talos version to upgrade to (defaults to talosctl version) (default "v1.15.0-rc.0")
+      --talos-version string        Talos version to upgrade to (defaults to talosctl version) (default "v1.15.0")
       --talosconfig string          the path to the Talos configuration file, defaults to 'TALOSCONFIG' env variable if set, otherwise '$HOME/.talos/config' and '/var/run/secrets/talos.dev/config' in order
       --timeout duration            time to wait for the operation is complete if --debug or --wait is set (default 30m0s)
       --wait[=true|false]           wait for the operation to complete, tracking its progress. always set to true when --debug is set (default true)
@@ -3904,7 +3997,7 @@ talosctl upgrade-k8s [flags]
       --scheduler-image string                 kube-scheduler image to use (default "registry.k8s.io/kube-scheduler")
       --siderov1-keys-dir string               the path to the SideroV1 auth PGP keys directory, defaults to 'SIDEROV1_KEYS_DIR' env variable if set, otherwise '$HOME/.talos/keys'; only valid for Contexts that use SideroV1 auth
       --talosconfig string                     the path to the Talos configuration file, defaults to 'TALOSCONFIG' env variable if set, otherwise '$HOME/.talos/config' and '/var/run/secrets/talos.dev/config' in order
-      --to string                              the Kubernetes control plane version to upgrade to (default "1.38.0-rc.0")
+      --to string                              the Kubernetes control plane version to upgrade to (default "1.38.0")
       --upgrade-kubelet[=true|false]           upgrade kubelet service (default true)
       --with-docs[=true|false]                 patch all machine configs adding the documentation for each field (default true)
       --with-examples[=true|false]             patch all machine configs with the commented examples (default true)

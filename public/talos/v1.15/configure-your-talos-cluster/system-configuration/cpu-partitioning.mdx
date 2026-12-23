@@ -92,7 +92,21 @@ Talos derives these settings, so the machine configuration must not set them thr
 
 Talos also removes `system-reserved` and `kube-reserved` enforcement, including the `-compressible` variants, from `enforceNodeAllocatable`.
 When the configuration changes before the reboot, the kubelet keeps following the policy of the current boot and logs a warning.
-Talos discards a kubelet CPU manager state which no longer matches the policy before the kubelet starts.
+
+#### Kubelet resource manager state
+
+The kubelet stores CPU assignments in `/var/lib/kubelet/cpu_manager_state` and refuses to start if that state doesn't match its configuration.
+Each time Talos starts the kubelet, it first checks the state against the rendered `KubeletConfiguration` and the online CPUs, the same way the kubelet does.
+Talos removes the state file, and the kubelet creates a new one, if any of the following is true:
+
+- The CPU manager policy changed, for example after `kubepods` is bounded or unbounded.
+- With the `static` policy, the CPUs in the state no longer match the online CPUs, for example after SMT is disabled or the machine is resized.
+- With the `static` policy, the reserved CPUs conflict with the state, for example when a CPU newly left outside `kubepods` is assigned exclusively to a container.
+
+Talos checks the memory manager state in `/var/lib/kubelet/memory_manager_state` the same way: it removes the file when the memory manager policy changed, or, with the `Static` policy, when the NUMA nodes or `reservedMemory` changed.
+
+Only the rendered `KubeletConfiguration` is checked.
+Resource manager settings passed as kubelet command-line flags, such as `--cpu-manager-policy` or `--reserved-cpus`, are not taken into account.
 
 ## Partition virtual machine CPUs
 
