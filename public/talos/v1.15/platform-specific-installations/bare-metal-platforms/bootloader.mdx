@@ -1,7 +1,7 @@
 ---
 title: "Boot Loader"
 description: "Overview of the Talos boot process and boot loader configuration."
-canonical: https://docs.siderolabs.com/talos/v1.14/platform-specific-installations/bare-metal-platforms/bootloader
+canonical: https://docs.siderolabs.com/talos/v1.15/platform-specific-installations/bare-metal-platforms/bootloader
 ---
 
 import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
@@ -21,7 +21,10 @@ GRUB is used for legacy BIOS systems on x86_64, while `systemd-boot` is used for
 To check the current bootloader:
 
 ```shell
-$ talosctl get securitystate -o yaml
+talosctl get securitystate -o yaml
+```
+
+```yaml
 spec:
     # ...
     bootedWithUKI: true # Indicates systemd-boot is in use
@@ -85,3 +88,26 @@ To customize kernel arguments with `grubUseUKICmdline` set to `true`, build the 
     Either upgrade with `talosctl upgrade --legacy`, which still applies them, or migrate to the UKI command line as described above.
     See [Upgrading Talos Linux](../../configure-your-talos-cluster/lifecycle-management/upgrading-talos) for details.
 </Warning>
+
+## Boot partition detection
+
+Talos detects the partition the machine was booted from and publishes it as the `BootPartitionStatus` resource (alias `bootpartition`):
+
+* With `systemd-boot`, the boot partition is the `EFI` partition reported in the `LoaderDevicePartUUID` EFI variable.
+* With GRUB, the configuration written by the Talos 1.15 (or later) installer probes the `BOOT` partition GRUB was loaded from and passes its UUID to the kernel as the `talos.boot.partuuid=<UUID>` kernel argument.
+
+The `talos.boot.partuuid` kernel argument takes precedence over the EFI variable: Talos also sets it when it reboots via kexec, as the bootloader is skipped and the EFI variable might be stale.
+If neither source is available, the resource is not created.
+
+```bash
+talosctl get bootpartition
+```
+
+```text
+NODE         NAMESPACE   TYPE                  ID               VERSION   PARTITION UUID
+172.20.0.5   runtime     BootPartitionStatus   boot-partition   1         3c1d0b6e-58a4-4b8f-9d2a-7f0e4c6a91b2
+```
+
+When the boot partition is known, Talos waits for it to be discovered before declaring the system volumes (`META`, `STATE`) missing and entering maintenance mode.
+This way disks which are enumerated late (SD cards, USB disks, some hardware RAID controllers and SAS HBAs) are not mistaken for a fresh machine.
+The wait is bounded: if the boot partition is not discovered within 30 seconds after the initial disk discovery completes, Talos proceeds without it.

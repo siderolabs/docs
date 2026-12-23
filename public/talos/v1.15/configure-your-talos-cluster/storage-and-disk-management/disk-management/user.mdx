@@ -2,7 +2,7 @@
 title: "User Volumes"
 description: "Configuring user volumes to allocate local storage for Kubernetes workloads."
 weight: 30
-canonical: https://docs.siderolabs.com/talos/v1.14/configure-your-talos-cluster/storage-and-disk-management/disk-management/user
+canonical: https://docs.siderolabs.com/talos/v1.15/configure-your-talos-cluster/storage-and-disk-management/disk-management/user
 ---
 
 import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
@@ -84,6 +84,58 @@ spec:
 
 Please note, the path inside the container can be different from the path on the host.
 
+## Set mount point ownership
+
+By default, the mount point of a user volume (`/var/mnt/<volume-name>`) is owned by `root:root` with mode `0o755`,
+so only workloads running as root can write to it.
+To let non-root workloads write to the volume (for example, pods using it as a `hostPath` mount), set the owner, group and mode of the mount point in the `mount` section:
+
+```yaml
+apiVersion: v1alpha1
+kind: UserVolumeConfig
+name: shared-data
+provisioning:
+  diskSelector:
+    match: disk.transport == 'nvme'
+  minSize: 10GB
+mount:
+  owner: 1000
+  group: 2000
+  mode: 0o2770
+```
+
+- `mount.owner` and `mount.group` are numeric user and group IDs, and both default to `0` (root).
+- `mount.mode` sets the permissions of the mount point and defaults to `0o755`.
+  It must be written in octal notation (`0o2770` or `02770`): an unprefixed number such as `2770` is rejected, as YAML would read it as decimal.
+  The setuid (`0o4000`), setgid (`0o2000`) and sticky (`0o1000`) bits are allowed.
+
+Workloads running as different users can share a volume through a common group.
+In the example above, the setgid bit in `0o2770` makes files created in the volume inherit group `2000`,
+so a pod only needs to run with that group as a supplemental group:
+
+```yaml
+kind: Pod
+spec:
+  securityContext:
+    runAsUser: 1001
+    supplementalGroups: [2000]
+  containers:
+    - name: app
+      volumeMounts:
+        - mountPath: /data
+          name: shared-data
+  volumes:
+    - name: shared-data
+      hostPath:
+        path: /var/mnt/shared-data
+```
+
+Only the mount point itself is changed, not the files and directories under it.
+The settings are supported by all user volume types, and a change is applied in place to a mounted volume, without unmounting it.
+
+> Note: Mount point ownership doesn't cover SELinux labels: if containers run with different SELinux categories,
+> files written by one container might still be unreadable by another.
+
 ## Remove user volumes
 
 Before removing a user volume, ensure that it is not mounted in any Kubernetes pod.
@@ -109,7 +161,7 @@ or from the `DiscoveredVolume` resource any time later.
 
 `UserVolumeConfig` includes an optional `volumeType` field that controls how a user volume is created and managed.
 If omitted, the system defaults to `partition`.
-Types `disk` and `directory` are advanced options with specific use cases. If unsure, use the default `partition` type.
+Types `disk`, `directory` and `tmpfs` are advanced options with specific use cases. If unsure, use the default `partition` type.
 
 ### `volumeType: partition` (default)
 
@@ -198,7 +250,33 @@ Characteristics and limitations of `directory` volumes:
 
 * No provisioning, filesystem operations, or encryption are performed.
 * Talos exposes the directory through a bind mount, so it appears as a mount at `/var/mnt/<metadata.name>` while remaining on the `EPHEMERAL` filesystem.
-* A `mount` block is not supported. The bind mount inherits mount attributes, including executable policy, from `EPHEMERAL`.
+* The `mount` block supports `secure`, `owner`, `group` and `mode`, but not `disableAccessTime`.
+  The bind mount is created with the secure options (`nosuid`, `nodev`, `noexec`) unless `mount.secure: false` is set.
 * This type provides minimal overhead but does not deliver filesystem-level isolation.
 * Storage capacity is limited by the host’s `EPHEMERAL` partition.
 * It is not suitable for workloads that require predictable or enforceable storage quotas.
+
+### `volumeType: tmpfs`
+
+A memory-backed volume, useful for scratch space which should never touch the disk, or should be wiped on every reboot.
+The volume is mounted at `/var/mnt/<volume-name>` like any other user volume, but it isn't provisioned on a disk.
+
+The size of the volume is set with `provisioning.maxSize`, either in bytes (e.g. `64MiB`) or in percents of the memory (e.g. `10%`), and it is required:
+
+```yaml
+apiVersion: v1alpha1
+kind: UserVolumeConfig
+name: scratch
+volumeType: tmpfs
+provisioning:
+  maxSize: 64MiB
+```
+
+Characteristics and limitations of `tmpfs` volumes:
+
+* The content of the volume is lost when the volume is unmounted: on reboot, or when the volume is removed from the configuration.
+* A size above 50% of the memory is reported as a configuration warning, as tmpfs memory is not freed by the OOM killer and can only be swapped out.
+  A size in bytes isn't checked against the memory size.
+* A change of `provisioning.maxSize` takes effect on the next mount of the volume, as remounting it would drop its content.
+* `provisioning.minSize`, `provisioning.grow`, `provisioning.diskSelector`, `filesystem`, `encryption`, `trim` and `scrub` are rejected.
+* The `mount` block is supported, including the [mount point ownership](#set-mount-point-ownership) settings.

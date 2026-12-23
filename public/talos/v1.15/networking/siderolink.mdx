@@ -1,7 +1,7 @@
 ---
 title: "SideroLink"
 description: "Point-to-point management overlay Wireguard network."
-canonical: https://docs.siderolabs.com/talos/v1.14/networking/siderolink
+canonical: https://docs.siderolabs.com/talos/v1.15/networking/siderolink
 ---
 
 import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
@@ -28,10 +28,25 @@ The SideroLink API URL format is: `https://siderolink.api/?jointoken=token&grpc_
 ## Connection flow
 
 1. Talos Linux generates an ephemeral Wireguard key.
-2. Talos Linux establishes a gRPC connection to the SideroLink API server, sending its Wireguard public key, join token, and other connection settings.
-3. If the join token is valid, the SideroLink API server responds with its Wireguard public key and two overlay IPv6 addresses: one for the machine and one for the SideroLink server.
+2. Talos Linux establishes a gRPC connection to the SideroLink API server, sending its Wireguard public key, join token, and other connection settings, including support for Wireguard pre-shared keys.
+3. If the join token is valid, the SideroLink API server responds with its Wireguard public key, an optional pre-shared key, and two overlay IPv6 addresses: one for the machine and one for the SideroLink server.
 4. Talos Linux configures the Wireguard interface with the received settings.
 5. Talos Linux monitors the Wireguard connection status and re-establishes the connection if necessary.
+
+### Pre-shared key
+
+If the SideroLink API server returns a pre-shared key, Talos Linux configures it on the SideroLink Wireguard peer.
+The pre-shared key adds a layer of symmetric encryption to the tunnel on top of the Wireguard key exchange, both with a kernel Wireguard interface and with Wireguard tunneled over gRPC.
+SideroLink API servers which don't support pre-shared keys don't return one, and the connection is established without it.
+No configuration is needed on the Talos side.
+
+With a kernel Wireguard interface, the `siderolink` link status shows whether the pre-shared key is set, without showing the key itself:
+
+```sh
+talosctl get links siderolink -o yaml
+```
+
+The `presharedKeyConfigured: true` field is set on the peer in `spec.wireguard.peers`.
 
 ## Operations with SideroLink
 
