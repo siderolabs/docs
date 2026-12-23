@@ -1,7 +1,7 @@
 ---
 title: "Ingress Firewall"
 description: "Learn to use Talos Linux Ingress Firewall to limit access to the host services."
-canonical: https://docs.siderolabs.com/talos/v1.14/networking/ingress-firewall
+canonical: https://docs.siderolabs.com/talos/v1.15/networking/ingress-firewall
 ---
 
 import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
@@ -48,7 +48,8 @@ With either `accept` or `block`, traffic is always allowed on the following netw
 
 In `block` mode:
 
-* ICMP and ICMPv6 traffic is also allowed with a rate limit of 5 packets per second
+* ICMPv6 Neighbor Discovery messages (router and neighbor solicitations and advertisements, and redirects) from the same link are always allowed
+* other ICMP and ICMPv6 traffic is also allowed with a rate limit of 5 packets per second
 * ICMP packet types timestamp-request, timestamp-reply, address-mask-request and address-mask-reply are blocked (CVE-1999-0524 mitigation)
 * traffic between Kubernetes pod/service subnets is allowed (for native routing CNIs)
 
@@ -288,6 +289,7 @@ table inet talos {
     ct state { established, related } accept
     ct state invalid drop
     meta l4proto icmp type { timestamp-request, timestamp-reply, address-mask-request, address-mask-reply } drop
+    ip6 hoplimit 255 icmpv6 type { nd-router-solicit, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert, nd-redirect } accept
     meta l4proto icmp limit rate 5/second accept
     meta l4proto ipv6-icmp limit rate 5/second accept
     ip saddr { 172.20.0.0/24 } tcp dport { 10250 }  accept
