@@ -104,7 +104,8 @@ Under the default `restricted` profile, that container needs the `CHOWN` capabil
 With SELinux workload categories enabled, the directory carries the preparing container's categories, so the application can't use it. In that case, the preparing container must use the `privileged` profile, whose files carry no categories.
 The application container then waits for it to succeed, as described in [Configure Startup Order](./configure-startup-order).
 
-**Example:** The following documents create `/data/app` for uid and gid 65534, and start `my-app` as that user once the directory is ready:
+**Example:** The following documents create `/data/app` for uid and gid 65534, and start `my-app` as that user once the directory is ready.
+They assume that an `ExistingVolumeConfig` or `ExternalVolumeConfig` document already declares the `data` volume:
 
 ```yaml
 apiVersion: v1alpha1
