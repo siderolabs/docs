@@ -17,8 +17,8 @@ A Talos Director deployment is one Talos Director control plane plus the hosts i
 | --- | --- | --- |
 | **Talos Director hosts** | On your servers | Run the virtual machines. Each host is Talos Linux 1.14.7 with the KVM hypervisor, QEMU, and libvirt, configured entirely by its machine configuration document. |
 | **Host agent** | On every host, as a Talos-managed container | Carries out instructions from the control plane: define and start virtual machines, attach disks and networks, move a running VM to another host, collect metrics, enforce firewall policy. The agent is declared in the host's machine configuration like any other Talos component, and upgrading it is a change of image digest with the guests left running. |
-| **Talos Director control plane** | In the Talos Director appliance: one virtual machine per data center, on a hypervisor outside the hosts it manages | The console, the API, the inventory of hosts and VMs, the scheduler, the High Availability decision logic, and conversion jobs. Keeps its own state. Operators and automation interact with this layer. |
-| **Omni** | In the same appliance, driven by the control plane | Sidero's Kubernetes management platform. Talos Director creates the virtual machines that become Kubernetes nodes, and drives Omni to form them into clusters and manage their lifecycle. See [Virtual machines and Kubernetes together](#virtual-machines-and-kubernetes-together). |
+| **Talos Director control plane** | In Sidero Cloud, hosted by Sidero Labs, or self-hosted in the Talos Director appliance: one virtual machine per data center, on a hypervisor outside the hosts it manages | The console, the API, the inventory of hosts and VMs, the scheduler, the High Availability decision logic, and conversion jobs. Keeps its own state. Operators and automation interact with this layer. |
+| **Omni** | Alongside the control plane, which drives it. In a self-hosted deployment, both are in the appliance | Sidero's Kubernetes management platform. Talos Director creates the virtual machines that become Kubernetes nodes, and drives Omni to form them into clusters and manage their lifecycle. See [Virtual machines and Kubernetes together](#virtual-machines-and-kubernetes-together). |
 
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 360}}}%%
@@ -30,7 +30,7 @@ flowchart BT
     pool[("<b>Shared storage</b><br/>NFS, or shared iSCSI or Fibre Channel LUNs")]
   end
 
-  cp["<b>Talos Director control plane</b><br/>console, API, scheduler, High Availability<br/>one per data center"]
+  cp["<b>Talos Director control plane</b><br/>console, API, scheduler, High Availability<br/>in Sidero Cloud or self-hosted"]
   omni["<b>Omni</b><br/>Kubernetes cluster lifecycle,<br/>driven by Talos Director"]
 
   h1 & h2 & h3 --- pool
@@ -59,7 +59,12 @@ Separately from the two management paths, a host-to-host channel carries live mi
 
 ## Deployment options
 
-Talos Director is self-hosted today. The control plane is the Talos Director appliance, one virtual machine per data center. It runs on a hypervisor you already operate, outside the hosts it manages, and is tested on KVM with BIOS firmware and Secure Boot off. Sidero Cloud is planned, in which Sidero Labs runs the control plane as a service and your hosts stay where they are. In both cases the virtual machines, their disks, and their network traffic stay on your hardware.
+The Talos Director control plane can run in two places:
+
+- **Sidero Cloud:** Sidero Labs runs the control plane as a service, and your hosts stay where they are. If Sidero Cloud is unavailable, your virtual machines keep running, and you can change their configuration again once it is back.
+- **Self-hosted:** You run the control plane as the Talos Director appliance, one virtual machine per data center. It runs on a hypervisor you already operate, outside the hosts it manages, and is tested on KVM with BIOS firmware and Secure Boot off.
+
+In both cases the virtual machines, their disks, and their network traffic stay on your hardware. See [pricing](https://www.siderolabs.com/pricing) for the options each edition includes.
 
 ## The host operating system
 
