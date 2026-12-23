@@ -257,6 +257,7 @@ Talos can now run OCI containers independently of Kubernetes.
 Containers are declared with [`ContainerConfig`](../reference/configuration/container/containerconfig) documents,
 managed through the `taloscontainers` containerd namespace, and their state is reported in `ContainerStatus` resources.
 The [interactive dashboard](../deploy-and-manage-workloads/interactive-dashboard) ships a new `Containers` tab.
+[How Talos Containers Work](../talos-containers/how-talos-containers-work) explains the model, and [Run Your First Talos Container](../talos-containers/run-your-first-talos-container) walks through a first container.
 
 ```yaml
 apiVersion: v1alpha1
@@ -314,6 +315,7 @@ A container depended on as `succeeded` must use the `on-failure` or `never` rest
 
 `lifecycle.stopTimeout` sets how long a container gets to exit after `SIGTERM` before it is killed (10s by default, at most 4m).
 On shutdown, reboot and upgrade, containers are stopped in the reverse order of their dependencies.
+See [Configure Startup Order](../talos-containers/configure-startup-order).
 
 ### Health checks
 
@@ -326,6 +328,7 @@ and `degraded` after `failureThreshold` (3 by default) consecutive failures, rep
 A failing check never stops or restarts the container.
 A container depended on by `lifecycle.dependsOn.containers` counts as ready once its health check passes, instead of after staying up for a fixed stability window.
 Changing the health check takes effect without restarting the container.
+See [Define when a container is ready](../talos-containers/configure-startup-order#define-when-a-container-is-ready).
 
 ### Storage and devices
 
@@ -335,6 +338,7 @@ Changing the health check takes effect without restarting the container.
 [`ExternalVolumeConfig`](../reference/configuration/block/externalvolumeconfig) or
 [`InlineDataVolumeConfig`](../reference/configuration/block/inlinedatavolumeconfig) by name (see [Storage subsystem](#storage-subsystem)).
 `devices.rawVolume` hands a [`RawVolumeConfig`](../reference/configuration/block/rawvolumeconfig) to a single container as a block device, without the `privileged` profile.
+See [Add Storage and Configuration Files](../talos-containers/add-storage-and-configuration-files).
 
 ### Security and resources
 
@@ -345,6 +349,8 @@ When SELinux is enabled, Talos Containers use a dedicated SELinux domain; the `p
 * `security.seccompProfile.type` selects the `default` seccomp profile, `unconfined`, or a `localhost` profile declared by a [`SeccompProfileConfig`](../reference/configuration/cri/seccompprofileconfig) document.
 * `runAs` sets the user and group, and an image declaring a non-numeric `USER` is rejected unless `runAs` overrides it.
 * `resources.limits` caps the CPU, memory and swap of a container; see [Workload resource management](#workload-resource-management) for the aggregate memory, CPU and PID limits of all containers.
+
+See [Configure Security](../talos-containers/configure-security) and [Configure Resource Limits](../talos-containers/configure-resource-limits).
 
 ### Changes from 1.14
 
@@ -358,6 +364,8 @@ Configurations written for it keep working, with these changes:
 * The mounts of the `ContainerSpec` resource no longer carry `volumeID`; the resolved volume ID is reported on `ContainerMountStatus`.
 * The open file limit (`RLIMIT_NOFILE`) of the containers is now 1048576, instead of the containerd default of 1024.
 * The image entrypoint and arguments are now merged correctly when a config patch is applied, and containers running as a non-root user get their added capabilities.
+
+To check status and fix failures, see [Inspect and Troubleshoot Talos Containers](../talos-containers/inspect-and-troubleshoot-talos-containers).
 
 ## Talos Hypervisor
 
