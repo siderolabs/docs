@@ -13,16 +13,16 @@ A virtual machine (VM) in Talos Director runs on a [host](/director/compute/host
 
 Navigate to **Compute** > **Virtual Machines** > **All VMs** (`/vms`) to see every VM across all clusters in one table.
 
-![The Virtual Machines view](./images/virtual-machines-list.png)
-
 ### Columns
 
-The table shows the following columns by default.
+The table shows the following columns. **Guest Status**, **Allocated Space**, **Consumed Space**, and **Hostname** are hidden by default.
 
 | **Column** | **Description** |
 | --- | --- |
 | **Name** | The VM name. Click it to open the VM detail screen. |
+| **Cluster** | The cluster the VM belongs to. |
 | **Host** | The host the VM is running on. |
+| **Ownership** | Whether the VM is a Kubernetes node, and of which cluster. |
 | **Power State** | Whether the VM is running, for example `PoweredOn` or `PoweredOff`. |
 | **Guest Status** | What the guest agent inside the VM reports, for example `Running`. `No Agent` means no guest agent is installed or connected. |
 | **CPU** | The number of vCPUs allocated to the VM. |
@@ -46,9 +46,11 @@ Select **Columns** to show more of the available columns.
 
 ### Row actions
 
-The **Actions** menu on each row offers **Power On**, **Shutdown (Graceful)**, **Force Off**, **Reboot**, **Move to Folder**, **Clone VM**, and **View Details**.
+The **Actions** menu on each row shows the power actions that fit the VM's current state: **Power On**, **Shutdown (guest)**, **Restart (guest)**, **Force Off**, and **Reset**. It also offers **View Details**, **Test connectivity from this VM**, **Migrate VM**, **Migrate Storage**, and **Clone VM**. A VM whose creation failed also shows **Delete**, and **Retry create** when the creation can be retried.
 
-**Shutdown (Graceful)** asks the guest operating system to shut down. **Force Off** cuts power immediately, the equivalent of pulling the plug, and can lose data the guest has not written to disk.
+**Shutdown (guest)** and **Restart (guest)** ask the guest operating system to shut down or restart, so the guest must respond. If the guest ignores a shutdown, the VM stays on. **Force Off** cuts power immediately, the equivalent of pulling the plug, and can lose data the guest has not written to disk. **Reset** restarts the VM's virtual hardware without telling the guest, and can lose data the same way.
+
+**Migrate VM** moves the VM to another host, and **Migrate Storage** moves its disks to another storage pool. Live migration doesn't need shared storage: when the destination host doesn't share the VM's storage, Talos Director copies the disks. See [Live-Migrate a Virtual Machine](/director/compute/live-migrate-a-virtual-machine) and [Move a Virtual Machine's Disks](/director/compute/move-a-virtual-machines-disks).
 
 ## Create a virtual machine
 
@@ -100,11 +102,13 @@ Guests can scale to 1,024 vCPUs and to memory beyond 1 TiB. A VM can also be cre
 
 Select **Create Virtual Machine** to create the VM.
 
+The form accepts up to 256 vCPUs. Through the API, a VM can have up to 512 vCPUs and 4 TiB of memory. A VM on the legacy `pc-i440fx` machine type is limited to 255 vCPUs.
+
 ## The VM detail screen
 
-Click a VM name to open its detail screen. The header shows the VM's power state, with **Power On** and **Shutdown** buttons and an **Actions** menu that covers the rest of the VM's operations, including opening the console, editing settings, renaming, migrating the VM or its storage to another host or pool, mounting an ISO, creating a template, and cloning.
+Click a VM name to open its detail screen. The header shows the VM's power state, with **Power On** and **Shutdown (guest)** buttons and an **Actions** menu that covers the rest of the VM's operations, including opening the VNC or serial console, the power actions, editing settings, renaming, migrating the VM or its storage to another host or pool, mounting an ISO, creating a template, cloning, capturing network traffic, and deleting the VM.
 
-![The VM detail screen](./images/virtual-machine-detail.png)
+The tabs are grouped: **Overview**, **Hardware** (**Drives**, **Network**, **CPU**, and **PCI devices**), **Configuration** (**Config** and **Customization**), **Observability** (**Metrics**, **Firewall Activity**, **Alerts**, **Events**, and **Logs**), **Protection** (**Snapshots**, **Replication**, and **Backups**), and **Permissions**. The **Replication** tab is shown only when ZFS replication is available.
 
 ### Overview
 
@@ -138,18 +142,26 @@ Scheduling quality of service, CPU reservations and limits, NUMA topology, and d
 
 Capture the VM's disk state at a point in time. Snapshots layer on top of each other, and reverting to one discards every change made after it. See [Manage Virtual Machine Snapshots](/director/compute/manage-virtual-machine-snapshots) for how to take, revert to, and delete a snapshot.
 
+### Replication
+
+Replication of the VM's disks to another host, on ZFS storage. When the VM's host is unreachable, a replicated VM can be failed over from this tab.
+
 ### Backups
 
-The VM's backup jobs. Select **Create backup** to set one up, or **View all** to open the full list of backup jobs. See [Back Up and Restore a Virtual Machine](/director/compute/back-up-and-restore-a-virtual-machine) for how to set up backups and restore a VM.
+The VM's backup jobs and its protection schedule. Select **Create backup** to back up the VM now, **Manage schedule** to back it up on a recurring schedule, or **View all** to open the full list of backup jobs. See [Back Up and Restore a Virtual Machine](/director/compute/back-up-and-restore-a-virtual-machine) for how to set up backups and restore a VM.
 
 ### CPU
 
-The CPU profile the VM uses, the CPU model it presents to the guest, and how many hosts in the cluster can run it. A VM can only live-migrate to a host whose CPU supports that profile.
+The CPU profile the VM uses, the CPU model it presents to the guest, and how many hosts in the cluster can run it. A VM can only live-migrate to a host whose CPU supports that profile. A VM whose profile is pinned to the host CPU can't live-migrate unless the profile is marked migratable.
+
+### PCI devices
+
+Host PCI devices passed through to the VM, such as GPUs. Select **Attach devices** to choose from the functions on the VM's host that are ready for passthrough: whole functions bound to vfio-pci, and virtual functions with a vGPU type set. Attach and detach devices while the VM is powered off. Every function in the same IOMMU group is attached or detached together. A VM that holds a passed-through device stays on its host and can't live-migrate.
 
 ### Customization
 
-Guest customization applied to the VM. Select **Apply customization…** to set the hostname, network, SSH keys, and similar settings through cloud-init or cloudbase-init.
+Guest customization applied to the VM. Select **Apply customization…** to set the hostname, network, SSH keys, and similar settings through cloud-init or cloudbase-init. The VM must be powered off before customization can be applied.
 
 ## Import from VMware
 
-**Compute** > **Virtual Machines** > **Import** brings existing VMs over from VMware vCenter and converts them to run on Talos Director. See [Migrate from VMware](/director/compute/migrate-from-vmware).
+Navigate to **Services** > **Conversions** > **Conversion Jobs** and select **New Conversion** to bring existing VMs over from VMware vCenter and convert them to run on Talos Director. See [Migrate from VMware](/director/compute/migrate-from-vmware).
