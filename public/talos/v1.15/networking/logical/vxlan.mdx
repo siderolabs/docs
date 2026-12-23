@@ -1,0 +1,75 @@
+---
+title: "VXLAN"
+description: "Learn how to configure VXLAN (Virtual eXtensible LAN) links."
+canonical: https://docs.siderolabs.com/talos/v1.15/networking/logical/vxlan
+---
+
+import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
+
+<VersionWarningBanner />
+
+A VXLAN (Virtual eXtensible LAN) link is a tunnel interface which carries Layer 2 Ethernet frames over an IP network, encapsulated in UDP packets.
+VXLAN is commonly used to stretch a Layer 2 segment across Layer 3 boundaries, for example to build overlay networks between hosts in different subnets.
+Each VXLAN segment is identified by a 24-bit VXLAN network identifier (VNI).
+
+A VXLAN link is created on top of a parent interface, which is used as the physical device for the tunnel endpoint.
+
+## Configuration
+
+To configure a VXLAN link in Talos Linux, create a [VXLANConfig](../../reference/configuration/network/vxlanconfig) document like:
+
+```yaml
+apiVersion: v1alpha1
+kind: VXLANConfig
+name: vxlan100
+id: 100
+parent: eth0
+local: 10.255.0.1
+port: 4789
+learning: false
+up: true
+addresses:
+    - address: 192.168.100.1/24
+```
+
+In this example, a VXLAN link named `vxlan100` with VNI `100` is created on top of the interface `eth0`, and the address `192.168.100.1/24` is assigned to it.
+The name of the VXLAN link can be customized as needed.
+
+The `id` field is required and specifies the VNI, from `1` to `16777215`.
+
+The `parent` field is required and specifies the underlying physical or logical interface used for the tunnel endpoint.
+[Link aliases](./../configuration/aliases) can be used here as well.
+
+The `local` field specifies the source IP address (IPv4 or IPv6) of the outgoing VXLAN packets.
+Alternatively, the `group` field specifies a multicast group (IPv4 or IPv6) to join for the tunnel, which is used to reach the other tunnel endpoints.
+Only one of `local` and `group` can be set.
+
+The `port` field specifies the destination UDP port for the VXLAN traffic, and defaults to `4789`.
+
+The `learning` field controls whether the link learns the hardware (MAC) addresses of the remote hosts from the received packets, and defaults to `true`.
+
+The VXLAN link gets a hardware address assigned by the kernel.
+To set a fixed one, use the `hardwareAddr` field.
+
+Changing any of the VXLAN settings (`id`, `local`, `group`, `port`, `learning`) or the `parent` re-creates the VXLAN link, as these settings can't be changed on an existing link.
+
+VXLAN encapsulation adds overhead to each packet (50 bytes over IPv4, 70 bytes over IPv6), so make sure the MTU of the parent interface leaves room for it, or set a lower MTU on the VXLAN link with the `mtu` field.
+
+Addresses and routes can be configured in the same document as shown in [static link configuration](./../configuration/static).
+DHCP can be enabled on the VXLAN link as shown in [dynamic link configuration](./../configuration/dynamic).
+
+## Verification
+
+To check the VXLAN link, run:
+
+```bash
+talosctl get links vxlan100 -o yaml
+```
+
+The link is reported with `kind: vxlan`, and the VXLAN settings (VNI, local or group address and port) are reported under `vxlan`.
+
+To check the addresses assigned to the link, run:
+
+```bash
+talosctl get addresses
+```

@@ -1,0 +1,87 @@
+---
+title: "LLDP Neighbor Discovery"
+description: "Discover the switches and ports Talos physical interfaces are connected to with LLDP."
+canonical: https://docs.siderolabs.com/talos/v1.15/networking/lldp
+---
+
+import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
+
+<VersionWarningBanner />
+
+Starting with Talos 1.15, Talos listens for Link Layer Discovery Protocol (LLDP) advertisements on physical Ethernet interfaces.
+It reports the neighbors it hears, usually the switch ports the node is cabled to, through the `LLDPNeighborStatus` resource.
+This helps you map interfaces to switch ports and check cabling and VLAN assignments without logging in to the switch.
+
+## How it works
+
+LLDP discovery is always on, and there is no machine configuration for it.
+Talos listens on every physical Ethernet link whose operational state is `up` (or `unknown`), whether or not the link is configured.
+Bonds, bridges, VLANs and other virtual links are skipped: neighbors appear on the physical links that make them up, such as the members of a bond.
+
+The listener only receives.
+Talos doesn't send LLDP advertisements of its own, so switches don't see Talos nodes as LLDP neighbors.
+If you need nodes to advertise themselves, install the `lldpd` [system extension](../build-and-extend-talos/custom-images-and-development/system-extensions).
+
+Talos keeps each neighbor for as long as the time to live (TTL) in its last advertisement.
+A neighbor that re-advertises stays listed; one that stops is removed once its TTL expires.
+A neighbor that sends a shutdown advertisement (TTL of zero) is removed immediately, and all neighbors on a link are dropped when the link goes down.
+
+## Viewing neighbors
+
+Talos creates one `LLDPNeighborStatus` resource per link that has at least one neighbor, named after the link.
+Links with no neighbors have no resource.
+List them with the `lldp` alias:
+
+```bash
+talosctl get lldp
+```
+
+```text
+NODE         NAMESPACE   TYPE                 ID       VERSION
+172.20.0.2   network     LLDPNeighborStatus   enp1s0   1
+172.20.0.2   network     LLDPNeighborStatus   enp2s0   1
+```
+
+To see the neighbor details for a link, use YAML output:
+
+```bash
+talosctl get lldp enp1s0 -o yaml
+```
+
+```yaml
+spec:
+    neighbors:
+        - chassisID: 0c:42:a1:5e:7f:00
+          systemName: leaf-01
+          systemDescription: Switch OS 4.30.1
+          portID: Ethernet12
+          portDescription: server-01 port 1
+          managementAddresses:
+            - 10.0.0.2
+          vlans:
+            - id: 100
+              name: servers
+            - id: 200
+```
+
+Each entry in `neighbors` describes one neighbor and contains:
+
+| Field | Description |
+| --- | --- |
+| `chassisID` | Chassis ID of the neighbor. MAC addresses and IP addresses are shown in their usual notation, other ID types as text. |
+| `portID` | ID of the neighbor port this link connects to, shown in the same way as `chassisID`. |
+| `systemName` | System name of the neighbor, usually its hostname. |
+| `systemDescription` | System description, usually the vendor, model and software version. |
+| `portDescription` | Description of the neighbor port. |
+| `managementAddresses` | IPv4 and IPv6 management addresses advertised by the neighbor. |
+| `vlans` | VLANs from the IEEE 802.1 port VLAN ID and VLAN name TLVs, with the VLAN `name` when the neighbor advertises one. |
+
+Only `chassisID` and `portID` are always present; the other fields appear only when the neighbor advertises them.
+A link lists several neighbors when more than one device advertises on the same segment.
+
+## Limitations
+
+- Only the fields listed above are decoded.
+  Other TLVs, including system capabilities and other organization-specific TLVs, are ignored.
+- Text values that are not valid, printable UTF-8 are shown as empty, and management addresses other than IPv4 and IPv6 are omitted.
+- LLDP discovery doesn't run when Talos runs in a container, such as clusters created with `talosctl cluster create docker`.

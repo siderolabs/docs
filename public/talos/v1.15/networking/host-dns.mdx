@@ -1,7 +1,7 @@
 ---
 title: "Host DNS"
 description: "How to configure Talos host DNS caching server."
-canonical: https://docs.siderolabs.com/talos/v1.14/networking/host-dns
+canonical: https://docs.siderolabs.com/talos/v1.15/networking/host-dns
 ---
 
 import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
@@ -65,6 +65,30 @@ Logs of the host DNS resolver can be queried with:
 ```shell
 talosctl logs dns-resolve-cache
 ```
+
+### Log level
+
+By default, the host DNS resolver logs at the `debug` level, which includes every DNS request and response.
+On busy nodes this can be very verbose, so the log level can be raised with the `hostDNS.logLevel` field of the [`ResolverConfig`](../reference/configuration/network/resolverconfig) document:
+
+```yaml
+apiVersion: v1alpha1
+kind: ResolverConfig
+hostDNS:
+  enabled: true
+  logLevel: info
+```
+
+Supported values are `debug` (the default), `info`, `warn` and `error`:
+
+* `info` stops logging individual DNS requests and responses, but keeps informational messages;
+* `warn` additionally drops informational messages, and logs only problems, such as failed requests to an upstream server;
+* `error` logs only errors.
+
+The new log level takes effect immediately, without a reboot.
+`logLevel` can only be set when `hostDNS.enabled` is `true`.
+
+> Note: the log level can only be configured in the `ResolverConfig` document; it is not available in the deprecated v1alpha1 `.machine.features.hostDNS` section.
 
 Upstream server status can be observed with:
 

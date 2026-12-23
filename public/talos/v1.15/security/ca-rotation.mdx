@@ -1,7 +1,7 @@
 ---
 title: "CA Rotation"
 description: "How to rotate the Talos API, Kubernetes API, and etcd root certificate authorities."
-canonical: https://docs.siderolabs.com/talos/v1.14/security/ca-rotation
+canonical: https://docs.siderolabs.com/talos/v1.15/security/ca-rotation
 ---
 
 import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
@@ -63,7 +63,7 @@ Before any rotation, check that:
 - you have the `secrets.yaml` file, if you generate machine configurations from one. The last step of each procedure copies the new CA into it, so that the machine configurations you generate later use the new CA.
 - for the Talos API CA, you have noted who else uses the Talos API and with which role. Each of them needs a new `talosconfig` after the rotation, and Talos keeps no record of the `talosconfig` files it has issued.
 - for the Kubernetes API CA, if you rotate it manually or use a `secrets.yaml` file, the machine configuration has a [`KubeAPIServerCAConfig`](../reference/configuration/kubernetes/kubeapiservercaconfig) document. Machine configurations generated for Talos 1.14 or later include it. A configuration that still uses the deprecated `.cluster.ca` section has to move to the `KubeAPIServerCAConfig` document first.
-- for the etcd CA, the machine configuration of the control plane nodes has an [`EtcdCAConfig`](../reference/configuration/etcd/etcdcaconfig) document. Machine configurations generated for Talos 1.15 include it. A configuration that still uses the deprecated `.cluster.etcd` section has to move to the `EtcdCAConfig` and [`EtcdMemberConfig`](../reference/configuration/etcd/etcdmemberconfig) documents first.
+- for the etcd CA, every control plane node runs Talos 1.15 or later, and its machine configuration has an [`EtcdCAConfig`](../reference/configuration/etcd/etcdcaconfig) document. Machine configurations generated for Talos 1.15 include it. A configuration that still uses the deprecated `.cluster.etcd` section has to move to the `EtcdCAConfig` and [`EtcdMemberConfig`](../reference/configuration/etcd/etcdmemberconfig) documents first.
 
 ## Rotate a CA with talosctl
 
@@ -152,6 +152,12 @@ Run the following steps to rotate the Kubernetes API CA:
 5. Restart the workloads that connect to the Kubernetes API, as described in [Update the clients of the Kubernetes API](#update-the-clients-of-the-kubernetes-api).
 
 ### Rotate the etcd CA with talosctl
+
+<Note>
+etcd CA rotation requires Talos 1.15 or later, and the etcd configuration in the `EtcdCAConfig` and [`EtcdMemberConfig`](../reference/configuration/etcd/etcdmemberconfig) documents introduced in Talos 1.15.
+The deprecated `.cluster.etcd` section of the `v1alpha1` document isn't supported: on such a node, `talosctl rotate-ca --etcd` stops with `etcd CA rotation requires the EtcdCAConfig machine configuration document`.
+Machine configurations generated for Talos 1.15 use the new documents; for an older machine configuration, see the [configuration document map](../reference/configuration/document-map) for the fields to move.
+</Note>
 
 Run the following steps to rotate the etcd CA:
 
@@ -365,6 +371,12 @@ Run the following steps to rotate the Kubernetes API CA:
 7. Restart the workloads that connect to the Kubernetes API, as described in [Update the clients of the Kubernetes API](#update-the-clients-of-the-kubernetes-api).
 
 ### Rotate the etcd CA manually
+
+<Note>
+etcd CA rotation requires Talos 1.15 or later, and the etcd configuration in the `EtcdCAConfig` and [`EtcdMemberConfig`](../reference/configuration/etcd/etcdmemberconfig) documents introduced in Talos 1.15.
+The deprecated `.cluster.etcd` section of the `v1alpha1` document isn't supported, as it has no accepted CAs.
+Machine configurations generated for Talos 1.15 use the new documents; for an older machine configuration, see the [configuration document map](../reference/configuration/document-map) for the fields to move.
+</Note>
 
 The etcd CA is set in the [`EtcdCAConfig`](../reference/configuration/etcd/etcdcaconfig) document, which only control plane nodes have.
 Adding or removing an accepted CA restarts etcd and `kube-apiserver` on the node, so patch one control plane node at a time, and wait until `talosctl etcd status` lists every member before patching the next node.

@@ -1,7 +1,7 @@
 ---
 title: "Ethernet Configuration"
 description: "How to configure Ethernet network link settings."
-canonical: https://docs.siderolabs.com/talos/v1.14/networking/advanced/ethernet-config
+canonical: https://docs.siderolabs.com/talos/v1.15/networking/advanced/ethernet-config
 ---
 
 import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
@@ -110,7 +110,57 @@ features:
 
 For rings and channels configuration, values can be increased if they do not exceed the maximum supported by the network card (the maximum values are reported in the status with `-max` suffix).
 
-The following sections cover Wake-on-LAN and flow control, which have their own fields in the document.
+The following sections cover matching links with a selector, Wake-on-LAN and flow control.
+
+### Configure links matching a selector
+
+By default, the `name` field is the name or [alias](../configuration/aliases) of the single link to configure.
+To apply the same settings to several links, set the `selector` field to a CEL expression.
+The document then applies to every physical link the expression matches, and `name` is only a descriptive name of the config.
+
+For example, to enable `tx-nocache-copy` on all links using the `virtio_net` driver:
+
+```yaml
+apiVersion: v1alpha1
+kind: EthernetConfig
+name: virtio-features
+selector:
+  match: link.driver == "virtio_net"
+features:
+  tx-nocache-copy: true
+```
+
+The expression is evaluated against the spec of each physical link's `LinkStatus` resource (`talosctl get linkstatus <link> -o yaml`), available as the `link` variable.
+It uses the same environment as [link alias](../configuration/aliases) selectors: fields use their snake_case names (for example, `link.driver`, `link.vendor_id`, `link.bus_path`),
+and the `mac()` and `glob()` helpers are available, as in `glob("00:1a:2b:*", mac(link.permanent_addr))`.
+Logical links, like bonds, bridges and VLANs, are never matched by a selector.
+
+When several `EthernetConfig` documents match the same link, their settings are merged in this order, later ones overriding earlier ones:
+
+1. documents matching the link with a selector, in no particular order;
+2. documents matching the link by its alias;
+3. documents matching the link by its exact name.
+
+Settings are merged one by one: a setting that a later document doesn't set keeps its value from an earlier document, and `features` are merged feature by feature.
+A later document that sets `wakeOnLan` replaces the list as a whole.
+This lets you set common defaults with a selector and override them for a specific link by name:
+
+```yaml
+apiVersion: v1alpha1
+kind: EthernetConfig
+name: all-virtio
+selector:
+  match: link.driver == "virtio_net"
+features:
+  tx-nocache-copy: true
+  tx-tcp-segmentation: false
+---
+apiVersion: v1alpha1
+kind: EthernetConfig
+name: enp0s2
+features:
+  tx-tcp-segmentation: true # overrides the selector for this link only
+```
 
 ### Enable Wake-on-LAN support
 

@@ -4,6 +4,39 @@ description: "Product updates and announcements"
 rss: true
 ---
 
+<Update label="v1.14.9" tags={["Talos"]}>
+  [Release notes →](https://github.com/siderolabs/talos/releases/tag/v1.14.9)
+
+  ### CRI Waits for the TPM Lock
+
+  The container runtime (CRI), and with it the kubelet and all pods, now starts only after the TPM is locked (PCR 11 is extended with the `start-the-world` phase).
+  The TPM is locked once `STATE`, `EPHEMERAL` and every volume encrypted with a TPM key are ready; this also applies to nodes without a TPM.
+  For `STATE`, Talos also waits until its key slots are synced with the machine configuration.
+  If such a volume never becomes ready (e.g. its disk selector matches no disk), the kubelet doesn't start: Talos logs a warning every 5 minutes listing the volumes it is waiting for,
+  and `talosctl service cri` shows that it is waiting for the TPM to be locked.
+  Fix or remove the volume configuration to let the node proceed.
+  The new `PCRLockStatus` resource (`talosctl get pcrlockstatus`) is present once the TPM is locked.
+
+  ### Component Updates
+
+  Linux: 6.18.70
+  runc: 1.5.4
+  etcd: 3.7.5
+
+  Talos is built with Go 1.26.12.
+</Update>
+
+<Update label="v1.13.14" tags={["Talos"]}>
+  [Release notes →](https://github.com/siderolabs/talos/releases/tag/v1.13.14)
+
+  ### Component Updates
+
+  Linux: 6.18.68
+  runc: 1.4.4
+
+  Talos is built with Go 1.26.12
+</Update>
+
 <Update label="v1.1.5" tags={["Discovery Service"]}>
   [Release notes →](https://github.com/siderolabs/discovery-service/releases/tag/v1.1.5)
 

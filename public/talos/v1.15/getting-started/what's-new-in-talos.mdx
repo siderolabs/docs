@@ -82,6 +82,21 @@ content: |
 
 Snapshots already broken by an earlier crash are not repaired: remove the affected image (e.g. `talosctl image rm`) so that it is pulled again.
 
+### CRI waits for the TPM lock
+
+The container runtime (CRI), and with it the kubelet and all pods, now starts only after the TPM is locked (PCR 11 is extended with the `start-the-world` phase),
+so that no workload runs while the TPM-sealed [disk encryption](../configure-your-talos-cluster/storage-and-disk-management/disk-encryption) keys can still be unsealed.
+The same change is included in Talos 1.14.9.
+
+The TPM is locked once `STATE`, `EPHEMERAL` and every volume encrypted with a TPM key are ready, and the key slots of `STATE` are synced with the machine configuration.
+This also applies to nodes without a TPM.
+
+If such a volume never becomes ready (e.g. its disk selector matches no disk), the kubelet doesn't start.
+Talos logs a warning every 5 minutes listing the volumes it is waiting for, and `talosctl service cri` shows that it is waiting for the TPM to be locked.
+Fix or remove the volume configuration to let the node proceed.
+
+The new `PCRLockStatus` resource (`talosctl get pcrlockstatus`) is present once the TPM is locked.
+
 ### Extension service configuration
 
 [`ExtensionServiceConfig`](../reference/configuration/extensions/extensionserviceconfig) mount paths must now be absolute and clean (no `.`, `..`, repeated or trailing slashes),
@@ -146,13 +161,30 @@ A resource which has nothing left to read once redacted (for example, the Kubern
 
 More resource types are now marked sensitive, as they carry the extra arguments, the environment variables and
 the manifests of the machine configuration verbatim: `StaticPod`, `Manifest`, `ExtraManifestsConfig`,
-`ControllerManagerConfig`, `SchedulerConfig`, `AdmissionControlConfig`, `ContainerSpec`,
-`ContainerInstanceSpec`, `Environment`, `MetaKey`, `UniqueMachineToken`, `PlatformConfig` and `BGPInstanceConfigs`.
+`BootstrapManifestsConfig`, `ControllerManagerConfig`, `SchedulerConfig`, `AdmissionControlConfig`, `ContainerSpec`,
+`ContainerInstanceSpec`, `Environment`, `MetaKey`, `UniqueMachineToken`, `PlatformConfig`, `ProbeSpec` and `BGPInstanceConfigs`.
 All of them support redaction, so they stay readable with any role, but a client which doesn't ask for redaction
 (including a `talosctl` older than this release) needs the `os:admin` role to read them.
 
+`CertSAN`, `NodeLabelSpec` and `NodeTaintSpec` are no longer marked sensitive, as their values are visible elsewhere anyway,
+so they are served in full with any role.
+
 The `TimeService/TimeCheck` API (`talosctl time --check`) is no longer available to the `os:reader` role, as it allows querying arbitrary time servers from the node.
 The `TimeService/Time` API (querying the configured time server) is still available to `os:reader`.
+
+### Extra manifest URL credentials
+
+Credentials in the URLs of extra manifests ([`KubeExternalManifestConfig`](../reference/configuration/kubernetes/kubeexternalmanifestconfig),
+`.cluster.extraManifests` and `.cluster.externalCloudProvider.manifests`) are now redacted in the logs and for clients with the `os:reader` role:
+the user info is replaced as a whole, and the query parameters keep their names but lose their values.
+Pass the credentials for a manifest download in the headers instead of the URL whenever possible.
+
+The manifests of `.cluster.extraManifests` and `.cluster.externalCloudProvider.manifests` are named after their URL, and now the redacted URL is used.
+On upgrade, a manifest with a user info or a query string in its URL gets a new name, and a new `Manifests.kubernetes.talos.dev` resource ID.
+
+Command line arguments (`extraArgs`, container `entrypoint` and `args`, static pod `command` and `args`) are not treated as secrets,
+as the command line of every process can be read with the `os:reader` role (`talosctl processes`).
+Pass secrets with environment variables or in files instead.
 
 ### BGP route metric
 
@@ -225,6 +257,7 @@ Talos can now run OCI containers independently of Kubernetes.
 Containers are declared with [`ContainerConfig`](../reference/configuration/container/containerconfig) documents,
 managed through the `taloscontainers` containerd namespace, and their state is reported in `ContainerStatus` resources.
 The [interactive dashboard](../deploy-and-manage-workloads/interactive-dashboard) ships a new `Containers` tab.
+[How Talos Containers Work](../talos-containers/how-talos-containers-work) explains the model, and [Run Your First Talos Container](../talos-containers/run-your-first-talos-container) walks through a first container.
 
 ```yaml
 apiVersion: v1alpha1
@@ -282,6 +315,7 @@ A container depended on as `succeeded` must use the `on-failure` or `never` rest
 
 `lifecycle.stopTimeout` sets how long a container gets to exit after `SIGTERM` before it is killed (10s by default, at most 4m).
 On shutdown, reboot and upgrade, containers are stopped in the reverse order of their dependencies.
+See [Configure Startup Order](../talos-containers/configure-startup-order).
 
 ### Health checks
 
@@ -294,6 +328,7 @@ and `degraded` after `failureThreshold` (3 by default) consecutive failures, rep
 A failing check never stops or restarts the container.
 A container depended on by `lifecycle.dependsOn.containers` counts as ready once its health check passes, instead of after staying up for a fixed stability window.
 Changing the health check takes effect without restarting the container.
+See [Define when a container is ready](../talos-containers/configure-startup-order#define-when-a-container-is-ready).
 
 ### Storage and devices
 
@@ -303,6 +338,7 @@ Changing the health check takes effect without restarting the container.
 [`ExternalVolumeConfig`](../reference/configuration/block/externalvolumeconfig) or
 [`InlineDataVolumeConfig`](../reference/configuration/block/inlinedatavolumeconfig) by name (see [Storage subsystem](#storage-subsystem)).
 `devices.rawVolume` hands a [`RawVolumeConfig`](../reference/configuration/block/rawvolumeconfig) to a single container as a block device, without the `privileged` profile.
+See [Add Storage and Configuration Files](../talos-containers/add-storage-and-configuration-files).
 
 ### Security and resources
 
@@ -314,6 +350,8 @@ When SELinux is enabled, Talos Containers use a dedicated SELinux domain; the `p
 * `runAs` sets the user and group, and an image declaring a non-numeric `USER` is rejected unless `runAs` overrides it.
 * `resources.limits` caps the CPU, memory and swap of a container; see [Workload resource management](#workload-resource-management) for the aggregate memory, CPU and PID limits of all containers.
 
+See [Configure Security](../talos-containers/configure-security) and [Configure Resource Limits](../talos-containers/configure-resource-limits).
+
 ### Changes from 1.14
 
 Talos 1.14 shipped an early version of `ContainerConfig`.
@@ -324,7 +362,10 @@ Configurations written for it keep working, with these changes:
 * `dependsOn.containers` is now enforced.
 * An image declaring a non-numeric `USER` is rejected instead of running as root.
 * The mounts of the `ContainerSpec` resource no longer carry `volumeID`; the resolved volume ID is reported on `ContainerMountStatus`.
+* The open file limit (`RLIMIT_NOFILE`) of the containers is now 1048576, instead of the containerd default of 1024.
 * The image entrypoint and arguments are now merged correctly when a config patch is applied, and containers running as a non-root user get their added capabilities.
+
+To check status and fix failures, see [Inspect and Troubleshoot Talos Containers](../talos-containers/inspect-and-troubleshoot-talos-containers).
 
 ## Talos Hypervisor
 
@@ -388,6 +429,7 @@ cpu:
 
 Profiles are validated structurally only: Talos does not check that the host CPU supports the model, nor guarantee migration compatibility.
 Profile changes are not applied to running guests; they take effect on the next deliberate stop and start of the virtual machine.
+Until then, the `VirtualMachineStatus` resource reports `restartPending: true`.
 Hardware profiles are currently available only on amd64.
 
 The emulated HPET is hidden from guests by default, as it keeps QEMU's main thread waking at the guest's tick rate on idle guests.
@@ -421,6 +463,18 @@ and re-declaring the same virtual machine and disk names in the same pool reatta
 Disks only grow: raising `size` grows the volume the next time no virtual machine has it open, and a smaller `size` is reported and ignored.
 
 On a `cdrom`, `provision.blank` gives an empty drive with no volume and no `pool`.
+
+### Storage pool volumes
+
+As Talos never deletes the volumes of virtual machines on its own, the new `talosctl hypervisor storage-pool` commands list and delete the volumes of a storage pool:
+
+```bash
+talosctl hypervisor storage-pool list <pool-id>
+talosctl hypervisor storage-pool delete <pool-id> <name>
+```
+
+A volume which is still in use is not deleted.
+Deleting a volume requires the `os:admin` role, while listing is also available to the `os:operator` and `os:reader` roles.
 
 ### Bridge attachment
 
@@ -538,7 +592,7 @@ The new Talos CA keeps the key type of the current one, except for an Ed25519 Ta
 An existing cluster can be moved to a post-quantum Talos PKI with `talosctl rotate-ca --with-pqc` (once every node runs Talos 1.15+),
 and back to ECDSA P-384 with `talosctl rotate-ca --with-pqc=false`.
 
-The etcd CA can be rotated as well, see [etcd CA rotation](#etcd-ca-rotation).
+The etcd CA can be rotated as well, see [etcd CA rotation](#etcd-ca-rotation) and the updated [CA rotation](../security/ca-rotation) guide.
 
 ### trustd server certificate verification
 
@@ -633,7 +687,8 @@ The rotation follows the same flow as the Kubernetes API CA rotation: the new CA
 Each step is applied to the control plane machines one by one, waiting for etcd and `kube-apiserver` to come back healthy with the new PKI,
 so the rotation can be interrupted at any point without breaking the cluster, and started over to finish it.
 
-The rotation requires the etcd CA to be configured with the `EtcdCAConfig` machine configuration document.
+The rotation requires the etcd CA to be configured with the `EtcdCAConfig` machine configuration document (the deprecated `.cluster.etcd` section isn't supported).
+See [CA rotation](../security/ca-rotation#rotate-the-etcd-ca-with-talosctl) for the procedure, with `talosctl rotate-ca` or by patching the machine configuration manually.
 Talos now restarts etcd and `kube-apiserver` when the set of the etcd CAs changes in the machine configuration, as the trusted CAs are only loaded on start.
 
 ## Kubernetes
@@ -680,6 +735,11 @@ The kubeconfig should be self-contained, as kube-apiserver can't access files on
 (`*-data` fields), and `tokenFile`, `exec` and `auth-provider` are not supported.
 If no certificate authority is specified, kube-apiserver trusts the root CAs of the machine (including `TrustedRootsConfig`).
 Kubeconfigs are redacted from the machine configuration the same way as other secrets.
+
+### Kubernetes root CA bundle
+
+The `kube-root-ca.crt` ConfigMap (mounted into every pod as `ca.crt`) now contains all accepted Kubernetes CAs instead of just the issuing CA.
+This allows the pods to trust both the old and the new CA while the Kubernetes CA is being [rotated](../security/ca-rotation).
 
 ### Kubelet resource manager state
 
@@ -728,6 +788,16 @@ The [`KubeFlannelCNIConfig`](../reference/configuration/kubernetes/kubeflannelcn
 the default command-line arguments of kube-network-policies (`--hostname-override=$(MY_NODE_NAME)` and `--v=2`), e.g. to change log verbosity or format.
 kube-network-policies serves metrics on `:9080` on all node addresses by default; use `--metrics-bind-address=127.0.0.1:9080` to restrict it to the loopback interface.
 
+### Flannel health checks
+
+The [`KubeFlannelCNIConfig`](../reference/configuration/kubernetes/kubeflannelcniconfig) document has a new `healthzPort` field, which enables the Flannel health check server
+on the host loopback interface, and adds liveness and readiness probes to the Flannel pods.
+With the probes, a rolling update of the Flannel DaemonSet waits for Flannel to be ready on each node before proceeding to the next one.
+
+The health checks are disabled by default in Talos 1.15.
+Configuration generated for Talos 1.16+ will enable them on port 8081.
+Flannel runs with host networking and fails to start if the port is already in use on the node.
+
 ### KubePrism readiness check
 
 [KubePrism](../configure-your-talos-cluster/system-configuration/kubeprism) can now check the health of the Kubernetes API server upstreams via the readiness endpoint (`/readyz`),
@@ -741,7 +811,22 @@ The readiness check requires unauthenticated access to the `/readyz` endpoint of
 
 ## Storage subsystem
 
-Talos gains in-memory volumes, NFS mounts, live volume growth and disk health reporting.
+Talos gains in-memory volumes, NFS mounts, live volume growth and disk health reporting, and detects the system disk more reliably.
+
+### System disk detection
+
+Talos now detects the disk it was booted from (`talosctl get bootdisk`): the disk holding the boot partition and a `META` partition.
+`META` is located on the boot disk, and `STATE` is located on the system disk (the disk of `META`), so another disk with a Talos layout
+(e.g. the disk of a Talos guest which shows up on the host) never takes over the system volumes.
+
+If the boot disk can't be determined (e.g. on PXE boot, or with several disks created from the same Talos disk image), `META` and `STATE` are located on any disk, as before.
+If several disks have `STATE`, the one on the system disk is preferred.
+
+The system disk (`talosctl get systemdisk`) is now the disk of the `META` volume Talos uses, and it doesn't change while the machine is running.
+
+[Volume selectors](../configure-your-talos-cluster/storage-and-disk-management/disk-management/common#volume-selector)
+(e.g. `volumeSelector` of [`ExistingVolumeConfig`](../reference/configuration/block/existingvolumeconfig)) can use the new `system_disk` and `boot_disk` variables.
+`boot_disk` is an optional value, as the boot disk might be unknown, e.g. `boot_disk.orValue(false)`.
 
 ### Inline data volumes
 
@@ -825,6 +910,7 @@ Clusters **upgraded** from older versions do not have this document, so collecti
 
 Rotational disks are never spun up just to be probed: a disk in standby is left untouched until it is active again.
 Retrieve the SMART statuses with `talosctl get smart`.
+See [Disk SMART status](../configure-your-talos-cluster/storage-and-disk-management/smart) for details.
 
 ## Network subsystem
 
@@ -846,6 +932,8 @@ addresses:
 
 The `source` mode is not supported yet, as it requires a list of allowed source MAC addresses.
 
+See [MACVLAN](../networking/logical/macvlan) for more details.
+
 ### VXLAN links
 
 Talos now supports creating VXLAN links with the new [`VXLANConfig`](../reference/configuration/network/vxlanconfig) document:
@@ -862,6 +950,8 @@ learning: false # optional, defaults to true
 addresses:
   - address: 192.168.1.100/24
 ```
+
+See [VXLAN](../networking/logical/vxlan) for more details.
 
 ### Ethernet configuration
 
@@ -913,6 +1003,7 @@ in the `active-backup`, `balance-tlb` and `balance-alb` bond modes.
 Talos now listens for LLDP on physical Ethernet interfaces and reports neighbors through the `LLDPNeighborStatus` resource.
 Reported information includes chassis and port IDs, system and port descriptions, system names, management addresses, and VLANs.
 The built-in listener does not transmit advertisements; use the `lldpd` system extension when advertising is required.
+See [LLDP neighbor discovery](../networking/lldp) for details.
 
 ### Ingress filtering by link and destination
 
@@ -934,6 +1025,8 @@ destinationAddresses:
 * with pod-to-pod network direct routing (without a tunnel like VXLAN);
 * with MetalLB (L2 or BGP), Cilium LB IPAM or kube-vip service mode, as they deliver packets whose destination is the load balancer IP.
 
+See [Ingress Firewall](../networking/ingress-firewall#filtering-by-link-and-destination-address) for details.
+
 ### IPv6 virtual IP
 
 Talos now announces an IPv6 Layer 2 [virtual IP](../networking/advanced/vip) with an unsolicited Neighbor Advertisement when the VIP moves to another node,
@@ -941,6 +1034,19 @@ the same way gratuitous ARP is sent for an IPv4 VIP, so the neighbors no longer 
 
 The IPv6 VIP is now assigned without duplicate address detection (`nodad`), as the uniqueness is guaranteed by the election,
 and as deprecated (preferred lifetime 0), so that it is never picked as the source address for outgoing connections, while it still accepts incoming connections.
+
+### DHCPv6
+
+The DHCPv6 client now assigns all addresses offered by the server instead of just the first one, and applies the domain search list.
+It also requests the NTP servers and the hostname from the server, which some servers return only when asked.
+
+If no client identifier is configured, the client uses a stable DUID derived from the link address (DUID-LL), instead of generating a new one each time it requests a lease.
+This allows the server to recognize the machine across link flaps and reboots.
+
+### ICMPv6 rate limit in the ingress firewall
+
+With the [ingress firewall](../networking/ingress-firewall) in `block` mode, ICMPv6 Neighbor Discovery messages are now accepted without a rate limit.
+Previously they shared the limit of 5 packets per second with the rest of the ICMPv6 traffic, so IPv6 address resolution could fail on a busy network.
 
 ### Route updates
 
@@ -1029,6 +1135,9 @@ talosctl upgrade -n <NODES> --schematic-id <SCHEMATIC_ID> --talos-version 1.15.0
 The `--image` flag still upgrades to an exact installer image (it can't be combined with the flags above), and it is now mandatory when upgrading nodes running Talos versions before 1.14.
 For nodes that weren't installed from the Image Factory, set both `--schematic-id` and `--image-factory-host`, or set `--image`.
 
+If SELinux is in enforcing mode, the installer can't run in the CRI containerd instance, which is the default.
+Talos now rejects such an upgrade with a clear error message; use `talosctl upgrade --namespace inmem` instead.
+
 ### Permissions of the generated files
 
 `talosctl` now writes every file which might contain secrets with `0600` permissions (owner read/write only),
@@ -1054,6 +1163,14 @@ Such modules no longer need to be listed in the machine configuration, and the o
 Requests via subsystem aliases (e.g. `fs-*`, `net-pf-*`, `crypto-*`), which userspace can trigger via mounts, sockets, etc., are refused,
 so on-demand loading can't be used to load arbitrary modules from workloads.
 The outcome of each request is logged to the kernel log (`talosctl dmesg`).
+
+### New kernel modules
+
+Talos now ships the following kernel modules on amd64:
+
+* `i2c-dev`, which provides access to I2C buses from userspace (`/dev/i2c-*`);
+* `asus-wmi` and `asus-nb-wmi` for ASUS machines;
+* `int340x` thermal drivers for the Intel Dynamic Platform and Thermal Framework.
 
 ### CPU scaling configuration
 
@@ -1096,7 +1213,7 @@ to every kernel log message sent to that destination:
 apiVersion: v1alpha1
 kind: KmsgLogConfig
 name: apiSink
-url: https://kmsglog.api/logs
+url: tcp://192.168.3.7:3478/
 extraTags:
   cluster: staging-west
   node: worker-1
@@ -1117,13 +1234,13 @@ The installer now refuses to install to a disk which is in use (e.g. a partition
 
 ## Component updates
 
-* Linux: 7.3.8
-* Kubernetes: 1.38.0-rc.0
-* containerd: 2.3.8
-* runc: 1.6.0
-* etcd: 3.7.4
+* Linux: 7.3.10
+* Kubernetes: 1.38.0
+* containerd: 2.3.9
+* runc: 1.6.1
+* etcd: 3.7.5
 * CoreDNS: 1.15.0
-* Flannel CNI: 0.28.11
+* Flannel: 0.29.0
 * kube-network-policies: 1.1.3
 * CNI plugins: 1.10.0
 * systemd-udevd: 262
@@ -1138,9 +1255,9 @@ Talos is built with Go 1.27.5.
 * Mateusz Urbanek
 * Utku Ozdemir
 * Orzelius
-* immanuwell
-* Dmitrii Sharshakov
 * Kendall Tauser
+* Dmitrii Sharshakov
+* immanuwell
 * Justin Garrison
 * Noel
 * Max Makarov
@@ -1155,10 +1272,13 @@ Talos is built with Go 1.27.5.
 * Tom Plant
 * Clément Péron
 * Coffee☕️
+* Grapette.L
 * Jarrad S
 * Joakim Nohlgård
 * Matthew Kelch
+* Rijul Gupta
 * Sacha Weatherstone
+* imusmanmalik
 * Abhijith Ganesh
 * Aleksei Sviridkin
 * Alexander Soelberg Heidarsson
@@ -1183,6 +1303,7 @@ Talos is built with Go 1.27.5.
 * Ian Atha
 * Ivan Demchuk
 * Jake Watson
+* Jens van de Wiel
 * Jiri Tyr
 * Joakim Hindersson
 * Kamil Szczygieł
@@ -1204,6 +1325,7 @@ Talos is built with Go 1.27.5.
 * Steffen Windoffer
 * Steve Francis
 * Steve Wills
+* Vishal Lal
 * Winter
 * dadbravo
 * frauniki

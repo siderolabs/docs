@@ -2,7 +2,7 @@
 description: KubeExternalManifestConfig configures a Kubernetes manifest which is
     downloaded from a URL.
 title: KubeExternalManifestConfig
-canonical: https://docs.siderolabs.com/talos/v1.14/reference/configuration/kubernetes/kubeexternalmanifestconfig
+canonical: https://docs.siderolabs.com/talos/v1.15/reference/configuration/kubernetes/kubeexternalmanifestconfig
 ---
 
 {/*
@@ -46,13 +46,13 @@ url: https://www.example.com/manifest1.yaml # Kubernetes manifest definition, vi
     <tr>
       <td>`headers`</td>
       <td>map[string]string</td>
-      <td>Optional HTTP headers to use when downloading the manifest.</td>
+      <td>Optional HTTP headers to use when downloading the manifest.<br /><br />Credentials for the download, such as an `Authorization` header, belong here rather than in the `url`.</td>
       <td></td>
     </tr>
     <tr>
       <td>`url`</td>
       <td>URL</td>
-      <td>Kubernetes manifest definition, via the URL to download it from.<br />Please note that Talos does not watch URL contents, and might download<br />the manifest only once, during the boot.</td>
+      <td>Kubernetes manifest definition, via the URL to download it from.<br />Please note that Talos does not watch URL contents, and might download<br />the manifest only once, during the boot.<br /><br />Pass credentials for the download in `headers` instead of the URL. Credentials in the URL itself<br />(the user info or the query string) are redacted when read with the `os:reader` role, but a<br />secret in the URL path can't be told apart from the rest of the path and is not.</td>
       <td></td>
     </tr>
   </tbody>

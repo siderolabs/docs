@@ -5,10 +5,10 @@ description: Install Talos Linux with the libvirtd system extension and prepare 
 
 import { version } from '/snippets/custom-variables.mdx';
 
-A hypervisor host is a Talos Linux machine that runs virtual machines. To set one up, this page builds a Talos Linux image with the `libvirtd` system extension, installs it on a server with the configuration files that the extension's services need, connects `kubectl` to the cluster, and checks that the host is ready.
+A hypervisor host is a Talos Linux machine that runs virtual machines. To set one up, this page builds a Talos Linux image with the `libvirtd` system extension, installs it on a server with the configuration files that the extension's services need, and checks that the host is ready. The host runs Talos Linux without Kubernetes and etcd, as virtual machines are managed with `talosctl` only.
 
 <Note>
-This page installs Talos Linux on a server from an ISO. To use a cloud instance or a virtual machine on another hypervisor as the host, install Talos Linux with that platform's guide, such as <a href={`../../talos/${version}/platform-specific-installations/cloud-platforms/aws`}>AWS</a>, <a href={`../../talos/${version}/platform-specific-installations/cloud-platforms/gcp`}>GCP</a>, or <a href={`../../talos/${version}/platform-specific-installations/virtualized-platforms/proxmox`}>Proxmox</a>, using a Talos Linux image that includes the `libvirtd` extension. Add the files from [Step 3](#step-3-create-the-configuration-files-the-extension-needs) to the machine configuration with `talosctl patch machineconfig --nodes <host-ip> --patch hypervisor-users.yaml`, then continue from [Step 7](#step-7-check-that-the-hosts-are-ready).
+This page installs Talos Linux on a server from an ISO. To use a cloud instance or a virtual machine on another hypervisor as the host, install Talos Linux with that platform's guide, such as <a href={`../../talos/${version}/platform-specific-installations/cloud-platforms/aws`}>AWS</a>, <a href={`../../talos/${version}/platform-specific-installations/cloud-platforms/gcp`}>GCP</a>, or <a href={`../../talos/${version}/platform-specific-installations/virtualized-platforms/proxmox`}>Proxmox</a>, using a Talos Linux image that includes the `libvirtd` extension. Where the guide generates the machine configuration, pass `--with-kubernetes=false` instead of the cluster endpoint, and skip its bootstrap step. Add the files from [Step 3](#step-3-create-the-configuration-files-the-extension-needs) to the machine configuration with `talosctl patch machineconfig --nodes <host-ip> --patch hypervisor-users.yaml`, then continue from [Step 6](#step-6-check-that-the-hosts-are-ready).
 </Note>
 
 ## Before you begin
@@ -17,8 +17,6 @@ The steps on this page require:
 
 - A server that meets the [requirements](./requirements).
 - `talosctl` v1.15 or later.
-- `kubectl`, to access the cluster in Step 6.
-
 
 ## Step 1: Build an image with the `libvirtd` extension
 
@@ -54,7 +52,7 @@ Create a Talos Linux ISO that includes the `libvirtd` extension.
 
    The schematic ID is derived from the schematic's contents, so this schematic always returns the same ID.
 
-3. Save the schematic ID, the Talos Linux version, and the server's architecture in variables. Replace `<schematic-id>` with the ID from the response, `<talos-version>` with v1.15.0-beta.1 or later, and `<arch>` with `amd64` or `arm64`:
+3. Save the schematic ID, the Talos Linux version, and the server's architecture in variables. Replace `<schematic-id>` with the ID from the response, `<talos-version>` with v1.15.0 or later, and `<arch>` with `amd64` or `arm64`:
 
    ```bash
    export SCHEMATIC_ID=<schematic-id>
@@ -75,7 +73,7 @@ The following steps use the Image Factory UI to create a schematic with the `lib
 
 1. Open the [Image Factory UI](https://factory.talos.dev).
 2. On the **Hardware Type** screen, select **Bare-metal Machine**.
-3. On the **Choose Talos Linux Version** screen, select v1.15.0-beta.1 or later.
+3. On the **Choose Talos Linux Version** screen, select v1.15.0 or later.
 4. On the **Machine Architecture** screen, select the server's architecture, **amd64** or **arm64**.
 5. On the **System Extensions** screen, select **siderolabs/libvirtd**.
 6. On the **Customization** screen, leave the defaults.
@@ -157,10 +155,10 @@ Applying a machine configuration to the server installs Talos Linux to its disk,
    export CLUSTER_NAME=<cluster-name>
    ```
 
-2. Generate the machine configuration. The `--install-image` flag points to the installer image built from your schematic, so the installed system includes the `libvirtd` extension, and the `--config-patch` flag adds the files from Step 3:
+2. Generate the machine configuration. The `--with-kubernetes=false` flag generates a configuration that runs Talos Linux without Kubernetes and etcd, so no cluster endpoint is passed. The `--install-image` flag points to the installer image built from your schematic, so the installed system includes the `libvirtd` extension, and the `--config-patch` flag adds the files from Step 3:
 
    ```bash
-   talosctl gen config $CLUSTER_NAME https://$HOST_IP:6443 \
+   talosctl gen config $CLUSTER_NAME --with-kubernetes=false \
      --install-disk /dev/$DISK_NAME \
      --install-image factory.talos.dev/metal-installer/${SCHEMATIC_ID}:${TALOS_VERSION} \
      --config-patch hypervisor-users.yaml
@@ -168,7 +166,7 @@ Applying a machine configuration to the server installs Talos Linux to its disk,
 
    The command writes the machine configuration files `controlplane.yaml` and `worker.yaml`, and a `talosconfig` file for `talosctl`.
 
-3. Apply the control plane configuration to the server, which makes it the cluster's control plane. Talos Linux installs to the disk and reboots:
+3. Apply the control plane configuration to the server. Talos Linux installs to the disk and reboots:
 
    ```bash
    talosctl apply-config --insecure --nodes $HOST_IP --file controlplane.yaml
@@ -181,15 +179,22 @@ Applying a machine configuration to the server installs Talos Linux to its disk,
    talosctl config endpoints $HOST_IP
    ```
 
-5. After the server finishes rebooting, bootstrap the cluster. Run this command once:
-
-   ```bash
-   talosctl bootstrap --nodes $HOST_IP
-   ```
+As the host runs without Kubernetes and etcd, there is no cluster to bootstrap: the host is ready to use once it finishes rebooting.
 
 ## Step 5: Add worker hosts (optional)
 
 To run virtual machines on more than one server, add servers to the cluster as workers. Each worker is a hypervisor host with its own virtual machines.
+
+Workers get their Talos API certificates from the first server, and find it through the [discovery service](https://discovery.talos.dev/), which the generated configuration enables. If the servers can't reach the discovery service, list the first server's address in a <a href={`../../talos/${version}/reference/configuration/cluster/staticendpointsconfig`}>`StaticEndpointsConfig`</a> document, and apply it to the workers with the `--config-patch` flag along with any other patches:
+
+```bash
+cat <<EOF > static-endpoints.yaml
+apiVersion: v1alpha1
+kind: StaticEndpointsConfig
+addresses:
+  - $HOST_IP
+EOF
+```
 
 1. Boot each server from the ISO downloaded in Step 1. After it boots, remove its installation media.
 
@@ -233,24 +238,7 @@ To run virtual machines on more than one server, add servers to the cluster as w
    talosctl apply-config --insecure --nodes <worker-ip> --file worker.yaml --config-patch worker-disk.yaml
    ```
 
-## Step 6: Access the cluster with kubectl
-
-After the cluster is bootstrapped, Kubernetes starts on the hosts. Download a `kubeconfig` file for the cluster and point `kubectl` at it:
-
-```bash
-talosctl kubeconfig ./kubeconfig --nodes $HOST_IP
-export KUBECONFIG=$(pwd)/kubeconfig
-```
-
-To list the cluster's nodes, run:
-
-```bash
-kubectl get nodes
-```
-
-The output lists each host as a node. Its `STATUS` column shows `Ready` once the node has finished starting, which can take a few minutes after bootstrap.
-
-## Step 7: Check that the hosts are ready
+## Step 6: Check that the hosts are ready
 
 To confirm that the `libvirtd` extension is installed, run:
 
@@ -260,13 +248,13 @@ talosctl get extensions --nodes $HOST_IP
 
 The `NAME` column lists `libvirtd`.
 
-The extension runs the `ext-virtqemud` service, which Talos uses to start virtual machines. To confirm that the service is running, run:
+The extension runs the `ext-virtqemud` service, which Talos uses to start virtual machines, and the `ext-virtstoraged` service, which manages storage pools. To confirm that the services are running, run:
 
 ```bash
 talosctl services --nodes $HOST_IP
 ```
 
-The output lists `ext-virtqemud` with the state `Running` when the host is ready to run virtual machines. To check a worker host, run the same commands with its IP address.
+The output lists `ext-virtqemud` and `ext-virtstoraged` with the state `Running` when the host is ready to run virtual machines. To check a worker host, run the same commands with its IP address.
 
 ## Next steps
 

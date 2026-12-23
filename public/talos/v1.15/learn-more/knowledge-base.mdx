@@ -2,7 +2,7 @@
 title: "Knowledge Base"
 weight: 1999
 description: "Recipes for common configuration tasks with Talos Linux."
-canonical: https://docs.siderolabs.com/talos/v1.14/learn-more/knowledge-base
+canonical: https://docs.siderolabs.com/talos/v1.15/learn-more/knowledge-base
 ---
 
 import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
@@ -73,11 +73,20 @@ promtail:
 
 ## Setting CPU scaling governor
 
-While its possible to set [CPU scaling governor](https://kernelnewbies.org/Linux_5.9#CPU_Frequency_scaling) via the [`SysfsConfig`](../reference/configuration/runtime/sysfsconfig) document, it's sometimes cumbersome to set it for all CPU's individually.
-A more elegant approach would be set it via a kernel commandline parameter.
-This also means that the options are applied way early in the boot process.
+Use the [`CPUScalingConfig`](../reference/configuration/hardware/cpuscalingconfig) document to set the [CPU scaling governor](https://docs.kernel.org/admin-guide/pm/cpufreq.html) for all cores at once, or for a subset of cores selected by their properties:
 
-Bake the argument into the boot asset and the installer image with an [Image Factory](./image-factory) schematic instead:
+```yaml
+apiVersion: v1alpha1
+kind: CPUScalingConfig
+name: all-cores
+selector:
+  match: "true"
+governor: performance
+```
+
+See [CPU frequency scaling](../configure-your-talos-cluster/system-configuration/performance-tuning#cpu-frequency-scaling) for more options, such as the energy performance preference and frequency limits.
+
+To set the default governor from early boot instead, bake a kernel argument into the boot asset and the installer image with an [Image Factory](./image-factory) schematic:
 
 ```yaml
 customization:
