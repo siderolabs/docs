@@ -261,6 +261,14 @@ The [interactive dashboard](../deploy-and-manage-workloads/interactive-dashboard
 
 ```yaml
 apiVersion: v1alpha1
+kind: UserVolumeConfig
+name: data
+provisioning:
+  diskSelector:
+    match: disk.transport == 'nvme'
+  maxSize: 10GiB
+---
+apiVersion: v1alpha1
 kind: ContainerConfig
 name: migrate
 image: ghcr.io/example/migrate:v1.0.0
