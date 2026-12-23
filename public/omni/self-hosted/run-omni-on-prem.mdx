@@ -579,8 +579,8 @@ Open `https://omni.internal` in your browser and sign in with the email from **S
 
 Machines connect to Omni through the SideroLink API at `https://omni.internal:8090`. Because `omni.internal` is not a public DNS name and its certificate is signed by the CA from **Step 4**, machines need to resolve the hostname and trust the CA. Each requirement is met by the following:
 
-- **Name resolution:** A DNS record for `omni.internal` on the machines' network, or a [`StaticHostConfig`](../../talos/v1.14/reference/configuration/network/statichostconfig) document. `StaticHostConfig` requires Talos Linux 1.12 or later.
-- **CA trust:** A [`TrustedRootsConfig`](../../talos/v1.14/reference/configuration/security/trustedrootsconfig) document with the CA certificate.
+- **Name resolution:** A DNS record for `omni.internal` on the machines' network, or a [`StaticHostConfig`](../../talos/latest/reference/configuration/network/statichostconfig) document. `StaticHostConfig` requires Talos Linux 1.12 or later.
+- **CA trust:** A [`TrustedRootsConfig`](../../talos/latest/reference/configuration/security/trustedrootsconfig) document with the CA certificate.
 
 To connect a machine, add these documents to the Omni join configuration and provide the result to the machine at first boot:
 
@@ -615,9 +615,9 @@ To connect a machine, add these documents to the Omni join configuration and pro
 
    - **Cloud platforms**, such as AWS, GCP, Azure, and DigitalOcean: Paste the file into the user data of the instance.
    - **Proxmox**: Provide the file through the NoCloud datasource.
-   - **Bare metal**: Serve the file over HTTP and add the [`talos.config`](../../talos/v1.14/reference/kernel#talosconfig) kernel argument with its URL to the default kernel arguments, for example through a PXE boot or an [Image Factory](https://factory.talos.dev) schematic.
+   - **Bare metal**: Serve the file over HTTP and add the [`talos.config`](../../talos/latest/reference/kernel#talos-config) kernel argument with its URL to the default kernel arguments, for example through a PXE boot or an [Image Factory](https://factory.talos.dev) schematic.
 
-   [Acquiring Machine Configuration](../../talos/v1.14/configure-your-talos-cluster/system-configuration/acquire) lists every method. The combined file only connects the machine to Omni. Omni generates the full Talos Linux machine configuration when the machine joins a cluster.
+   [Acquiring Machine Configuration](../../talos/latest/configure-your-talos-cluster/system-configuration/acquire) lists every method. The combined file only connects the machine to Omni. Omni generates the full Talos Linux machine configuration when the machine joins a cluster.
 
 
 
