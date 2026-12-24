@@ -28,6 +28,8 @@ The machine that runs the container must meet the following requirements:
     talosctl gen config <cluster-name> --with-kubernetes=false
     ```
 
+    To write this configuration by hand instead, set `cluster: {}` and leave out every `Kube*` and `Etcd*` document. The `cluster` key is required even when it is empty, and those documents can still start the kubelet or etcd.
+
     Upgrade such a machine with `talosctl upgrade --drain=false`, because there is no Kubernetes node to drain.
 - **Disk space**: Container images are stored on the `CRI` [system volume](../configure-your-talos-cluster/storage-and-disk-management/disk-management/system), together with the images of any Kubernetes pods. By default, the `CRI` volume is a directory on the `EPHEMERAL` volume. The volume needs enough free space for every image the machine runs.
 - **Persistent storage (optional)**: A container that keeps data across restarts stores it on a volume declared with a [`UserVolumeConfig`](../reference/configuration/block/uservolumeconfig), [`ExistingVolumeConfig`](../reference/configuration/block/existingvolumeconfig), or [`ExternalVolumeConfig`](../reference/configuration/block/externalvolumeconfig) document, or in a host directory mounted with `hostPath`.
