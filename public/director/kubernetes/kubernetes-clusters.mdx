@@ -7,27 +7,27 @@ import DirectorLimitedAvailability from '/snippets/director-limited-availability
 
 <DirectorLimitedAvailability />
 
-Talos Director runs Kubernetes workload clusters directly on the virtualization substrate. Because Kubernetes spans more than one VM — it depends on IP pools, zones, versions, providers, and management-cluster state — the **Kubernetes** section keeps those dependencies explicit and manages the full cluster lifecycle in one place.
+Talos Director runs Kubernetes workload clusters directly on the virtualization substrate. Because Kubernetes spans more than one VM (it depends on IP pools, zones, versions, providers, and management-cluster state), the **Kubernetes** section keeps those dependencies explicit and manages the full cluster lifecycle in one place.
 
-Talos Director manages the lifecycle of these clusters through Omni, Sidero's Kubernetes management platform. Cluster nodes are Talos Linux virtual machines on the same compute clusters as your other VMs, and existing Talos clusters can be brought under management in place without a rebuild. For how creation, upgrades, and `kubectl` access work, see [Virtual machines and Kubernetes together](/director/overview/how-talos-director-works#virtual-machines-and-kubernetes-together).
+Talos Director manages the lifecycle of these clusters through Omni, Sidero's Kubernetes management platform. Cluster nodes are Talos Linux virtual machines on the same compute clusters as your other VMs. For how creation, upgrades, and `kubectl` access work, see [Virtual machines and Kubernetes together](/director/overview/how-talos-director-works#virtual-machines-and-kubernetes-together).
 
 This page covers the three screens you'll use most: the fleet-level **Kubernetes** dashboard, the **Kubernetes Clusters** inventory, and the cluster detail screen.
 
 ## The Kubernetes dashboard
 
-Navigate to **Kubernetes** (`/kubernetes`) for a fleet-level overview of every managed cluster. Use it to answer "is the fleet healthy, and where should I look next?" before opening any individual cluster.
+Navigate to **Kubernetes** > **Overview** (`/kubernetes`) for a fleet-level overview of every managed cluster. Use it to answer "is the fleet healthy, and where should I look next?" before opening any individual cluster.
 
 The dashboard presents:
 
-- **Fleet summary tiles** — total clusters with ready/failed counts, total nodes with how many are ready, healthy clusters with degraded and unhealthy counts, and whether the Kubernetes management service is online.
-- **Upgrades in Progress** — any cluster upgrades currently running, so rolling operations are never invisible.
-- **Needs Attention** — a triage list of clusters that are degraded, unhealthy, or failed, with the reason (for example, *etcd quorum unhealthy*). Each entry links to the affected cluster.
-- **Cluster table** — recent clusters with status, version, node readiness, health, and age.
+- **Fleet summary tiles**: total clusters with ready/failed counts, total nodes with how many are ready, healthy clusters with degraded and unhealthy counts, and the **TDK service** tile, which shows whether Talos Director's Kubernetes service is online.
+- **Upgrades in Progress**: any cluster upgrades currently running, so rolling operations are never invisible.
+- **Needs Attention**: a triage list of clusters that are degraded, unhealthy, or failed, with the reason (for example, *etcd quorum unhealthy*). Each entry links to the affected cluster.
+- **Cluster table**: recent clusters with status, version, node readiness, health, and age.
 
 Two controls sit above the dashboard: **Refresh** reloads fleet state, and **Create Cluster** starts the cluster creation workflow.
 
 <Note>
-The dashboard distinguishes **Status** from **Health**. Status is the lifecycle state (a cluster can be `Ready`), while health reflects live component checks — a `Ready` cluster can still be `Degraded`. Treat the **Needs Attention** list as the source of truth for what requires action.
+The dashboard distinguishes **Status** from **Health**. Status is the lifecycle state (a cluster can be `Ready`), while health reflects live component checks, so a `Ready` cluster can still be `Degraded`. Treat the **Needs Attention** list as the source of truth for what requires action.
 </Note>
 
 ## The Kubernetes Clusters view
@@ -36,7 +36,7 @@ Navigate to **Kubernetes** > **Clusters** (`/kubernetes/clusters`) for the full 
 
 ### Columns
 
-The table shows the following columns.
+The table shows the following columns. **OS**, **Health**, **Autoscale**, **Backup**, **Monitoring**, and **Protected** are hidden by default. Turn them on from **Columns**.
 
 | **Column** | **Description** |
 | --- | --- |
@@ -44,11 +44,12 @@ The table shows the following columns.
 | **Description** | Optional operator-supplied description. |
 | **Status** | Lifecycle state, for example `Ready`. |
 | **K8s Version** | The Kubernetes version the cluster runs, for example `v1.36.0`. |
-| **OS** | Node operating system and version, for example `Talos (1.13.6)`. |
+| **Managed by** | The management cluster that built the cluster. |
+| **OS** | Node operating system and version, for example `Talos (1.14.7)`. |
 | **Zones** | How many zones the cluster's nodes are placed across. |
 | **Nodes** | Node readiness, shown as ready/total. |
 | **Health** | Live health verdict: `Healthy`, `Degraded`, or `Unhealthy`. |
-| **Features** | Badges for enabled capabilities: **Storage**, **Autoscale**, **Backup**, **Monitoring**, and **Protected**. |
+| **Autoscale**, **Backup**, **Monitoring**, **Protected** | Whether the cluster has node autoscaling, automatic backups, monitoring, and deletion protection turned on. |
 | **Created** | When the cluster was created. |
 | **Actions** | The row-level menu for cluster operations. |
 
@@ -56,16 +57,37 @@ The table shows the following columns.
 
 The controls above the table let you search, shape, and export the view:
 
-- **Filter clusters...** — narrow the table with free text or query-style expressions, for example `status:ready`.
-- **Columns** — choose which columns are visible.
-- **Export CSV** — download the current view for reporting or offline analysis.
-- **Refresh** — reload cluster data on demand.
-- **Create Cluster** — provision a new workload cluster.
-- **Global search** — the top-bar search spans VMs, hosts, networks, and users, and supports scoped queries such as `vm:name`.
+- **Filter clusters...**: narrow the table with free text or query-style expressions, for example `status:ready`.
+- **Columns**: choose which columns are visible.
+- **Export CSV**: download the current view for reporting or offline analysis.
+- **Refresh**: reload cluster data on demand.
+- **Create Cluster**: provision a new workload cluster.
+- **Global search**: the top-bar search spans VMs, hosts, networks, and users, and supports scoped queries such as `vm:name`.
+
+### The management cluster
+
+Talos Director builds every workload cluster with Cluster API, which runs on a dedicated management cluster. An administrator creates the management cluster once, before the first workload cluster. Until it exists, the create workflow stops on its first step with **No management cluster found.**
+
+While Kubernetes setup is incomplete, the **Kubernetes** > **Overview** page shows a **Setup** checklist: **Node IP pool**, **VIP pool**, **Zones**, **VM templates**, **Management cluster**, and the optional **Cluster defaults**. An administrator creates the management cluster from the checklist or from **Kubernetes** > **Setup** > **Management Clusters**. By default it has three control-plane VMs with 4 vCPUs, 8 GiB of memory, and a 200 GiB disk each. Creating it takes about 25 minutes.
+
+**Control plane anti-affinity** is off by default for the management cluster, so all three VMs can land on one host. Turn it on when you create the management cluster if the zone has at least three hosts.
+
+The management cluster needs more than the appliance while it is created:
+
+- Outbound internet access from the appliance and from the management cluster's VM network to `github.com`, `registry.k8s.io`, and `quay.io`. Its nodes also pull their Kubernetes images from the public registries.
+- The appliance on TCP port 5005, from the management cluster's VM network.
+- The console host name, resolvable from the management cluster's VM network.
+- `time.cloudflare.com` on UDP port 123.
+
+### Network requirements for workload clusters
+
+Every workload cluster's VM network must reach `time.cloudflare.com` on UDP port 123. Talos Director can't set a different time server for cluster nodes in this release, and without one a cluster stays in its first provisioning phase without reporting an error.
+
+On an appliance without internet access, workload clusters get their images from the appliance's registry, so the cluster's VM network must reach the appliance on TCP port 5005, and the cluster needs **Registry Mirrors** set when it is created. Of the CNIs and add-ons, only Flannel, MetalLB, and Metrics Server are in the appliance's registry. The others download their images or charts from the internet.
 
 ### Create a cluster
 
-Select the **+ Create Cluster** button to provision a new Kubernetes cluster. The workflow has the following stages, followed by a final review.
+Select the **+ Create Cluster** button to provision a new Kubernetes cluster. For a step-by-step procedure, see [Create a Kubernetes Cluster](/director/kubernetes/create-a-kubernetes-cluster). The form has six steps: **Cluster Details**, **Infrastructure**, **Networking**, **Node Configuration**, **Options (optional)**, and **Review & Create**. The add-ons and cluster settings described below are both on the **Options** step.
 
 #### Cluster details
 
@@ -75,8 +97,8 @@ Name the cluster and choose the operating system and Kubernetes versions.
 | --- | --- |
 | **Cluster Name / Description** | The workload cluster's name as it appears in inventory, plus an optional description. |
 | **Operating System** | The node operating system. Clusters run Talos Linux, the immutable, API-managed OS. |
-| **OS Version** | The Talos Linux version to deploy on all nodes, for example 1.13.6. |
-| **Kubernetes Version** | The Kubernetes version the cluster runs, for example v1.36.0. Clusters can be upgraded in place later with the guided Upgrade action. |
+| **OS Version** | The Talos Linux version to deploy on all nodes, for example 1.14.7. The list shows only versions whose control-plane and worker VM templates are selected under **Kubernetes** > **Setup** > **Versions**. On the appliance, these are `talos-v1-14-7-cp` and `talos-v1-14-7-worker`. |
+| **Kubernetes Version** | The Kubernetes version the cluster runs, for example v1.36.0. On the appliance, choose Talos Linux 1.14.7 and Kubernetes 1.36.0, because it carries images for no other versions. You can upgrade a cluster later with the cluster's **Upgrade** action, to a version in the catalog. See [Upgrades](#upgrades). |
 
 #### Infrastructure
 
@@ -85,7 +107,7 @@ Choose where the cluster's nodes run.
 | **Field** | **Description** |
 | --- | --- |
 | **Zone Selection** | The zone or zones (compute clusters) the cluster's nodes are placed across. Spanning multiple zones spreads nodes over separate failure domains. |
-| **Preferred Host** | Optionally pins control-plane placement to a specific host. Any (automatic placement) leaves placement to the scheduler; changing it later migrates control-plane VMs one at a time. |
+| **Preferred Host** | Optionally pins all of the cluster's VMs, control plane and workers, to a specific host. Any (automatic placement) leaves placement to the scheduler; changing it later migrates control-plane VMs one at a time. Selecting a host turns off control-plane anti-affinity. |
 
 #### Networking
 
@@ -95,10 +117,10 @@ Configure how the cluster's nodes, pods, and services are addressed.
 | --- | --- |
 | **Network** | The virtual network the cluster's node NICs attach to. |
 | **Node IP Pool** | The IP pool node addresses are allocated from on the selected network. |
-| **VIP IP Pool** | The IP pool used for virtual IPs, including the cluster's API-server endpoint and load-balancer service addresses. |
-| **CNI (Container Network Interface)** | The pod networking plugin deployed in the cluster, for example Flannel. |
+| **VIP IP Pool** | The IP pool used for virtual IPs, including the cluster's API-server endpoint and load-balancer service addresses. The form gives the cluster's load balancer every address in the pool, so give each cluster its own VIP pool. On clusters that share a pool, a service that asks for a specific address can take another cluster's address or API-server VIP. |
+| **CNI (Container Network Interface)** | The pod networking plugin deployed in the cluster: Flannel (the default), Calico, or Cilium. Flannel doesn't enforce Kubernetes NetworkPolicy. On an appliance without internet access, keep Flannel, because Calico and Cilium download their images from the internet. |
 | **Pod CIDR** | The address range pods are assigned from. Must not overlap the node network or the service CIDR. |
-| **Load Balancer** | The in-cluster load balancer, for example MetalLB, which serves Service type LoadBalancer addresses from the VIP pool. |
+| **Load Balancer** | The in-cluster load balancer, which serves Service type LoadBalancer addresses from the VIP pool: **MetalLB (Layer 2)**, **Cilium LB (Layer 2, eBPF-native)** when the CNI is Cilium, or **None**. The BGP and LoxiLB options are marked coming soon and can't be selected. |
 | **Service CIDR** | The address range Kubernetes services are assigned from. Must not overlap the pod CIDR or the node network. |
 
 #### Node configuration
@@ -115,34 +137,34 @@ Control-plane nodes run the Kubernetes API server and etcd.
 | **vCPUs** | vCPUs allocated to each control-plane node, for example 4. |
 | **Memory (GB)** | Memory allocated to each control-plane node, for example 8. |
 | **Disk (GB)** | Disk allocated to each control-plane node, for example 200. |
-| **Control Plane Anti-Affinity** | When on, control-plane VMs are kept on separate hosts so a single host failure cannot take out etcd quorum. |
+| **Control plane anti-affinity** | When on, control-plane VMs are kept on separate hosts in each zone so a single host failure cannot take out etcd quorum. It's on by default when the cluster has two or more control-plane nodes, and turns off when you select a **Preferred Host**. It needs one host per control-plane node. With fewer hosts, turn it off or the create is refused. |
 
 ##### Worker node pools
 
-Worker nodes run your workloads, grouped into pools.
+Worker nodes run your workloads, grouped into pools. The form starts with one pool named `default`: 3 nodes, each with 4 vCPUs, 16 GB of memory, and a 100 GB disk.
 
 | **Field** | **Description** |
 | --- | --- |
-| **Add Pool** | Adds a worker node pool to the cluster. Pools are declarative: you size and configure the pool, and the platform manages its member nodes. |
+| **Add pool** | Adds a worker node pool to the cluster. Pools are declarative: you size and configure the pool, and the platform manages its member nodes. |
 | **Pool Name** | The pool's name, shown on the Node Pools tab and on each member node. |
 | **Node Count** | The number of worker nodes the pool starts with. With autoscaling enabled, this becomes the current count between the minimum and maximum. |
 | **vCPUs per Node** | vCPUs allocated to each node in the pool. |
 | **Memory per Node (GB)** | Memory allocated to each node in the pool. |
 | **Disk per Node (GB)** | Disk allocated to each node in the pool. |
-| **Enable Autoscaling** | When enabled, the cluster autoscaler adds and removes nodes in this pool based on CPU, memory, and pod-capacity signals. |
-| **Minimum Nodes** | The smallest size the autoscaler may shrink the pool to. |
-| **Maximum Nodes** | The largest size the autoscaler may grow the pool to. Equal minimum and maximum values make the pool effectively fixed-size. |
+| **Enable Node Autoscaling** | When enabled, the cluster autoscaler adds and removes nodes in this pool based on CPU, memory, and pod-capacity signals. |
+| **Min** | The smallest size the autoscaler may shrink the pool to. |
+| **Max** | The largest size the autoscaler may grow the pool to. Equal minimum and maximum values make the pool effectively fixed-size. |
 
 #### Add-ons
 
-Select the add-ons to install with the cluster. You can also install add-ons later from the cluster's **Add-ons** tab.
+Select the add-ons to install with the cluster. You can also install add-ons later from the cluster's **Add-ons** tab. On an appliance without internet access, only Metrics Server installs from this list. The others download their images or charts from the internet.
 
 | **Field** | **Description** |
 | --- | --- |
-| **Metrics Server** | (REQUIRED) Kubernetes resource metrics API — enables kubectl top and HPA CPU/memory scaling |
-| **Spegel** | P2P container image distribution — nodes share image layers via containerd mirror API |
-| **CloudNativePG** | PostgreSQL operator for Kubernetes. Manages the lifecycle of PostgreSQL Cluster resources — provisioning, streaming-replication HA, in-place minor upgrades, and barman-cloud backups to S3. Installs the operator only; database instances are created separately. |
-| **Percona XtraDB Cluster (MySQL)** | MySQL operator for Kubernetes. Manages the lifecycle of PerconaXtraDBCluster resources — provisioning, Galera multi-primary HA, and xtrabackup backups to S3. Installs the operator only; database instances are created separately. |
+| **Metrics Server** | (REQUIRED) Kubernetes resource metrics API. Enables kubectl top and HPA CPU/memory scaling. |
+| **Spegel** | P2P container image distribution. Nodes share image layers via the containerd mirror API. |
+| **CloudNativePG** | PostgreSQL operator for Kubernetes. Manages the lifecycle of PostgreSQL Cluster resources: provisioning, streaming-replication HA, in-place minor upgrades, and barman-cloud backups to S3. Installs the operator only; database instances are created separately. |
+| **Percona XtraDB Cluster (MySQL)** | MySQL operator for Kubernetes. Manages the lifecycle of PerconaXtraDBCluster resources: provisioning, Galera multi-primary HA, and xtrabackup backups to S3. Installs the operator only; database instances are created separately. |
 | **Apache APISIX** | Apache APISIX as Kubernetes Ingress Controller and API Gateway. Bundles the apisix data plane, the apisix-ingress-controller subchart (ApisixRoute / ApisixUpstream / ApisixPluginConfig CRDs plus the apisix IngressClass), and a bitnamilegacy/etcd subchart as the configuration backend. Built-in plugins cover rate limiting, JWT / key / OIDC auth, CORS, real-ip, traffic splitting, request rewriting, and Prometheus metrics. |
 | **ExternalDNS** | Synchronises exposed Kubernetes Services and Ingresses with DNS providers (Route 53, Cloudflare, Azure DNS, Google Cloud DNS, BIND, NetBox). |
 | **kube-prometheus-stack** | Prometheus Operator-based monitoring stack: Prometheus, Alertmanager, Grafana, node-exporter, kube-state-metrics, and a default rule set covering Kubernetes control plane and node health. |
@@ -153,7 +175,7 @@ Select the add-ons to install with the cluster. You can also install add-ons lat
 | **kube-bench** | Scheduled CIS Kubernetes Benchmark scanner. Runs the Aqua kube-bench image as a CronJob (default: daily at 02:00) to audit the cluster against a configurable CIS profile and emit a compliance report. Schedule and benchmark target are configurable per-cluster. |
 | **Kyverno** | Kubernetes-native policy engine. Runs as an admission webhook that validates and mutates resources against ClusterPolicy rules before they are persisted. Ships a curated baseline policy library (Pod Security Standards + best-practice checks) in Audit mode. |
 | **Tetragon** | eBPF-based runtime observability and enforcement. Runs eBPF programs in the Linux kernel to observe and enforce policy on syscalls, network connections, and file access. In-kernel enforcement hooks cannot be bypassed from a compromised container userspace. Ships a baseline TracingPolicy library covering process exec, sensitive file access, outbound network connects, and capability use. |
-| **Trivy Operator** | Container image vulnerability scanner. Continuously scans workloads in target namespaces and produces VulnerabilityReport CRDs per pod. Supports air-gap deployments via a configurable CVE DB repository (Harbor mirror). Selectable security addon — opt in at cluster creation or via the addons API. |
+| **Trivy Operator** | Container image vulnerability scanner. Continuously scans workloads in target namespaces and produces VulnerabilityReport CRDs per pod. Supports air-gap deployments via a configurable CVE DB repository (Harbor mirror). Selectable security add-on. Opt in at cluster creation or through the add-ons API. |
 | **CSI Driver NFS** | Official kubernetes-csi org NFS CSI driver (csi-driver-nfs) for dynamic volume provisioning against an existing NFS export. Installs the controller + node DaemonSet into kube-system; the bundled snapshot-controller/CRDs are disabled since this catalog manages that as a separate standalone addon. |
 | **Harbor** | CNCF-graduated OCI image registry with vulnerability scanning (Trivy), project-scoped RBAC, robot accounts, and upstream proxy cache. Serves as the target for cluster registry-overrides in air-gapped deployments. |
 | **Local Path Provisioner** | Rancher local-path storage for development and testing |
@@ -167,22 +189,25 @@ Set backup, protection, and registry behavior for the cluster.
 
 | **Field** | **Description** |
 | --- | --- |
-| **Automatic Backups** | Schedules recurring cluster backups from day one. Backup status, retention, and time since last success appear on the cluster's Backups tab. |
-| **Deletion Protection** | Prevents the cluster from being deleted until protection is explicitly removed. Protected clusters carry the Protected badge in the cluster list. |
-| **Registry Mirrors** | Configures the container registry mirrors nodes pull images through — useful for restricted or bandwidth-constrained environments. Mirrors can also be managed later from the cluster's Configuration tab. |
+| **Automatic Backups** | Takes scheduled etcd snapshots of the cluster through Omni, and is on by default. On the appliance, the snapshots are kept on the appliance's own disk, so include that disk in your backup plan. Backup status, retention, and time since last success appear on the cluster's Backups tab. |
+| **Deletion Protection** | Prevents the cluster from being deleted until protection is explicitly removed. The cluster list's **Protected** column shows which clusters have it. |
+| **Registry Mirrors** | Configures the container registry mirrors nodes pull images through, as rows or as JSON. Leave it blank to pull from the public registries. On an appliance without internet access, it's required: point `registry.k8s.io`, `ghcr.io`, `quay.io`, and `docker.io` at the appliance's registry (`http://<appliance-address>:5005`), plus an entry for `<appliance-address>:5005` itself. A cluster created without them can't pull its images. You can change mirrors later from the cluster's **Configuration** tab, but a change only reaches a node the next time it is created, replaced, or rolled by an upgrade. |
+| **Trusted root CAs** | Extra CA certificates added to every node's trust store, for registries and endpoints signed by a private CA. You can set them only when you create the cluster. |
 
 #### Review and create
 
-Review the configuration of the Kubernetes cluster — select **Back** to return to a previous step if you need to adjust the configuration. Select **Create Cluster** to complete the setup.
+Review the configuration of the Kubernetes cluster. Select **Back** to return to a previous step if you need to adjust the configuration. The button at the bottom summarizes what will be built, for example **Create cluster: 3 control plane + 3 worker nodes in 1 zone**. Provisioning usually takes 10 to 15 minutes.
 
 ## The cluster detail screen
 
 Click a cluster name to open its detail screen. The header shows the cluster's status, Kubernetes version, and node OS version, plus two primary actions:
 
-- **Kubeconfig** — download the kubeconfig for CLI and CI access to the cluster.
-- **Upgrade** — start a guided cluster upgrade.
+- **Kubeconfig**: download the kubeconfig for CLI and CI access to the cluster. The file grants full cluster-admin access, so store it like a password. What it contains depends on **Kubeconfig Access** under **Administration** > **Settings** > **Kubernetes**. **Control plane VIP**, the appliance's default, gives a client certificate that connects to the cluster's API-server VIP directly, needs a route to the cluster's network, and keeps working while Omni is unavailable. **Director proxy** gives an Omni token that connects through Omni, stops working while Omni is unavailable, and is valid for up to a year. A fresh download is good for at least six months.
+- **Upgrade**: start a guided cluster upgrade. See [Upgrades](#upgrades).
 
-A **kubectl Console** is also available from the detail screen, keeping command-line access one click away without leaving the browser. The tabs below the header cover the cluster's complete operational surface.
+A browser-based kubectl console is under **Tools** > **Console**, keeping command-line access one click away without leaving the browser. Write commands need a Kubernetes administrator role; read-only commands don't.
+
+The tabs below the header cover the cluster's operational surface. They are grouped: **Overview**, **Nodes** (**Nodes**, **Node Pools**, and **Autoscaler**), **Configuration**, **Add-ons**, **Storage**, **Backups**, **Monitoring** (**Health & Metrics** and **Events**), **Security**, and **Tools** (**Diagnostics** and **Console**). The **Security** tab appears only when a security add-on runs on the cluster.
 
 ### Overview
 
@@ -202,7 +227,7 @@ Declarative groups of worker nodes. Each pool shows its status, node count again
 
 ### Autoscaler
 
-Live autoscaling state per pool: current node count against min/max bounds, the scaling method (for example, pod requests utilization), and the signals driving decisions — average CPU against the scale-up and scale-down thresholds, average memory, and pod count against schedulable capacity — plus when the pool last scaled.
+Live autoscaling state per pool: current node count against min/max bounds, the scaling method (for example, pod requests utilization), and the signals driving decisions (average CPU against the scale-up and scale-down thresholds, average memory, and pod count against schedulable capacity), plus when the pool last scaled.
 
 <Note>
 A pool with equal minimum and maximum (for example, `min: 3, max: 3`) is effectively fixed-size even with autoscaling enabled. Widen the bounds to let the autoscaler act.
@@ -212,34 +237,34 @@ A pool with equal minimum and maximum (for example, `min: 3, max: 3`) is effecti
 
 Scheduled and on-demand cluster backups, headed by a **Backup Health** indicator showing time since the last success. Each backup lists its status, size, type (scheduled or manual), creation time, expiration, and restore history. Click **Create Backup** for an on-demand backup.
 
+Restoring a backup creates a new cluster from the snapshot (**Restore to new cluster**). The original cluster isn't changed and keeps running.
+
 ### Monitoring
 
-Component-level **System Health** across the cluster's moving parts: certificates, CNI, control plane, CoreDNS, etcd, etcd backup freshness, kube-proxy, the Kubernetes API, metrics server, node conditions, pod scheduling, and workers. Use this tab to turn a `Degraded` verdict into a specific failing component.
+**Health & Metrics** shows component-level **System Health** across the cluster's moving parts: certificates, CNI, control plane, CoreDNS, etcd, etcd backup freshness, kube-proxy, the Kubernetes API, metrics server, node conditions, pod scheduling, and workers. Use this tab to turn a `Degraded` verdict into a specific failing component.
 
 ### Storage
 
-Persistent storage for the cluster through CSI integration. If no CSI add-on is installed, this tab reports **Storage Not Configured** and directs you to the **Add-ons** tab to install one.
+Persistent storage for the cluster through CSI integration. If no CSI add-on is installed, this tab reports **Storage Not Configured** with **Install Trident CSI** and **Install Local Path** buttons. Both download their images from the internet.
 
 ### Add-ons
 
 The installed add-on inventory and a catalog of curated add-ons (for example, Metrics Server for the resource metrics API, or Spegel for peer-to-peer image distribution). Each add-on shows its category, version, status, health, and install time. Click **Install Add-on** to add from the catalog.
 
-### Upgrade health checks
+### Upgrades
 
-The guardrails that protect cluster upgrades. Built-in checks always apply, with no configuration required:
+Select **Upgrade** in the cluster header to start an upgrade. Talos Director doesn't take a separate backup before the upgrade. The cluster's scheduled etcd backups are the restore point, so check that the latest one is recent before you start. Kubernetes upgrades go one minor version at a time.
 
-- All nodes must be **Ready** before an upgrade starts.
-- Nodes are replaced **one at a time** — the replacement node must join and become Ready before the old node is drained and removed.
-- Control-plane rollouts are gated so the control plane stays available throughout.
+The upgrade won't start if another upgrade is already running, the new version would skip a Kubernetes minor version or downgrade Kubernetes, the Kubernetes version isn't compatible with the Talos version or the cluster's network plugin, the cluster doesn't have the capacity to replace nodes, a node is locked, or Omni is unavailable.
 
 ### Security
 
-Security posture in one place, organized into **Policies**, **Findings**, **Runtime**, **Compliance**, **Risk**, **Namespace Security**, and **Control Plane PSA** views. Admission policy management requires the policy engine add-on (Kyverno); if it is not installed, this tab directs you to the **Add-ons** tab.
+Security posture in one place, organized into **Policies**, **Findings**, **Runtime**, **Compliance**, **Risk**, **Namespace Security**, and **Control Plane PSA** views. Admission policy management requires the policy engine add-on (Kyverno). The tab appears only when a security add-on runs on the cluster.
 
 ### Diagnostics
 
-On-demand health checks. Click **Run All Checks** to execute predefined diagnostics across nodes, DNS, networking, etcd, storage, and more — a faster first step than assembling the same picture manually with kubectl.
+On-demand health checks under **Tools** > **Diagnostics**. Click **Run All Checks** to execute predefined diagnostics across nodes, DNS, networking, etcd, storage, and more. It's a faster first step than assembling the same picture manually with kubectl.
 
 ### Events
 
-The cluster's operational history, filterable by severity (Info, Warning, Error, Critical), type (Provisioning, Error, Scaling, Health, Lifecycle, Configuration), source (Controller, API, Autoscaler, User), and time range. Use it to reconstruct what happened and who or what triggered it.
+The cluster's operational history under **Monitoring** > **Events**, filterable by severity (Info, Warning, Error, Critical), type (Provisioning, Error, Scaling, Health, Lifecycle, Configuration), source (Controller, API, Autoscaler, User), and time range. Use it to reconstruct what happened and who or what triggered it.
