@@ -71,13 +71,13 @@ There are very good tools for inspection and debugging, but this is still freque
 
 ### OpenEBS Mayastor replicated storage
 
-[Mayastor](https://github.com/openebs/Mayastor) is an OpenEBS project built in Rust utilizing the modern NVMEoF system. It has its own installation guide, but needs a couple of Talos-specific adjustments first.
+[Mayastor](https://github.com/openebs/mayastor) is an OpenEBS project built in Rust utilizing the modern NVMe-oF system. It has its own installation guide, but needs a couple of Talos-specific adjustments first.
 
 #### Configure Mayastor for Talos
 
 Mayastor has documentation specific to installing on Talos Linux in their official [documentation](https://openebs.io/docs/Solutioning/openebs-on-kubernetes-platforms/talos).
 
-Installing on Talos Linux requires patching the Pod Security policies, enabling Huge Page support, and labels.
+Installing on Talos Linux requires privileged Pod Security labels on the `openebs` namespace, Huge Page support, and node labels.
 This is all covered in the Mayastor documentation.
 
 We need to disable the init container that checks for the `nvme_tcp` module, since Talos has that module built-in.
@@ -102,6 +102,40 @@ engines:
     zfs:
       enabled: false
 ```
+
+To keep the ZFS engine, the nodes need the `siderolabs/zfs` [system extension](https://github.com/siderolabs/extensions#storage), with the `zfs` module loaded through a `KernelModuleConfig` document.
+
+On a cluster first created with Talos 1.14 or later, the kubelet has no `extraMounts`, so the default `/var/local` and `/var/openebs` hostpath directories are not usable.
+Mayastor's etcd and Loki store their data on these hostpath volumes.
+Declare a user volume on every node that will host them:
+
+```yaml
+apiVersion: v1alpha1
+kind: UserVolumeConfig
+name: openebs
+volumeType: directory
+```
+
+Then point the hostpath base paths at it in the values file:
+
+```yaml
+localpv-provisioner:
+  localpv:
+    basePath: /var/mnt/openebs/localpv-provisioner/
+mayastor:
+  etcd:
+    localpvScConfig:
+      basePath: /var/mnt/openebs/etcd/
+loki:
+  localpvScConfig:
+    loki:
+      basePath: /var/mnt/openebs/loki/
+    minio:
+      basePath: /var/mnt/openebs/minio/
+```
+
+Set these paths only on a new installation.
+Existing volumes keep the path they were created with.
 
 Continue setting up [Mayastor](https://openebs.io/docs/quickstart-guide/installation#installation-via-helm) using the official documentation, passing the values file.
 
