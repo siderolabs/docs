@@ -1,0 +1,126 @@
+---
+title: Audit Logs
+description: Review who did what on the platform, when, and with what result, and trace API key activity.
+---
+
+import DirectorLimitedAvailability from '/snippets/director-limited-availability.mdx';
+
+<DirectorLimitedAvailability />
+
+Audit Logs records actions taken on the platform, by users, services, and API keys, as an event you can search, filter, inspect, and export. Use it as evidence for audits and security reviews, and to reconstruct what changed before an incident. Find it under **Administration** → **Audit Logs**. Viewing it needs the **Audit - Read** permission.
+
+Every API request that changes something is recorded, whether it succeeds or fails, along with failed reads and reads of sensitive data such as users, certificates, credentials, and exports. Successful routine reads are not recorded. Entries can't be changed from the console or the API.
+
+The page has two tabs:
+
+- **Audit Logs**: every recorded event across the platform.
+- **API Key Usage**: requests made with API keys, by key and endpoint.
+
+## The audit logs tab
+
+The **Audit Logs** tab lists events newest first, with a running total above the table. The count stops at 10,000, so larger totals show as *10,000+ total*. Click any row to open its details.
+
+| Column | Description |
+| --- | --- |
+| **Timestamp** | When the event occurred, to the second. |
+| **Actor** | Who performed the action: a user's email, or a service account name (for example, `yvm-svc`). A dash means no actor was recorded. |
+| **Action** | What was done: an API request (method and route, for example `GET /api/v1/vms/:id/proxy/tcp`) or a named operation (for example, `kms.key.unwrap`). |
+| **Resource** | The object the action targeted, such as a VM. A dash means the action had no specific target. |
+| **Result** | **success**, **failure**, or **partial**. |
+| **Severity** | How significant the event is, for example **info** or **critical**. |
+| **Category** | The event's area, for example **api** for API requests or **security** for key-management operations. |
+| **Description** | A one-line summary, for example `API request: GET /api/v1/vms/:id -> 503`. |
+
+### Controls
+
+- **Search audit logs…**: type a term and press **Enter** to search. A search covers the last 7 days, and the date it searched from appears next to the total.
+- **Refresh**: reload the list.
+- **Filters**: show the filter panel. See [Filters](#filters).
+- **Export CSV**: download the events from the last 24 hours that match the current search and filters as CSV, up to 100,000 rows. The badge shows the list's total, not the number of rows the export writes.
+- **Export JSON**: download the same events as JSON.
+
+To export a longer period, call the API with a start and end time, for example `GET /api/v1/audit-logs/export?format=csv&start_time=2026-12-01T00:00:00Z&end_time=2026-12-16T00:00:00Z`. An export still stops at 100,000 rows, and it can't reach back past the retention period.
+
+## Filters
+
+Click **Filters** to open the filter panel above the table. Filters combine with each other and with the search term.
+
+| Filter | Options | Default |
+| --- | --- | --- |
+| **Category** | Authentication, VM Lifecycle, Security, Data Access, Administration, Configuration, System | All Categories |
+| **Severity** | Info, Warning, Critical | All Severities |
+| **Result** | Success, Failure, Partial | All Results |
+
+Click **Clear All Filters** to reset every filter.
+
+The **Category** filter lists seven categories. Entries for API requests have the category `api`, and some entries use `network`, `storage`, `project`, or `k8s`. The filter can't select these categories.
+
+<Tip>
+To find failed requests, set **Result** to **Failure**. For API requests, **Severity** **Critical** narrows it to server errors, and **Warning** to refused or invalid requests, such as permission denials. Open an event to see its status code and the resource it targeted.
+</Tip>
+
+## Event details
+
+Click an event to open its details. The header shows the action, its result, and its timestamp, followed by the event description (for example, `API request: GET /api/v1/api-key-usage-logs -> 200`). The page address includes the event's ID, so you can copy the URL to share a link straight to that event.
+
+| Field | Description |
+| --- | --- |
+| **ID** | The event's unique identifier. |
+| **Timestamp** | When the event occurred. |
+| **Category** | The event's area, for example **api** or **security**. |
+| **Action** | The API request or operation performed. |
+| **Severity** | The event's severity, for example **info** or **critical**. |
+| **Result** | **success**, **failure**, or **partial**. |
+| **Actor** | Who performed the action: a user, or a service account. |
+| **Actor email** | The actor's email address. Service accounts use an internal service address. |
+| **Actor type** | **user** for a person, **service** for a platform service account, **agent** for a host agent. |
+| **Actor ID** | The actor's unique identifier. |
+| **IP Address** | The address the request came from. The same value appears as `direct_ip` in the metadata. |
+| **User Agent** | The client that made the request, for example a web browser or `Go-http-client/1.1` for a platform service. |
+| **Request ID** | The request's identifier, for correlating the event with other logs. |
+| **Endpoint** | The HTTP method and route called. |
+| **Resource** | The object the action targeted. Click it to open that resource. A dash means none. |
+| **Resource type** | The kind of resource, for example `vm`. |
+| **Resource ID** | The resource's unique identifier. |
+| **Retention days** | The event's own retention, for example `90`. An event with more than 90 days is kept for that long, whatever the platform setting is. See [Retention](#retention). |
+
+### Metadata
+
+The **Metadata** panel shows extra event data as JSON. Click **Copy** to copy it. For API requests it typically includes:
+
+| Key | Description |
+| --- | --- |
+| `direct_ip` | The address the request came from; the same value as **IP Address**. |
+| `duration_ms` | How long the request took, in milliseconds. |
+| `status_code` | The HTTP status returned, for example `200` or `503`. |
+| `query_params` | The request's query string. Sensitive values are masked, for example `api_key_id=***`. |
+| `response_size` | The size of the response body, in bytes. |
+
+## Retention
+
+Talos Director keeps audit entries for 30 days by default. To change it, go to **Administration** → **Settings** → **Platform** → **General** and set **Audit & Security Logs (days)** under **Data Retention**, from 1 to 3650 days. Entries older than the retention period are deleted daily. Sign-in, sign-out, password change and MFA events are the exception: they carry a retention of 2,555 days (seven years) and are kept that long whatever the setting is. Under **Danger Zone** on the same page, **Purge** on the **Audit** row runs the same cleanup right away.
+
+Audit entries can also be forwarded to a SIEM, as CEF over syslog or as OCSF JSON, to keep a record beyond the retention period.
+
+## The API key usage tab
+
+The **API Key Usage** tab lists requests made to the platform with API keys. Use it to see which keys are in use, by whom, and against which endpoints.
+
+| Column | Description |
+| --- | --- |
+| **Timestamp** | When the request was made. |
+| **Key** | The API key used. |
+| **Owner** | The user or service the key belongs to. |
+| **Method** | The HTTP method, for example `GET`. |
+| **Endpoint** | The route called. |
+| **Status** | The HTTP status returned. |
+| **Client IP** | The address the request came from. |
+
+### Controls
+
+- **Search endpoint…**: filter by endpoint.
+- **Refresh**: reload the list.
+- **Filters**: narrow the list by HTTP method (**GET**, **POST**, **PUT**, **PATCH**, or **DELETE**) or by status (**Success** or **Failure**).
+- **Export CSV**: download the list. The count shows how many rows will be exported.
+
+Until an API key is used to access the platform, the tab shows *No API key usage logs*. API keys are created under **Administration** → **Users & Roles** → **API Keys**.
