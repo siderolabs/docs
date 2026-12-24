@@ -7,7 +7,7 @@ import DirectorLimitedAvailability from '/snippets/director-limited-availability
 
 <DirectorLimitedAvailability />
 
-A backup copies a virtual machine's (VM's) disks to an S3-compatible bucket, away from the host that runs the VM. Back up a VM so that you can recover it after the loss of a disk, a host, or a site, or after ransomware encrypts it. Restore the VM from a backup to its original cluster, or to another cluster as a new VM.
+A backup copies a virtual machine's (VM's) disks to an S3-compatible bucket, away from the host that runs the VM. Back up a VM so that you can recover it after the loss of a disk, a host, or a site, or after ransomware encrypts it. Restore the VM from a backup over the original. Restoring as a new VM, including into another cluster, is limited in this release. See [Step 4](#step-4-restore-the-vm).
 
 This page shows how to add a backup target, back up a VM on demand or on a schedule, and restore the VM from the Talos Director console.
 
@@ -21,14 +21,18 @@ Ensure you have the following:
 
 - A role that grants backup permissions. The built-in roles are as follows:
   - **Backup Admin** grants every backup permission, including adding targets and creating policies. The **Administrator** role grants the same.
-  - **Backup Operator** grants starting backups and restores, and cancelling them. It can't add targets or create policies.
+  - **Backup Operator** grants starting backups and restores, and cancelling them. It can't add targets, create policies or schedules, delete backups, or release holds.
   - **Backup Viewer** grants read-only access to backups, restores, and targets.
-- A VM that is powered on. A backup copies the disks of a running VM, so a backup of a powered-off VM fails. This applies to scheduled backups too.
+- A VM that is powered on. A backup copies the disks of a running VM, so a backup of a powered-off VM fails with an error about an inactive domain. This applies to scheduled backups too.
 - An S3-compatible bucket, with an access key and a secret key that can write to it. To use Object Lock, create the bucket with Object Lock enabled. You can't turn on Object Lock for an existing bucket.
 
 ## Step 1: Add a backup target
 
 A backup target is the S3-compatible bucket that receives the backups. If the **Targets** tab already lists a target you can use, skip to [Step 2](#step-2-back-up-the-vm).
+
+<Warning>
+The Talos Director appliance creates a backup target named `director-backups` when it's installed. It's a bucket on the appliance's built-in object store, which uses plain HTTP and keeps the backups on the appliance's own disk. Backups sent to it cross the network unencrypted, and they're lost if the appliance is lost. For production, add a target of your own: an S3-compatible bucket off the appliance, with an `https://` endpoint.
+</Warning>
 
 To add a backup target:
 
@@ -51,10 +55,10 @@ The target appears in the list with its health, Object Lock setting, caps, and c
 
 ## Step 2: Back up the VM
 
-Back up the VM once, on demand, or create a backup policy that backs up the VM on a schedule.
+Back up the VM once, on demand, or create a backup policy that backs up the VM on a schedule. To schedule backups of a single VM without a policy, give it its own backup schedule.
 
 <Note>
-A VM with **QCOW2** disks supports incremental backups, which copy only the blocks that changed since the last backup. A backup of a **Raw** disk reads the whole disk every time.
+A VM with **QCOW2** disks supports incremental backups, which copy only the blocks that changed since the last backup. A backup of a **Raw** disk reads the whole disk every time. Raw disks are fully allocated when they're created, and QCOW2 disks are thin-provisioned. To get incremental backups, choose QCOW2 when you add the VM's disks.
 </Note>
 
 <Tabs>
@@ -69,6 +73,26 @@ A VM with **QCOW2** disks supports incremental backups, which copy only the bloc
     4. Select **Start backup**.
 
     You can also start an on-demand backup from **Storage** > **Backups** > **New backup**. In that case, select the VM from the **Virtual machine** list.
+
+    An on-demand backup from the console is crash-consistent. For an application-consistent backup, use a schedule or a policy with **App consistent (quiesce guest)**.
+  </Tab>
+  <Tab title="One VM on a schedule">
+    A backup schedule backs up a single VM on a cron schedule, without a policy.
+
+    To back up one VM on a schedule:
+
+    1. Navigate to **Compute** > **Virtual Machines** > **All VMs** and select the VM's name.
+    2. Select **Protection** > **Backups**, then select **Manage schedule**.
+    3. In the **New backup schedule** dialog, check that **Virtual machine** shows the VM, then fill in the following fields:
+
+       - **Backup target**: The target that receives the backups.
+       - **Schedule (cron, UTC)**: When the backup runs, as a five-field cron expression in UTC. For example, `0 2 * * *` runs every day at 02:00 UTC.
+       - **Consistency level**: **Crash consistent** or **App consistent (quiesce guest)**, as for a policy.
+       - **Enable immediately**: Starts the schedule as soon as you create it. It's selected by default.
+
+    4. Select **Create schedule**.
+
+    The **Schedules** tab on **Storage** > **Backups** lists every schedule, including the ones policies create, which are labelled **From policy**. Use it to pause, enable, edit, or delete a schedule.
   </Tab>
   <Tab title="On a schedule">
     A backup policy backs up every VM that matches it, on a cron schedule. The policy checks which VMs match on every run, so new VMs that match are backed up too.
@@ -141,6 +165,10 @@ To restore the VM:
      <Tab title="As a new VM">
        An alternate restore creates a copy of the VM under a new name, in the source cluster or another cluster. The source VM stays as it is.
 
+       <Warning>
+       In this release, a VM restored as a new VM can't be powered on. The restore completes and the VM appears in the list, but it stays off and has no network interface. This also applies to restoring into another cluster. To recover a VM, restore it in place.
+       </Warning>
+
        To restore the VM as a new VM:
 
        1. Select **Alternate** under **Restore mode**.
@@ -156,10 +184,12 @@ To restore the VM:
    - **Hold**: Restores the VM and leaves it powered off.
    - **Attach only**: Attaches the disks without starting the VM.
 
+   **Boot** is selected by default.
+
 5. On **Pre-flight**, wait for the checks to finish.
 
    The checks report **Passed**, **Warnings**, or **Blocking failures**. Review any warnings, and resolve every blocking failure before you continue. If the checks can't run, select **Retry**.
 
 6. On **Confirm**, review the backup, restore mode, target cluster, and power-on policy, then select **Start restore**.
 
-The wizard closes without a confirmation message. To follow the restore, select the **Restores** tab, which lists the restore with its mode, new VM, target cluster, status, and start time. To stop a running restore, open it and select **Cancel restore**. A cancelled restore can leave a partly written VM behind.
+The wizard closes and shows **Restore job created**. To follow the restore, select the **Restores** tab, which lists the restore with its mode, new VM, target cluster, status, and start time. To stop a running restore, open it and select **Cancel restore**. A cancelled restore can leave a partly written VM behind.
