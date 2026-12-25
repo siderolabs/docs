@@ -7,11 +7,22 @@ import DirectorLimitedAvailability from '/snippets/director-limited-availability
 
 <DirectorLimitedAvailability />
 
-Every action in the Talos Director console is a call to the Talos Director API, so anything you can do by hand you can also automate. Forms such as **Create Virtual Machine** include an **Equivalent CLI / API** panel that shows the request the form sends, which you can copy into a script.
+Every action in the Talos Director console is a call to the Talos Director API, so anything you can do by hand you can also automate. Forms such as **Create Virtual Machine** include an **Equivalent API** panel that shows the request the form sends, as a **JSON body** or a **curl command**, which you can copy into a script.
 
 ## The API
 
-The Talos Director API is a REST API described by an OpenAPI specification. It covers the same objects as the console: compute clusters, hosts, virtual machines, storage pools, virtual networks, security groups and policies, conversion jobs, and Kubernetes clusters. Access is governed by the same role-based access control as the console.
+The Talos Director API is a REST API under `/api/v1`, described by an OpenAPI specification. It covers the same objects as the console: compute clusters, hosts, virtual machines, storage pools, virtual networks, security groups and policies, conversion jobs, and Kubernetes clusters. Access is governed by the same role-based access control as the console.
+
+Scripts and tools authenticate with an API key, sent in the `X-API-Key` header. Each user generates keys with **Generate Key** on their **Profile** page, opened from the user menu, and limits each key to the scopes it needs. A key created for a project can only act in that project. Administrators see every key on the platform under **Administration** > **Users & Roles** > **API Keys**.
+
+### Stability
+
+Each operation in the specification carries a stability tier in its `x-stability` field:
+
+- **Stable** operations do not change incompatibly within `/v1`. If one has to change, the new form ships as a new operation under `/v2`, and the `/v1` operation stays available, marked deprecated, until it is retired. The stable set covers day-to-day operations on existing VMs: power on, off, reboot, and reset, delete, clone, migrate, project reassignment, boot order, resize validation, network interfaces, ISO and CD-ROM, and adding, expanding, and detaching disks.
+- **Beta** operations, which are most of the API, can change between releases. Creating, listing, and updating VMs are beta today.
+
+Operations marked **internal** are for the console's own use and carry no compatibility promise, so don't build on them. Build long-lived automation on stable operations where you can, and check any beta operations you depend on before you upgrade.
 
 ## Terraform
 
@@ -20,3 +31,5 @@ A Terraform provider is planned for after general availability.
 ## Kubernetes clusters
 
 Kubernetes clusters created by Talos Director are standard Talos Linux clusters. Download a kubeconfig from the cluster's detail screen, or use the built-in **kubectl Console**, and use `kubectl` and your existing Kubernetes tooling as usual. See [Kubernetes Clusters](/director/kubernetes/kubernetes-clusters).
+
+The kubeconfig grants full cluster-admin access, so store it like a password. What it contains depends on **Kubeconfig Access** under **Administration** > **Settings** > **Kubernetes**. **Control plane VIP**, the appliance's default, gives a client certificate that connects to the cluster's API-server VIP directly and keeps working while Omni is unavailable. **Director proxy** gives an Omni token that connects through Omni, stops working while Omni is unavailable, and is valid for up to a year. A fresh download is good for at least six months.

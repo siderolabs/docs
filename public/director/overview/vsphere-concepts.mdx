@@ -13,25 +13,29 @@ This page maps vSphere terms to their Talos Director equivalents, then describes
 
 | **vSphere** | **Talos Director** | **Notes** |
 | --- | --- | --- |
-| vCenter Server | Talos Director control plane | The console, the API, the inventory, the scheduler, and High Availability decisions. One per data center. See [How Talos Director Works](/director/overview/how-talos-director-works). |
+| vCenter Server | Talos Director control plane | The console, the API, the inventory, the scheduler, and High Availability decisions. It runs in Sidero Cloud, or self-hosted as the Talos Director appliance, one virtual machine per data center, on a hypervisor outside the hosts it manages. See [How Talos Director Works](/director/overview/how-talos-director-works). |
+| vCenter Single Sign-On | Microsoft Entra ID or LDAP | Talos Director connects to Microsoft Entra ID for single sign-on, or to an LDAP directory. SAML identity providers aren't supported. |
 | ESXi host | Talos Linux host | Talos Linux with the KVM hypervisor. Managed entirely through its API, with no shell or SSH. See [Hosts](/director/compute/hosts). |
-| vSphere cluster | Compute cluster | A group of hosts that share storage. See [Clusters](/director/compute/clusters). |
-| DRS | Resource scheduler | Automation levels from **Manual** to fully automated, with affinity and anti-affinity rules. |
-| vSphere HA | High Availability | Admission control, failover capacity, and VM restart priority, set per cluster. |
+| vSphere cluster | Compute cluster | A group of hosts that Talos Director places VMs on, balances, and protects with High Availability together, usually attached to the same shared storage. See [Clusters](/director/compute/clusters). |
+| DRS | Resource scheduler | Part of Talos Director Plus. Automation levels from **Manual** to **Fully Automated**, with affinity and anti-affinity rules. Initial placement of new VMs is automatic at every level, and **Partially Automated** applies moves off a host in trouble without approval. |
+| vSphere HA | High Availability | Failover capacity and VM restart priority, set per cluster. **Enable Admission Control** raises an alert when the cluster can't absorb the host failures it is set to tolerate, and doesn't stop you from powering on a VM. A restart needs a second source, such as a datastore heartbeat or the host's BMC, to confirm the failure. |
+| vSphere Fault Tolerance | None | Not available. |
 | vMotion | Live migration | Moves a running VM between hosts in a compute cluster. |
 | Storage vMotion | Storage migration | Moves a VM's disks from one storage pool to another. |
-| Enhanced vMotion Compatibility (EVC) | CPU profile | Fixes the CPU model and feature set a VM sees, so it can move between hosts of different CPU generations. |
+| Enhanced vMotion Compatibility (EVC) | CPU profile | Fixes the CPU model and feature set a VM sees, so it can move between hosts of different CPU generations. **Max Compatibility** is the baseline profile for mixed CPU generations, and each cluster sets default profiles for new Linux and Windows VMs. |
 | Maintenance mode | Maintenance mode | Live-migrates a host's VMs away before the host is taken out of service. |
-| Datastore | Storage pool | NFS, iSCSI, Fibre Channel, or Ceph built from the hosts' own drives. See [Storage Pools](/director/compute/storage-pools). |
+| Datastore | Storage pool | NFS exports, iSCSI and Fibre Channel shared LUNs, single-host iSCSI LUNs, ZFS (an opt-in pool type), and each host's own local pool. NFS and the shared LUNs are the shared types. See [Storage Pools](/director/compute/storage-pools). |
+| vSAN | None | No storage pool type combines the hosts' own drives into storage shared across hosts. |
 | Storage policies | Storage policies | Describe what a VM's disks need, matched against what each storage pool provides. |
-| Port group | Virtual network | A VLAN on the hosts' bonded uplinks. See [Virtual Networks](/director/networking/virtual-networks). |
-| NSX distributed firewall | Micro-segmentation | Security groups and policies, enforced in each host's kernel and following the VM when it moves. See [Security](/director/security/security). |
+| Port group | Virtual network | A VLAN on a bridge on each host, `br0` by default, usually over bonded uplinks. See [Virtual Networks](/director/networking/virtual-networks). |
+| NSX distributed firewall | Micro-segmentation | Part of Talos Director Plus. Security groups and policies, enforced in each host's kernel and following the VM when it moves. An NSX security policy can be imported. See [Security](/director/security/security). |
 | Content library and VM templates | Content library and templates | Create VMs from a template rather than from scratch. |
-| Customization specifications | Customization specifications | Set a guest's identity and first-boot configuration when it is deployed from a template. |
-| Host profiles | Host configuration profiles | Define what goes into a host's machine configuration, so hosts that share a profile are identical. |
-| vSphere Lifecycle Manager | Lifecycle Manager | Host operating system and server firmware updates, within maintenance windows. |
+| Customization specifications | Guest customization | Set a guest's hostname, network, SSH keys, and other first-boot configuration when it is deployed, through cloud-init, or cloudbase-init on Windows. Settings can be saved as customization specs. |
+| Host profiles | Config profiles | Define what goes into a host's machine configuration, so hosts that share a profile are identical. |
+| vSphere Lifecycle Manager | Rolling host upgrades | Talos Linux and host agent upgrades, rolled through a cluster one host at a time from the cluster's **Updates** tab. |
 | Shares, reservations, and limits | Shares, reservations, and limits | Per-VM CPU and memory shares, reservations, and limits, enforced on the host. |
-| VMware Tools | QEMU guest agent and VirtIO drivers | Installed in the guest. The migration engine removes VMware Tools during conversion. |
+| vGPU and DirectPath I/O | PCI passthrough | Attach whole PCI functions, or virtual functions with a vGPU type set, from a VM's **PCI devices** tab. A VM that holds one can't live-migrate. |
+| VMware Tools | QEMU guest agent and VirtIO drivers | Installed in the guest. The migration engine can remove VMware Tools during conversion when you give it guest credentials. |
 | vSphere Kubernetes Service | Kubernetes clusters | Talos Linux clusters on VMs, created from the same console and managed through Omni. See [Kubernetes Clusters](/director/kubernetes/kubernetes-clusters). |
 
 ## How Talos Director differs from vSphere
@@ -40,8 +44,8 @@ This page maps vSphere terms to their Talos Director equivalents, then describes
 
 **Hosts are upgraded by replacing the image.** A Talos Linux host is a read-only image. An upgrade swaps the whole image, one host at a time, with the host's VMs live-migrated away first. There are no patches or VIBs to apply, and no package transaction that can half-apply.
 
-**The hosts open the management connections.** vCenter connects in to each ESXi host. In Talos Director, each host opens an outbound connection to the control plane and keeps it open, so hosts need no inbound management port.
+**The hosts open the main management connection.** vCenter connects in to each ESXi host. In Talos Director, each host opens an outbound connection to the control plane and keeps it open, and the control plane sends its instructions down that connection. The control plane still connects to hosts directly, as a fallback when that connection is down and to check a host it suspects has failed. So by default, hosts must accept connections from the control plane on TCP ports 9091 and 50000.
 
 **Kubernetes is part of the platform.** Kubernetes nodes are VMs on the same hosts, in the same inventory, under the same scheduler, High Availability, storage, and firewall policy as every other VM. There is no separate Kubernetes product to install and run beside it.
 
-**You supply VMware's disk library.** Migrating a VM while it keeps running (scheduled or automatic cutover) requires VMware's Virtual Disk Development Kit (VDDK). Talos Director does not bundle it, so you upload it from your own VMware entitlement. See [What Happens During a Migration](/director/compute/what-happens-during-a-migration).
+**Warm migration runs a proxy in vSphere.** Migrating a VM while it keeps running (**Scheduled cutover** or **Automatic cutover**) needs a conversion proxy, a VM that you deploy from an OVA into the vSphere cluster or standalone ESXi host it serves. The proxy reads the source VM's disks. Talos Director doesn't use VMware's Virtual Disk Development Kit (VDDK), and a **Cold (offline)** migration doesn't need the proxy. See [What Happens During a Migration](/director/compute/what-happens-during-a-migration).
