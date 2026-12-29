@@ -3,7 +3,7 @@ title: "Upgrading Talos Linux"
 description: "Guide to upgrading a Talos Linux machine."
 aliases:
   - ../guides/upgrading-talos
-canonical: https://docs.siderolabs.com/talos/v1.14/configure-your-talos-cluster/lifecycle-management/upgrading-talos
+canonical: https://docs.siderolabs.com/talos/v1.15/configure-your-talos-cluster/lifecycle-management/upgrading-talos
 ---
 
 import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx";
@@ -145,6 +145,38 @@ Talos 1.15 rejects the following settings, which Talos 1.14 accepted:
 - A `KubeAuthorizerConfig` document whose `name` isn't a valid DNS-1123 subdomain, such as `My_Webhook`. The name can contain only lowercase letters, digits, hyphens, and dots, and must start and end with a letter or digit.
 - `authentication-token-webhook-*` arguments in the `extraArgs` of a [KubeAPIServerConfig](../../reference/configuration/kubernetes/kubeapiserverconfig) document. Webhook token authentication is configured with a [KubeAuthenticationWebhookConfig](../../reference/configuration/kubernetes/kubeauthenticationwebhookconfig) document instead.
 
+### Volumes that aren't ready
+
+<Warning>
+    The kubelet doesn't start on a node where a volume that the TPM lock depends on never becomes ready.
+</Warning>
+
+Talos 1.15 starts the container runtime (CRI), and with it the kubelet and all pods, only after the TPM is locked.
+Talos 1.14.9 has the same change, so a node that already runs it isn't affected by the upgrade.
+
+The TPM is locked once `STATE`, `EPHEMERAL` and every volume encrypted with a TPM key are ready.
+Nodes without a TPM wait for `STATE` and `EPHEMERAL` too.
+
+Before the upgrade, check that these volumes are in the `ready` phase:
+
+```bash
+talosctl get volumestatus --nodes <node-ip>
+```
+
+Fix or remove the configuration of a volume that isn't ready, for example one whose disk selector matches no disk.
+
+If the kubelet doesn't start after the upgrade, `talosctl service cri` shows whether CRI is waiting for the TPM to be locked.
+Talos also logs a warning every 5 minutes with the volumes it is waiting for.
+
+### Extra manifests with credentials in the URL
+
+Talos names the manifests of `.cluster.extraManifests` and `.cluster.externalCloudProvider.manifests` after their URL.
+Talos 1.15 redacts the credentials in that name: the user info is replaced, and the query parameters lose their values.
+After the upgrade, a manifest with a user info or a query string in its URL has a new name, and a new `Manifests.kubernetes.talos.dev` resource ID.
+Update any tooling that refers to these manifests by name.
+
+To keep credentials out of the URL, move the manifest to a [KubeExternalManifestConfig](../../reference/configuration/kubernetes/kubeexternalmanifestconfig) document and pass the credentials in its `headers` field.
+
 ### BGP route metric
 
 Talos 1.15 installs routes learned over [native BGP](../../networking/bgp/overview) with metric 20.
@@ -275,7 +307,7 @@ Deprecated fields are left out of the configuration reference and the JSON schem
 | `ContainerConfig` `mounts[].userVolume`             | `ContainerConfig` `mounts[].volume`                                                                                                                     | The old key is ignored when the new one is set.                                              |
 
 The etcd configuration documents are allowed only on control plane machines, and `EtcdMemberConfig` requires `EtcdCAConfig`.
-Moving the etcd CA to `EtcdCAConfig` is required to rotate it with `talosctl rotate-ca --etcd`.
+Moving the etcd CA to `EtcdCAConfig` is required to [rotate it](../../security/ca-rotation#rotate-the-etcd-ca-with-talosctl) with `talosctl rotate-ca --etcd`.
 
 ### New configuration documents
 
@@ -319,6 +351,7 @@ Kubernetes:
 - [KubeAuthorizerConfig](../../reference/configuration/kubernetes/kubeauthorizerconfig) `kubeconfig`: Holds the webhook kubeconfig for the `Webhook` authorizer type. Talos renders it for kube-apiserver and sets `webhook.connectionInfo`.
 - [KubeCredentialProviderConfig](../../reference/configuration/kubernetes/kubecredentialproviderconfig) `configFiles`: Writes configuration files for the credential provider plugins to `/etc/kubernetes/credentialproviders`.
 - [KubeFlannelCNIConfig](../../reference/configuration/kubernetes/kubeflannelcniconfig) `kubeNetworkPoliciesArgs`: Replaces the default command-line arguments of kube-network-policies.
+- [KubeFlannelCNIConfig](../../reference/configuration/kubernetes/kubeflannelcniconfig) `healthzPort`: Enables the Flannel health check server on the given port, and the liveness and readiness probes of the Flannel pods.
 - [KubePrismConfig](../../reference/configuration/kubernetes/kubeprismconfig) `readinessCheck`: Checks the health of the API server upstreams with the `/readyz` endpoint instead of a TCP connection.
   Configuration generated for Talos 1.15 enables it.
 

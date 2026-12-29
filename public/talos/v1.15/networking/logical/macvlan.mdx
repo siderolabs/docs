@@ -1,0 +1,69 @@
+---
+title: "MACVLAN"
+description: "Learn how to configure MACVLAN links."
+canonical: https://docs.siderolabs.com/talos/v1.15/networking/logical/macvlan
+---
+
+import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
+
+<VersionWarningBanner />
+
+A MACVLAN link is a logical network interface which shares a parent interface, but has its own hardware (MAC) address.
+On the network, each MACVLAN link looks like a separate device attached to the same segment as the parent interface.
+MACVLAN links are commonly used to give a workload its own presence on the network, or to attach a separate interface to a [VRF](./../advanced/vrf).
+
+A MACVLAN link can be configured on top of a physical network interface or another logical interface (like a bond).
+
+## Configuration
+
+To configure a MACVLAN link in Talos Linux, create a [MacVLANConfig](../../reference/configuration/network/macvlanconfig) document like:
+
+```yaml
+apiVersion: v1alpha1
+kind: MacVLANConfig
+name: eth0.macvlan
+parent: eth0
+mode: bridge
+up: true
+addresses:
+    - address: 192.168.1.100/24
+```
+
+In this example, a MACVLAN link named `eth0.macvlan` is created on top of the physical interface `eth0`, and the address `192.168.1.100/24` is assigned to it.
+The name of the MACVLAN link can be customized as needed.
+
+The `parent` field is required and specifies the underlying physical or logical interface on which the MACVLAN link is created.
+[Link aliases](./../configuration/aliases) can be used here as well.
+
+The `mode` field specifies how the MACVLAN link handles traffic, and defaults to `bridge`:
+
+- `bridge`: MACVLAN links on the same parent can talk to each other directly, without sending the traffic out through the parent.
+- `private`: MACVLAN links on the same parent can't talk to each other.
+- `vepa`: the traffic between MACVLAN links on the same parent is sent out through the parent, and relies on the external switch to send it back (Virtual Ethernet Port Aggregator).
+- `passthru`: a single MACVLAN link takes over the parent interface.
+
+The `source` mode is not supported, as it requires a list of allowed source MAC addresses, which can't be configured yet.
+
+The MACVLAN link gets a hardware address assigned by the kernel.
+To set a fixed one, use the `hardwareAddr` field.
+
+Changing the `parent` or the `mode` re-creates the MACVLAN link, as these settings can't be changed on an existing link.
+
+Addresses and routes can be configured in the same document as shown in [static link configuration](./../configuration/static).
+DHCP can be enabled on the MACVLAN link as shown in [dynamic link configuration](./../configuration/dynamic).
+
+## Verification
+
+To check the MACVLAN link, run:
+
+```bash
+talosctl get links eth0.macvlan -o yaml
+```
+
+The link is reported with `kind: macvlan`, and the configured mode is reported under `macvlan.mode`.
+
+To check the addresses assigned to the link, run:
+
+```bash
+talosctl get addresses
+```

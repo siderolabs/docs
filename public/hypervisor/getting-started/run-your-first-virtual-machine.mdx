@@ -36,8 +36,17 @@ The steps on this page require:
 
   - `OPER STATE` set to `up` and `LINK STATE` set to `true`.
   - An empty `KIND` column, which marks a physical network port. A link of kind `bond` or `vlan` also works.
+  - No bridge or bond above it.
 
   Do not choose a link of kind `macvtap`. Each `macvtap` link belongs to a virtual machine that is already running.
+
+  A physical port that is a member of a bridge or a bond can't be used, even when it is up. To check a link, replace `<link-name>` with its name and run:
+
+  ```bash
+  talosctl get links <link-name> --nodes $HOST_IP -o yaml
+  ```
+
+  A member link has a `masterIndex` field in its `spec`. If the port is a bond member, choose the bond instead. If it is a bridge member, attach the virtual machine to the bridge, as described in [Connect with a bridge](../virtual-machines/create-and-configure-a-virtual-machine#connect-with-a-bridge).
 
   Save the link name from the `ID` column in a variable, replacing `<link-name>` with the name, such as `enp1s0`:
 
@@ -47,15 +56,15 @@ The steps on this page require:
 
 - A DHCP server on the network that link is connected to, so the virtual machine receives an IP address. A guest on a cloud host, which is checked through its serial console, does not need one.
 
-The `libvirtd` extension runs the `ext-virtqemud` service, which Talos uses to start virtual machines.
+The `libvirtd` extension runs the `ext-virtqemud` service, which Talos uses to start virtual machines, and the `ext-virtstoraged` service, which manages storage pools.
 
-To check that the service is running, run:
+To check that the services are running, run:
 
 ```bash
 talosctl services --nodes $HOST_IP
 ```
 
-The output lists `ext-virtqemud` with the state `Running`. If the service is missing or not running, see [Install a hypervisor host](./install-a-hypervisor-host).
+The output lists `ext-virtqemud` and `ext-virtstoraged` with the state `Running`. If a service is missing or not running, see [Install a hypervisor host](./install-a-hypervisor-host).
 
 ## Step 1: Download the Talos Linux ISO
 
