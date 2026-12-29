@@ -22,7 +22,7 @@ Onboarding depends on the server, the network, and Talos Director all being read
 - The server can reach the addresses and ports listed under **Host link** in the onboarding setup. Its management network must reach Talos Director on TCP ports 443, 4180, 5005, 8092, 9000, and 9443, and on UDP port 51821.
 - If Talos Director will start the server through its BMC, Talos Director can reach the BMC over the network.
 - If the host will join a cluster, the cluster already exists. See [Clusters](/director/compute/clusters).
-- The cluster's config profile, under **Compute** > **Hosts** > **Config Profiles**, names your DNS and NTP servers and sets the bond mode your switches expect. The profile created when Talos Director was installed names no DNS or NTP servers, so a host uses only what its network gives it. Set the bond mode before you accept hosts, because changing it on a running host interrupts traffic on that bond until the host reboots.
+- The cluster's config profile, under **Compute** > **Hosts** > **Config profiles**, names your DNS and NTP servers and sets the bond mode your switches expect. The profile created when Talos Director was installed names no DNS or NTP servers, so a host uses only what its network gives it. Set the bond mode before you accept hosts, because changing it on a running host interrupts traffic on that bond until the host reboots.
 - The **Setup** checklist on the **Onboarding** page reports no blocking settings, as described in [Check the onboarding setup](#check-the-onboarding-setup).
 
 ### Check the onboarding setup
@@ -31,11 +31,11 @@ The **Setup** checklist at the top of **Compute** > **Hosts** > **Onboarding** r
 
 - **Host connection**: This section covers how a host reaches Talos Director and registers. It includes the **Manager URL**, the **Host link** addresses and ports that hosts connect to, and the **Join token** that authorizes them.
 - **Boot images**: This section covers what a host boots and installs. It includes the **Images**, the **Default image**, the **Image factory**, and the **Install images**.
-- **Config profiles**: This section covers the configuration a host receives once it is accepted. It includes the **Cluster profiles** and the **Standalone profile**. The standalone profile is optional and applies only to a host accepted without a cluster, and a host accepted on an empty profile has no VM network. If no standalone profile exists yet, **New profile from template** creates one.
+- **Clusters and profiles**: This section covers where a host goes once it is accepted and the configuration it receives. It includes the **Host cluster**, the **Cluster config profiles**, and the **Standalone profile**. The standalone profile is optional and applies only to a host accepted without a cluster, and a host accepted on an empty profile has no VM network. If no standalone profile exists yet, **Create profile from template** creates one.
 
 ## Step 1: Choose how to start the server
 
-The **+ Add hosts** button on the **Onboarding** page offers the two ways to start a server. Choose the one that fits the server's hardware:
+The **Add hosts** button on the **Onboarding** page offers the two ways to start a server. Choose the one that fits the server's hardware:
 
 | **Option** | **How the server starts** | **Suited to** |
 | --- | --- | --- |
@@ -55,18 +55,18 @@ Boot media is an installer image with the Talos Director address and the join to
 To build boot media and start a server from it:
 
 1. Navigate to **Compute** > **Hosts** > **Onboarding**.
-2. Select **+ Add hosts**, then select **Get boot media**.
+2. Select **Add hosts**, then select **Get boot media**.
 3. Complete the following fields:
    - **Talos version**: The Talos Linux version to build the image from. Use the version the cluster's hosts are installed with.
    - **Boot network**: How the server gets an address while it boots. **DHCP on the boot port** builds one image for many servers, and **Static address** builds one image per server.
    - **Firmware extensions**: The firmware the server's hardware needs, such as CPU microcode or network interface card (NIC) firmware. Select every option that matches the hardware.
-4. Select **Create Boot Media** to build the image.
+4. Select **Create boot media** to build the image.
 
-   The **Kernel arguments** and **Schematic** fields show the values the image is built from, and **Build by Hand** uses those values to build the image outside Talos Director.
+   The **Kernel arguments** and **Schematic** fields show the values the image is built from, and **Build by hand** uses those values to build the image outside Talos Director.
 
-   Once the image is built, the dialog shows its schematic ID and creation time, with **Download ISO**, **Copy Link**, and a delete button.
-5. Select **Download ISO** to download the image, or **Copy Link** to copy its download link.
-6. (Optional) Name the server before it boots. Select **Add its details first**, complete the fields in the **Name a machine before it starts** dialog, then select **Add host**. The fields match those of [Start one server](#start-one-server), without the BMC fields. The server appears in the **Onboarding** list as **Expected** until it checks in.
+   Once the image is built, the dialog shows its schematic ID and creation time, with **Download ISO**, **Copy link**, and a delete button.
+5. Select **Download ISO** to download the image, or **Copy link** to copy its download link.
+6. (Optional) Name the server before it boots. Select **Add its details first**, complete the fields in the **Name a machine before it starts** dialog, then select **Add host**. The fields match those of [Start one server](#start-one-server), without the BMC fields. The server appears in the **Onboarding** list as **Registered** until it checks in.
 7. Boot the server from the image, through the BMC's virtual media or remote console, or from a USB stick.
 
 Each server that boots from the image appears in the **Onboarding** list as **Discovered**, ready for [Step 2: Accept the host](#step-2-accept-the-host). A server named in advance is matched to its record by its MAC address, and the settings given to it apply when it is accepted.
@@ -81,6 +81,10 @@ Talos Director keeps one boot image at a time, and creating a new one replaces i
 
 Talos Director can start servers through their BMC one at a time or as a rack. Starting one server registers it and starts its installer in a single step, while starting several registers them together and starts each installer separately.
 
+<Warning>
+Starting the installer through the BMC, with **Provision** or **Add and start installer**, restarts the server and can erase its disks before you accept it. Anything running on the server is lost.
+</Warning>
+
 #### Start one server
 
 A single server needs its BMC details, a name, and the address it uses on the network.
@@ -88,7 +92,7 @@ A single server needs its BMC details, a name, and the address it uses on the ne
 To start one server through its BMC:
 
 1. Navigate to **Compute** > **Hosts** > **Onboarding**.
-2. Select **+ Add hosts**, select **Use the BMC**, then select **One server**.
+2. Select **Add hosts**, select **Use the BMC**, then select **One server**.
 3. Complete the following fields:
 
    | **Field** | **Description** |
@@ -113,7 +117,7 @@ Bulk registration adds a rack of servers that share credentials and a boot netwo
 To start several servers through their BMCs:
 
 1. Navigate to **Compute** > **Hosts** > **Onboarding**.
-2. Select **+ Add hosts**, select **Use the BMC**, then select **Several servers**.
+2. Select **Add hosts**, select **Use the BMC**, then select **Several servers**.
 3. Under **Hosts**, paste one line per server in the form `name, bmc_address, boot_mac, static_ip`. Commas, tabs, and spaces all work as separators, so rows copied from a spreadsheet paste directly. Blank lines and lines starting with `#` are ignored.
 4. Under **Shared by every host**, complete the following fields:
 
@@ -121,29 +125,27 @@ To start several servers through their BMCs:
    | --- | --- |
    | **BMC username** and **BMC password** | Required. The credentials for every server's BMC. |
    | **BMC port** | The port of every server's BMC. |
-   | **Machine type** | The machine profile key that selects each server's boot assets. It must match a machine profile key under **Provisioner config**. Required when a **Cluster** is selected. |
+   | **Machine type** | The machine profile that selects each server's boot assets. Required when a **Cluster** is selected. |
    | **Boot interface name** | Empty by default, which pins the boot interface by its MAC address. Set it only for unusual network layouts. |
    | **Boot network** | **static** or **dhcp**. |
    | **VLAN ID**, **Netmask**, and **Gateway** | The boot network settings every server shares. |
-   | **Cluster** | The cluster the servers join, or **— none —**. |
-   | **Boot over HTTPS (TLS)** | Boots the installer over HTTPS. On by default. |
+   | **Cluster** | The cluster the servers join, or **None**. |
+   | **Boot over HTTPS (TLS)** | Boots the installer over HTTPS. Off by default. |
 
 5. Select **Register *N* hosts**, where *N* is the number of servers you pasted.
 
    The servers appear in the **Onboarding** list as **Registered**.
 
-6. Open the **Bare-metal Provisioning** page: select the **Provisioning** icon in the top bar, then **All provisioning runs**.
-7. For each server, open its row's menu and select **Stage host profile**, complete the host profile, then select **Save**. A host profile holds the server's own settings, such as its hostname, install disk, and network addresses. It is checked against the cluster's config profile and applies when the host is accepted.
+6. Stage a host profile for each server that joins a cluster. A host profile holds the server's own settings, such as its hostname, install disk, and network addresses. It is checked against the cluster's config profile and applies when the host is accepted. A server registered into a cluster can't be provisioned without one.
 
-   **Stage host profile** is available only once the server has a cluster. If the server has none, select **Edit** first and set the **Cluster**.
+   1. Navigate to **Compute** > **Hosts** > **Config profiles** and select the cluster's profile.
+   2. Under **Hosts**, select **Add host overrides**.
+   3. Select **Registered bare-metal host (staged)**, then choose the server under **Bare-metal host**.
+   4. Complete the host profile, then select **Save**.
 
-8. Select **Provision** on the server's row to start its installer through the BMC.
+7. Return to **Compute** > **Hosts** > **Onboarding** and select **Provision** on the server's row to start its installer through the BMC. If you're asked to, check the BMC's certificate and accept it.
 
 Once the server checks in, it is ready for [Step 2: Accept the host](#step-2-accept-the-host).
-
-<Warning>
-**Provision** wipes the install disk on the server and reinstalls the operating system. Anything running on the server is lost.
-</Warning>
 
 ## Step 2: Accept the host
 
@@ -156,7 +158,7 @@ Accepting a host erases the selected disk and installs Talos Linux on it. Confir
 To accept a server:
 
 1. Navigate to **Compute** > **Hosts** > **Onboarding**.
-2. Find the server in the list. The **Needs you** filter shows only the servers waiting for an action.
+2. Find the server in the list. The **Discovered** filter shows only the servers waiting to be accepted.
 3. Accept the server. In the **Accept host** dialog, complete the following:
    - **Name**: The host's name in Talos Director, which is also its hostname.
    - **Cluster**: The cluster the host joins, or **No cluster (standalone)**. The cluster must already have a config profile.
@@ -171,15 +173,16 @@ Talos Director installs Talos Linux on the server with the configuration rendere
 
 ## Step 3: Verify the host
 
-The **State** column on the **Onboarding** page shows each server's progress. A server starts as **Discovered** or **Registered**, moves to **In progress** while Talos Linux installs, and ends as **Ready**.
+The **State** column on the **Onboarding** page shows each server's progress. A server starts as **Discovered** or **Registered**, moves to **Installing** while Talos Linux installs, and ends as **Ready**.
 
-The filters above the list group servers by state. Two of them hold servers that aren't progressing:
+The filters above the list group servers by state. Three of them hold servers that aren't progressing:
 
-- **Expected**: Servers named in advance that haven't checked in yet.
+- **Needs you**: Servers that need a fix before they can continue, such as a failed start or a missing host profile.
+- **Expected**: Servers added with **Expect a machine** in the **Add hosts** dialog that haven't checked in yet.
 - **Inactive**: Servers that are offline or were rejected.
 
-A **Ready** server is a managed host. It is listed under **Compute** > **Hosts** > **All Hosts**, and **Open host** on its **Onboarding** row opens its detail screen.
+A **Ready** server is a managed host. It is listed under **Compute** > **Hosts** > **All hosts**, and **Open host** on its **Onboarding** row opens its detail screen.
 
-A new host stays in maintenance mode after it is installed, so no VMs are placed on it yet. If you selected **Leave maintenance mode automatically when onboarding completes** when you accepted it, the host leaves maintenance mode on its own. Otherwise, once the host shows `Connected`, open the **Actions** menu on its row in **All Hosts** and select **Exit Maintenance Mode**.
+A new host stays in maintenance mode after it is installed, so no VMs are placed on it yet. If you selected **Leave maintenance mode automatically when onboarding completes** when you accepted it, the host leaves maintenance mode on its own. Otherwise, once the host shows `Connected`, open the **Actions** menu on its row in **All hosts** and select **Exit maintenance mode**.
 
 Remove the boot media before the host next restarts: eject the virtual media in the BMC, or unplug the USB stick. Leave the install disk first in the boot order. A host that restarts from the installer image stops at "Please reboot from the disk" and appears on the **Onboarding** page again as a new server. Don't accept it. Remove the boot media and restart the host from its disk.

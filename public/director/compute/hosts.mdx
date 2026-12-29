@@ -13,7 +13,7 @@ Hosts usually belong to a [cluster](/director/compute/clusters), which sets the 
 
 ## The Hosts view
 
-Navigate to **Compute** > **Hosts** > **All Hosts** to see every host in one table.
+Navigate to **Compute** > **Hosts** > **All hosts** to see every host in one table.
 
 ### Columns
 
@@ -24,21 +24,21 @@ The table shows the following columns.
 | **Hostname** | The host's DNS name or FQDN. Click it to open the host detail screen. |
 | **Cluster** | The cluster the host belongs to. The cluster is the placement, load-balancing, and HA boundary for the host's VMs. |
 | **Status** | The host's connection and health state, for example `Connected`. Hover over the status to see more detail. |
-| **Agent Version** | The version of the Talos Director agent running on the host. |
-| **Secure Boot** | Whether Secure Boot is in effect on the host. |
-| **CPU Usage** | Current CPU usage on the host, as a percentage. |
-| **Memory Usage** | Current memory usage on the host, as a percentage. |
+| **Agent version** | The version of the Talos Director agent running on the host. |
+| **Secure boot** | Whether Secure Boot is in effect on the host. |
+| **CPU usage** | Current CPU usage on the host, as a percentage. |
+| **Memory usage** | Current memory usage on the host, as a percentage. |
 | **VMs** | The number of virtual machines on the host. |
 | **Uptime** | How long the host has been running since its last boot. |
 | **Actions** | The row-level menu for host operations. See [Row actions](#row-actions). |
 
-Select **Columns** to show additional columns, such as **Platform**, **OS Version**, and **BIOS Version**, and to reorder the columns.
+Select **Columns** to show additional columns, such as **Platform**, **OS version**, and **BIOS version**, and to reorder the columns.
 
 ### Controls
 
 The controls above the table let you search, shape, and export the view:
 
-- **Filter hosts...**: filter the table with free text or query-style expressions, for example `status:connected`.
+- **Filter hosts**: filter the table with free text or query-style expressions, for example `status:connected`.
 - **Columns**: choose which columns are visible and in what order.
 - **Export CSV**: download the current view for reporting or offline analysis.
 - **Add hosts**: onboard new servers as hosts. See [Add a Host](/director/compute/add-a-host).
@@ -48,11 +48,11 @@ The controls above the table let you search, shape, and export the view:
 The **Actions** menu on each row offers the following:
 
 - **Edit**: opens the host detail screen. See [The host detail screen](#the-host-detail-screen).
-- **Add to Cluster**: adds a host that isn't in a cluster to one. Shown only for standalone hosts.
-- **Enter Maintenance Mode**: takes the host out of service. See [Manage hosts](#manage-hosts).
-- **Exit Maintenance Mode**: returns a host that is in maintenance mode to service.
+- **Add to cluster**: adds a host that isn't in a cluster to one. Shown only for standalone hosts.
+- **Enter maintenance mode**: takes the host out of service. See [Manage hosts](#manage-hosts).
+- **Exit maintenance mode**: returns a host that is in maintenance mode to service.
 
-While a host is entering maintenance mode, the menu shows **View Maintenance** with the evacuation's progress instead.
+While a host is entering maintenance mode, the menu shows **View maintenance** with the evacuation's progress instead.
 
 ## Add a host
 
@@ -63,8 +63,8 @@ Servers become hosts through the **Onboarding** page under **Compute** > **Hosts
 To act on one or more hosts at once, select their check boxes in the **Hosts** view. A bar appears above the table showing how many hosts are selected and how many VMs are running on them, with the following actions:
 
 - **Reboot**: reboots the selected hosts. VMs aren't evacuated first.
-- **Power Off**: powers down the selected hosts. With **Evacuate VMs first (live-migrate to other hosts)** on, which is the default, running VMs move to other hosts in the cluster first, and a host whose VMs can't all move stays on. With it off, or when no other host in the cluster can take the VMs, the VMs stop with the host.
-- **Maintenance Mode**: puts the selected hosts into maintenance mode. The dialog that opens lets you live-migrate the hosts' VMs to other hosts in the cluster before maintenance mode begins. A host that isn't in a cluster can't evacuate, so its running VMs are powered off and stay off when maintenance ends.
+- **Power off**: powers down the selected hosts. With **Evacuate VMs first (live-migrate to other hosts)** on, which is the default, running VMs move to other hosts in the cluster first, and a host whose VMs can't all move stays on. With it off, or when no other host in the cluster can take the VMs, the VMs stop with the host.
+- **Maintenance mode**: puts the selected hosts into maintenance mode. The dialog that opens lets you live-migrate the hosts' VMs to other hosts in the cluster before maintenance mode begins. A host that isn't in a cluster can't evacuate, so its running VMs are powered off and stay off when maintenance ends.
 - **Clear**: clears the selection.
 
 <Warning>
@@ -79,7 +79,7 @@ Click a hostname to open its detail screen. Tabs separate each aspect of the hos
 
 High-level information about the host, including CPU and memory usage and system information.
 
-### Virtual Machines
+### Virtual machines
 
 The virtual machines on the host, with each VM's power state, CPU count, and total capacity. From the **Actions** column you can power a VM on, shut it down, reboot it, or open its console.
 
@@ -89,7 +89,7 @@ Performance metrics for the host over a selectable time range.
 
 ### Profiles
 
-The configuration profile applied to the host. If no profile is shown, the host inherits its cluster's configuration profile. Select **Manage** to open the **Config Profiles** page, where you can choose a cluster or host profile.
+The configuration profile applied to the host. A host in a cluster follows its cluster's config profile, and the tab names that profile. A host that isn't in a cluster uses a standalone profile. Select **Manage** to open the **Config profiles** page, where you can view and edit profiles.
 
 ### Hardware
 
@@ -111,8 +111,8 @@ Files here can include VM disk images and platform-managed data. Moving or delet
 
 Upgrades this host's operating system and agent.
 
-- **Operating System** shows the Talos Linux version the host runs. Select **Upgrade…** on a version under **Available OS Versions** to upgrade, or **Roll Back** to return to the previous image. The host is hard power-cycled into the new image and is offline for several minutes.
-- **Agent** upgrades the Talos Director agent on this host with **Upgrade Agent**. VMs keep running.
+- **Operating system** shows the Talos Linux version the host runs. Select **Upgrade OS**, choose a **Target version**, then select **Start upgrade**. Select **Roll back** to return to the previous image. The host is hard power-cycled into the new image and is offline for several minutes.
+- **Agent** upgrades the Talos Director agent on this host with **Upgrade agent**. VMs keep running.
 
 <Warning>
 Talos Director upgrades or rolls back a host's operating system only when the host is in maintenance mode with no running VMs, unless you force it. A forced upgrade stops any VM still running on the host. Put the host into maintenance mode and migrate its VMs first, and confirm the remaining hosts have capacity to take them.
@@ -124,8 +124,8 @@ To upgrade every host in a cluster without taking workloads down, use a rolling 
 
 This tab has two sections:
 
-- **Container Status** lists the platform services running on the host, with each service's state, the reason for that state, and its restart count. Select **Logs** to view a service's logs.
-- **Host-level Overrides** lists the configuration overrides set on this host, whether each is active, and where it came from. Select **Preview** to view an override's details.
+- **Container status** lists the platform services running on the host, with each service's state, the reason for that state, and its restart count. Select **Logs** to view a service's logs.
+- **Host-level overrides** lists the configuration overrides set on this host, whether each is active, and where it came from. Select **Preview** to view an override's details.
 
 ### Alerts
 
@@ -137,4 +137,4 @@ The host's event history. Each event shows its time, type, severity, source, and
 
 ### Logs
 
-Logs from the Talos Director agents on the host. Select an agent log on the left to view it. Select **Following** to stream new entries as they arrive, and **Download** to save the selected log.
+Logs from the Talos Director agents on the host. Select an agent log on the left to view it. **Live** refreshes the log with new entries, and **Following** keeps the view scrolled to the newest one. Both are on by default. Select **Download** to save the selected log.
