@@ -1,21 +1,21 @@
 ---
 title: Virtual Machines
-description: Find and filter VMs in the Virtual Machines view, create a VM, and operate it from the VM detail screen, including power, console, disks, networking, firewall activity, snapshots, backups, and migration.
+description: Find and filter VMs in the Virtual machines view, create a VM, and operate it from the VM detail screen, including power, console, disks, networking, firewall activity, snapshots, backups, and migration.
 ---
 
 import DirectorLimitedAvailability from '/snippets/director-limited-availability.mdx';
 
 <DirectorLimitedAvailability />
 
-A virtual machine (VM) in Talos Director runs on a [host](/director/compute/hosts), usually inside a [cluster](/director/compute/clusters) that decides where it is placed and moves it when a host fails or is put into maintenance. The **Virtual Machines** pages are where you create VMs, find them, and operate them day to day.
+A virtual machine (VM) in Talos Director runs on a [host](/director/compute/hosts), usually inside a [cluster](/director/compute/clusters) that decides where it is placed and moves it when a host fails or is put into maintenance. The **Virtual machines** pages are where you create VMs, find them, and operate them day to day.
 
-## The Virtual Machines view
+## The Virtual machines view
 
-Navigate to **Compute** > **Virtual Machines** > **All VMs** (`/vms`) to see every VM across all clusters in one table.
+Navigate to **Compute** > **Virtual machines** > **All VMs** (`/vms`) to see every VM across all clusters in one table.
 
 ### Columns
 
-The table shows the following columns. **Guest Status**, **Allocated Space**, **Consumed Space**, and **Hostname** are hidden by default.
+The table shows the following columns. **Guest status**, **Allocated space**, **Consumed space**, and **Hostname** are hidden by default.
 
 | **Column** | **Description** |
 | --- | --- |
@@ -23,21 +23,21 @@ The table shows the following columns. **Guest Status**, **Allocated Space**, **
 | **Cluster** | The cluster the VM belongs to. |
 | **Host** | The host the VM is running on. |
 | **Ownership** | Whether the VM is a Kubernetes node, and of which cluster. |
-| **Power State** | Whether the VM is running, for example `PoweredOn` or `PoweredOff`. |
-| **Guest Status** | What the guest agent inside the VM reports, for example `Running`. `No Agent` means no guest agent is installed or connected. |
+| **Power state** | Whether the VM is running, for example `Running` or `Stopped`. |
+| **Guest status** | What the guest agent inside the VM reports, for example `Running`. `No agent` means no guest agent is installed or connected. |
 | **CPU** | The number of vCPUs allocated to the VM. |
 | **Memory** | The memory allocated to the VM. |
-| **Allocated Space** | The size the VM's disks are provisioned to. |
-| **Consumed Space** | The space the VM's disks occupy today. |
+| **Allocated space** | The size the VM's disks are provisioned to. |
+| **Consumed space** | The space the VM's disks occupy today. |
 | **Hostname** | The guest operating system's hostname, as reported by the guest agent. |
-| **IP Address** | The VM's IP addresses, as reported by the guest agent. |
+| **IP address** | The VM's IP addresses, as reported by the guest agent. |
 | **Actions** | A console shortcut and the row-level menu for VM operations. See [Row actions](#row-actions). |
 
 Select **Columns** to show more of the available columns.
 
 ### Controls
 
-- **Filter VMs...**: filter the table with free text or query-style expressions, for example `power_state:PoweredOn`.
+- **Search or filter VMs…**: filter the table with free text or query-style expressions, for example `power_state:PoweredOn`.
 - **Group**: group the table's rows.
 - **Export CSV**: download the current view.
 - **Columns**: choose which columns are visible.
@@ -46,73 +46,76 @@ Select **Columns** to show more of the available columns.
 
 ### Row actions
 
-The **Actions** menu on each row shows the power actions that fit the VM's current state: **Power On**, **Shutdown (guest)**, **Restart (guest)**, **Force Off**, and **Reset**. It also offers **View Details**, **Test connectivity from this VM**, **Migrate VM**, **Migrate Storage**, and **Clone VM**. A VM whose creation failed also shows **Delete**, and **Retry create** when the creation can be retried.
+The **Actions** menu on each row shows the power actions that fit the VM's current state: **Power on**, **Shutdown (guest)**, **Restart (guest)**, **Force off**, and **Reset**. It also offers **View details**, **Test connectivity from this VM**, **Migrate VM**, **Migrate storage**, **Take snapshot…**, **Back up now…**, and **Clone VM**. A VM whose creation failed also shows **Delete**, and **Retry create** when the creation can be retried.
 
-**Shutdown (guest)** and **Restart (guest)** ask the guest operating system to shut down or restart, so the guest must respond. If the guest ignores a shutdown, the VM stays on. **Force Off** cuts power immediately, the equivalent of pulling the plug, and can lose data the guest has not written to disk. **Reset** restarts the VM's virtual hardware without telling the guest, and can lose data the same way.
+**Shutdown (guest)** and **Restart (guest)** ask the guest operating system to shut down or restart, so the guest must respond. If the guest ignores a shutdown, the VM stays on. If it ignores a restart, Talos Director forces one after 30 seconds, and data the guest has not written to disk is lost. **Force off** cuts power immediately, the equivalent of pulling the plug, and can lose data the guest has not written to disk. **Reset** restarts the VM's virtual hardware without telling the guest, and can lose data the same way.
 
-**Migrate VM** moves the VM to another host, and **Migrate Storage** moves its disks to another storage pool. Live migration doesn't need shared storage: when the destination host doesn't share the VM's storage, Talos Director copies the disks. See [Live-Migrate a Virtual Machine](/director/compute/live-migrate-a-virtual-machine) and [Move a Virtual Machine's Disks](/director/compute/move-a-virtual-machines-disks).
+**Migrate VM** moves the VM to another host, and **Migrate storage** moves its disks to another storage pool. Live migration doesn't need shared storage: when the destination host doesn't share the VM's storage, Talos Director copies the disks. **Migrate storage** works only between pools in the same cluster, and only when the VM has no snapshots, so delete its snapshots first.
 
 ## Create a virtual machine
 
-Select **Create VM** to open the **Create Virtual Machine** form. A **VM Summary** panel beside the form updates as you fill it in, and **Equivalent CLI / API** shows the same request in a form you can script.
+Select **Create VM** to open the **Create virtual machine** form. A **VM summary** panel beside the form updates as you fill it in, and **Equivalent API** shows the same request as a `curl` command or a JSON body that you can script.
 
-![The Create Virtual Machine form](./images/create-virtual-machine.png)
+![The Create virtual machine form](./images/create-virtual-machine.png)
 
 ### Basic configuration
 
 | **Field** | **Description** |
 | --- | --- |
-| **VM Name** | A unique name for the VM. |
+| **VM name** | A unique name for the VM. |
 | **Description** | An optional description. |
 | **Project** | The project that owns the VM. Defaults to the project selected in the top bar. |
-| **Template** | Optionally create the VM from a template in a content library, rather than from scratch. |
-| **Target Cluster** | The cluster to place the VM in, or **No cluster (standalone hosts)**. |
-| **Target Host** | The physical host the VM runs on. |
-| **Operating System Type** | **Linux**, **Windows**, or **Other**. Windows guests need VirtIO drivers during installation. |
+| **Content library** | Optionally choose a content library, then a template in it, to create the VM from a template rather than from scratch. |
+| **Target cluster** | The cluster to place the VM in, or **No cluster (standalone hosts)**. |
+| **Target host** | The physical host the VM runs on. When a cluster is selected, **Any host in cluster (scheduler decides)** lets Talos Director choose the host. |
+| **Operating system type** | The guest operating system, chosen from a searchable list of releases. It sets the defaults for the disk bus, network adapter, firmware, and Secure Boot. Windows guests need VirtIO drivers during installation. |
 
 ### CPU and memory
 
-Pick a preset size, from **Micro** (1 vCPU, 1 GB) to **2XL** (32 vCPU, 64 GB), or choose **Custom** and set **vCPUs** and **Memory (GB)** yourself. **Advanced CPU Topology** and **Scheduling & NUMA** let you set sockets, cores, threads, and NUMA placement when a workload needs them.
+Pick a preset size, from **Micro** (1 vCPU, 1 GB) to **2XL** (32 vCPU, 64 GB), or choose **Custom** and set **vCPUs** and **Memory (GiB)** yourself. **Advanced CPU topology** and **Scheduling & NUMA (advanced)** let you set sockets, cores, threads, and NUMA placement when a workload needs them.
 
-Guests can scale to 1,024 vCPUs and to memory beyond 1 TiB. A VM can also be created with a virtual TPM 2.0, which Windows 11 and Windows Server 2025 require, and the scheduler places those VMs only on hosts that provide one.
+**Enable CPU hot-add** and **Enable memory hot-add** let you add vCPUs and memory while the VM runs. Both are on by default, and they can't be changed after the VM is created.
 
 ### Storage
 
 | **Field** | **Description** |
 | --- | --- |
-| **Storage Pool** | The [storage pool](/director/compute/storage-pools) that holds the VM's disk. The list is filtered to pools the selected cluster or host can reach. |
-| **Disk Source** | Create a new disk, or use an existing disk from the storage pool. |
-| **Disk Size (GB)** | The size of a new disk. |
-| **Disk Format** | **Raw** (the default: fully allocated, best performance and NFS stability) or **QCOW2** (thin-provisioned, with snapshots and incremental backup). |
-| **Disk Bus Type** | **VirtIO-SCSI** (recommended, especially on NFS storage), **VirtIO-blk**, **SATA** (works with Windows without extra drivers), or **IDE** (legacy). |
+| **Storage pool** | The [storage pool](/director/compute/storage-pools) that holds the VM's disk. The list is filtered to pools the selected cluster or host can reach. |
+| **Disk source** | Create a new disk, or use an existing disk from the storage pool. |
+| **Disk size (GiB)** | The size of a new disk. |
+| **Disk format** | **Raw** (the default: fully allocated, best performance and NFS stability) or **QCOW2** (thin-provisioned, with snapshots and incremental backup). |
+| **Disk bus type** | **VirtIO-SCSI** (recommended, especially on NFS storage), **VirtIO-blk**, **SATA** (works with Windows without extra drivers), or **IDE** (legacy). |
+| **Dedicated I/O thread** | Runs the disk's I/O on its own host thread, for databases and other write-heavy guests. Off by default, and available only with **VirtIO-SCSI**. |
+| **Boot from installer ISO** | Attaches an ISO from the selected storage pool as a bootable CD-ROM, to install an operating system on a new disk. |
 
 ### Network interface
 
 | **Field** | **Description** |
 | --- | --- |
 | **Network** | The [virtual network](/director/networking/virtual-networks) the VM's network interface attaches to. |
-| **Network Adapter Model** | **VirtIO** (best performance), or an emulated Intel or Realtek adapter for guests without VirtIO drivers. |
+| **Network adapter model** | **VirtIO** (best performance), or an emulated Intel or Realtek adapter for guests without VirtIO drivers. |
 
 ### Advanced options
 
-- **Firmware**: **BIOS (Legacy)** or **UEFI**, with **Enable Secure Boot** available for UEFI.
-- **Enable VNC Console**: adds a graphical console. A serial console is always available.
-- **Advanced VM Parameters**: lower-level hypervisor settings.
+- **Firmware**: **BIOS (legacy)** or **UEFI**, with **Enable Secure Boot** available for UEFI.
+- **Enable virtual TPM 2.0**: adds an emulated TPM, which Windows 11 and Windows Server 2025 require. Available for UEFI, and on by default for Windows guests. The VM is placed only on hosts that provide the TPM emulator.
+- **Enable VNC console**: adds a graphical console. A serial console is always available.
+- **Advanced VM parameters**: a read-only preview of the hypervisor configuration that your selections describe.
 - **Guest customization**: off by default, so the VM boots the image unchanged. Turn it on to set the hostname, network, SSH keys, and more through cloud-init (Linux) or cloudbase-init (Windows).
 
-Select **Create Virtual Machine** to create the VM.
+Select **Create virtual machine** to create the VM. **Power on after creation** is on by default. Turn it off to leave the new VM stopped.
 
 The form accepts up to 256 vCPUs. Through the API, a VM can have up to 512 vCPUs and 4 TiB of memory. A VM on the legacy `pc-i440fx` machine type is limited to 255 vCPUs.
 
 ## The VM detail screen
 
-Click a VM name to open its detail screen. The header shows the VM's power state, with **Power On** and **Shutdown (guest)** buttons and an **Actions** menu that covers the rest of the VM's operations, including opening the VNC or serial console, the power actions, editing settings, renaming, migrating the VM or its storage to another host or pool, mounting an ISO, creating a template, cloning, capturing network traffic, and deleting the VM.
+Click a VM name to open its detail screen. The header shows the VM's power state, with **Power on** and **Shutdown (guest)** buttons and an **Actions** menu that covers the rest of the VM's operations, including opening the VNC or serial console, the power actions, editing settings, renaming, migrating the VM or its storage to another host or pool, taking a snapshot, backing up, mounting an ISO, creating a template, cloning, capturing network traffic, and deleting the VM.
 
-The tabs are grouped: **Overview**, **Hardware** (**Drives**, **Network**, **CPU**, and **PCI devices**), **Configuration** (**Config** and **Customization**), **Observability** (**Metrics**, **Firewall Activity**, **Alerts**, **Events**, and **Logs**), **Protection** (**Snapshots**, **Replication**, and **Backups**), and **Permissions**. The **Replication** tab is shown only when ZFS replication is available.
+The tabs are grouped: **Overview**, **Hardware** (**Drives**, **Network**, **CPU**, and **PCI devices**), **Configuration** (**Config** and **Customization**), **Observability** (**Metrics**, **Firewall activity**, **Alerts**, **Events**, and **Logs**), **Protection** (**Snapshots**, **Replication**, and **Backups**), and **Permissions**. The **Replication** tab is shown only when ZFS replication is available, and **Hardware** also shows a **CephFS mounts** tab when CephFS is available.
 
 ### Overview
 
-The VM's system details (host, FQDN, IP address, cluster, guest status, disk size, and firmware), its CPU and memory allocation with shares, reservations, and limits, and its High Availability and Resource Scheduler settings. A live console preview sits beside them, with **Open Full Console** for a full-screen session. The tab also holds free-form **Notes** and the VM's **Tags**, which security groups can use to select VMs.
+The VM's system details (host, FQDN, IP address, cluster, guest status, disk size, and firmware), its CPU and memory allocation with shares, reservations, and limits, and its high availability and Resource Scheduler settings. A live console preview sits beside them, with **Open full console** for a full-screen session. The tab also holds free-form **Notes** and the VM's **Tags**, which security groups can use to select VMs.
 
 ### Drives
 
@@ -120,13 +123,13 @@ The VM's virtual disks and CD/DVD drives. Disks can be added, removed, and expan
 
 ### Network
 
-The VM's network interfaces, with their network, VLAN, MAC address, IP address, and state. Use **Add NIC** to attach another interface, and **Shaping** to limit an interface's bandwidth. The tab also lists the firewall policies applied to the VM and a **Connectivity Test** that checks whether a given flow from this VM is allowed, and which rule decides it. See [Security](/director/security/security).
+The VM's network interfaces, with their network, VLAN, MAC address, IP address, and state. Use **Add NIC** to attach another interface, and **Shaping** to limit an interface's bandwidth. The tab also lists the firewall policies applied to the VM and a **Connectivity test** that checks whether a given flow from this VM is allowed, and which rule decides it. See [Security](/director/security/security).
 
 ### Metrics
 
 CPU, memory, disk, and network metrics for the VM.
 
-### Firewall Activity
+### Firewall activity
 
 Watch the firewall's verdicts on the VM's traffic in real time. Choose a duration, a direction, and which drop reasons to include, then select **Start live capture**. Captures stop on their own when the duration runs out.
 
@@ -164,4 +167,4 @@ Guest customization applied to the VM. Select **Apply customization…** to set 
 
 ## Import from VMware
 
-Navigate to **Services** > **Conversions** > **Conversion Jobs** and select **New Conversion** to bring existing VMs over from VMware vCenter and convert them to run on Talos Director. See [Migrate from VMware](/director/compute/migrate-from-vmware).
+Navigate to **Platform services** > **Conversions** > **Conversion jobs** and select **Create conversion** to bring existing VMs over from VMware vCenter and convert them to run on Talos Director. See [Migrate from VMware](/director/compute/migrate-from-vmware).
