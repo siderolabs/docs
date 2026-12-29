@@ -32,7 +32,7 @@ A cluster's agent upgrade is refused while any host in the cluster is in mainten
 Check the following before you start an OS upgrade:
 
 - Confirm the cluster has spare capacity. Each host is taken out of service in turn, and its VMs must fit on the remaining hosts within the cluster's overcommit limits.
-- Check that every host shows **Connected** and **Agent tunnel: Up** on its **Overview** tab. The upgrade preflight fails if the control plane cannot reach a host.
+- Check that every host shows **Connected** and **Agent tunnel: Up** on its **Overview** tab. Talos Director can't evacuate a host whose agent it can't reach. The preflight check fails when neither the host agent nor the Talos API on the host answers.
 - Read the release notes for the target version.
 - For a two-host cluster, expect one host to carry every VM during the upgrade.
 - Don't start a rolling upgrade in the first few minutes after Talos Director starts. Talos Director refuses to drain a host until it has current information from it, and the upgrade fails on that host.
@@ -40,6 +40,8 @@ Check the following before you start an OS upgrade:
   - VMs pinned to a host by their CPU profile.
   - VMs with an ISO attached from storage that other hosts can't reach. You can disconnect the ISO yourself, or have the rolling upgrade do it.
   - VMs with [snapshots](/director/compute/manage-virtual-machine-snapshots), unless their disks are on shared storage and both hosts' agents can carry the snapshots over.
+  - VMs with disks on a single-host iSCSI pool.
+  - Kubernetes nodes with disks on a host-local pool. Migrate these yourself, one node at a time.
   - VMs that use a passed-through PCI device, or another device tied to the host.
   - VMs held on a host by a mandatory affinity rule.
 - Expect some replicated VMs to restart. A replicated VM that can't move live is switched over to its replica, which restarts its guest operating system.
@@ -91,7 +93,7 @@ To upgrade the host:
 
 1. Put the host into maintenance mode, and evacuate or stop its VMs. See [Manage hosts](/director/compute/hosts#manage-hosts). If you chose to leave some VMs running, shut them down now.
 2. In the **Operating system** panel, click **Upgrade OS**. The **Confirm OS upgrade** dialog opens. It shows the host's etcd role, if it has one, and any reason Talos Director would refuse the upgrade.
-3. Select a **Target version**.
+3. Select a **Target version**. The list also includes versions older than the one the host runs. Choosing one downgrades the host.
 4. Optional: turn on **Auto-rollback on failed health check**. If the host comes back unhealthy, Talos Director stages the previous image and power-cycles the host again. It tries this once, and only if it has a record of the previous image. This is off by default.
 5. Click **Start upgrade**. Talos Director stages the new image, hard power-cycles the host into it, and health-checks the result. Expect the host to be offline for several minutes.
 6. Follow progress in the **Operating system** panel. When the upgrade ends, select **Last OS upgrade** to see its details.
@@ -132,7 +134,7 @@ A rolling upgrade moves every host in the cluster to a new Talos Linux image, on
 1. Navigate to **Compute** > **Host clusters** > *cluster name* > **Updates**.
 2. In the **Operating system** panel, check each host's current **Version** and whether an update is available.
 3. Click **Upgrade OS**. The **Start rolling OS upgrade** dialog opens. It shows how many hosts will be upgraded and lists them under **Upgrade order**. The etcd seed, which the cluster bootstraps from, upgrades first, then the other hosts that hold etcd members, then the remaining hosts.
-4. Select a **Target version**.
+4. Select a **Target version**. The list also includes versions older than the ones the hosts run. Choosing one downgrades the hosts.
 5. Optional: turn on **Auto-rollback a host on failed health check** so that if a host comes back unhealthy, Talos Director stages the previous image and power-cycles the host again. This is off by default. The rolling upgrade still stops at that host.
 6. Optional: turn on **Disconnect removable media that would stop a host entering maintenance**. Talos Director then ejects ISO files that no other host can open, and reconnects each one afterwards if its VM runs on a host that can open it. This is off by default.
 7. Click **Start upgrade**.
@@ -144,7 +146,7 @@ Hosts already on the target version are skipped. When a rolling upgrade complete
 
 For each host, Talos Director:
 
-1. Runs a preflight check that reads the host's OS status through the agent tunnel.
+1. Runs a preflight check that reads the host's OS status through the agent tunnel, or through the Talos API if the agent doesn't answer.
 2. Puts the host into maintenance mode and evacuates its running VMs to other hosts. If this takes longer than 15 minutes, the run stops at this host, although the evacuation carries on.
 3. Stages the new install image and hard power-cycles the host into it.
 4. Waits for the host to boot and the host agent to register again.
@@ -225,7 +227,7 @@ Click **Revert** beside **Last agent upgrade** in the **Agents** panel to return
 
 To upgrade the agent on a single host, for example to test a version, use the **Agent** panel on the host's **Updates** tab. Click **Upgrade agent**, select a **Target version**, and click **Upgrade agent** again. The same requirements apply, but only to this host.
 
-The cluster stays pinned to its own agent image. The host shows as not on the cluster's image until you upgrade the cluster, and a later profile apply returns the host to the pinned image.
+The cluster stays pinned to its own agent image. The host shows as not on the cluster's image until you upgrade the cluster. Applying the profile doesn't return the host to the pinned image, even though the dialog says it does. To return it, upgrade the agent on this host again and select the cluster's version.
 
 ## Troubleshoot a failed upgrade
 
@@ -233,7 +235,7 @@ When a rolling OS upgrade fails, the panel shows **Failed**, the hosts completed
 
 | Symptom | Likely cause | What to do |
 | --- | --- | --- |
-| `pre-flight status read: ... tunnel unavailable` | The control plane cannot reach the host agent through the reverse tunnel. | Check **Agent tunnel** on the host's **Overview** tab. Wait for it to show **Up**, then start the upgrade again. |
+| An error that begins with `pre-flight status read` | Talos Director couldn't read the host's OS status from the host agent or from the Talos API. | Check **Agent tunnel** on the host's **Overview** tab. Wait for it to show **Up**, then start the upgrade again. |
 | `dial tcp <address>:50000: i/o timeout` or `network is unreachable` | The Talos API on port 50000 is unreachable over both the overlay and the management (underlay) address. | Check the host's management network and BMC. Confirm the host is powered on and booted. |
 | Phase ends with `the host did not enter maintenance and no VM was moved` | Talos Director refused to empty the host, for example because the other hosts lack capacity. | Read the error, fix the cause, then start the upgrade again. |
 | Phase says that running VMs have an ISO attached that no other host can open | The ISO stops those VMs from moving. | Disconnect the ISO, or start the upgrade again with **Disconnect removable media that would stop a host entering maintenance** on. |
