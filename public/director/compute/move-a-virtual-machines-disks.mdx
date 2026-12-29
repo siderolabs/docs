@@ -9,17 +9,17 @@ import DirectorLimitedAvailability from '/snippets/director-limited-availability
 
 Storage migration moves a virtual machine's (VM's) disks from one [storage pool](/director/compute/storage-pools) to another. You can use storage migration to retire a pool, rebalance capacity, or move a VM to a different storage tier.
 
-Storage migration changes where the VM's disks live. It does not change which host runs the VM. To move the VM to another host, use live migration. See [vSphere Concepts](/director/overview/vsphere-concepts).
+Storage migration changes where the VM's disks live. It does not change which host runs the VM. To move the VM to another host, [migrate the VM](/director/compute/virtual-machines) instead.
 
 ## Before you start
 
 This section describes what you need to know and have before you start to move a VM's disks.
 
 - Confirm that your role grants the **VMs - migrate** permission (`vms:migrate`).
-- Confirm that the destination pool is in the same cluster as the VM and is `active`. A local pool must be on the host the VM runs on, and a move onto a ZFS pool must move the entire VM. Storage migration doesn't move disks between clusters, or for a VM that isn't in a cluster. See [Check the pool](/director/compute/add-shared-storage#step-2-check-the-pool).
-- Confirm that the destination pool has free space of at least 1.2 times the size of the disks you're moving. The check uses each disk's full size, even for QCOW2 disks that use less. To see how large a VM's disks are, navigate to **Compute** > **Virtual machines** > **All VMs**, select **Columns**, and turn on **Allocated space** and **Consumed space**, which are hidden by default.
+- Confirm that the destination pool is in the same cluster as the VM and is `active`. A local pool must be on the host the VM runs on, and a move onto a ZFS pool must move the entire VM. A ZFS pool that keeps disks as volumes can't be the source or the destination. A replicated VM can't move from one ZFS pool to another. Storage migration doesn't move disks between clusters, or for a VM that isn't in a cluster. See [Check the pool](/director/compute/add-shared-storage#step-2-check-the-pool).
+- Confirm that the destination pool has free space of at least 1.2 times the size of the disks you're moving. The check uses each disk's full size, even for QCOW2 disks that use less. A ZFS pool also refuses a move that would leave it 90% full or more. To see how large a VM's disks are, navigate to **Compute** > **Virtual machines** > **All VMs**, select **Columns**, and turn on **Allocated space** and **Consumed space**, which are hidden by default.
 - Delete the VM's snapshots. Talos Director doesn't move the disks of a VM that has snapshots. See [Delete a snapshot](/director/compute/manage-virtual-machine-snapshots#delete-a-snapshot).
-- Wait for any other migration of the VM to finish. Talos Director doesn't move the disks of a VM that is moving between hosts or already has a storage migration running.
+- Wait for any other migration or backup of the VM to finish. Talos Director doesn't move the disks of a VM while another operation is running on it.
 - Decide whether the VM can stay powered on. The migration method follows the VM's power state. A running VM moves online and stays up, but its disks can't have backing files or chains. A stopped VM moves offline and can't be powered on until the move finishes. Only an offline move can verify checksums, and only an online move can be cancelled. A VM that is still starting can't be moved either way.
 - Check which pools the VM's disks are on. One storage migration moves disks from one source pool only, and leaves disks on any other pool where they are, even with **Entire VM** selected. To move the rest, run another migration for each remaining pool with **Disks only**, and select only the disks on that pool. A move onto a ZFS pool is refused if it would leave a disk behind.
 
@@ -30,7 +30,7 @@ The following instructions explain how to move the VM's disks.
 1. In the left menu, select **Compute** > **Virtual machines** > **All VMs**.
 2. Select the VM name to open its detail screen.
 3. Select the **Actions** menu at the top right of the screen and choose **Migrate storage** to migrate the VM's storage to another pool. The **Migrate VM storage** dialog box appears.
-4. Under **Target storage pool**, select the destination pool. The list shows the other pools in the VM's cluster.
+4. Under **Target storage pool**, select the destination pool. The list shows the other pools in the VM's cluster. A move onto a ZFS pool writes the disks in that pool's disk format. Other pools keep each disk's format.
 5. Under **What to migrate**, leave **Entire VM** to move the disks with the VM's configuration, QEMU logs, and backup files, or select **Disks only** to move only the disk files. With **Disks only**, a VM with more than one disk lists them under **Select disks to migrate**, all selected by default. Use **Entire VM** to retire a pool or to keep all of the VM's files together. Use **Disks only** to move some of the disks. A move to a Fibre Channel or iSCSI shared LUN pool moves disks only.
 6. Check **Migration method**. It follows the VM's power state: **Online** for a running VM, and **Offline** for a stopped one.
 7. Optionally, set **Bandwidth limit (Mbit/s)** to cap the rate of the copy. Leave it empty or enter `0` for no limit.
@@ -59,7 +59,11 @@ The following instructions explain how to verify that the VM's disks have been p
 
 ## If the move doesn't complete
 
-If the move shows **Failed** or **Rolled back**, select its row to see the error. Before you try again or remove any files, check under **Hardware** > **Drives** which pool each disk is on.
+If the move shows **Failed**, **Rolled back**, or **Cancelled**, select its row to see the details. Before you try again or remove any files, check under **Hardware** > **Drives** which pool each disk is on.
+
+<Warning>
+**Failed** doesn't always mean that the disks stayed where they were. A failed move onto a ZFS pool can leave the VM running from the destination pool, with the original disks already deleted. Don't delete disk files from either pool until you know which ones the VM uses.
+</Warning>
 
 If an online move shows **Partially pivoted**, at least one disk now runs from the destination pool while others are still on the source pool. Don't delete disk files from either pool, and contact support.
 
