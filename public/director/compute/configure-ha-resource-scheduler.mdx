@@ -7,7 +7,7 @@ import DirectorLimitedAvailability from '/snippets/director-limited-availability
 
 <DirectorLimitedAvailability />
 
-High Availability (HA) restarts a failed host's VMs on the surviving hosts in the cluster. The Resource Scheduler places new VMs and live-migrates running VMs between hosts to keep load balanced. Both are configured per cluster, and every setting below applies to all hosts in that cluster. HA is part of every Talos Director edition. The Resource Scheduler is part of Talos Director Plus.
+High Availability (HA) restarts a failed host's VMs on the surviving hosts in the cluster, when the VMs' disks are on shared storage or the VMs are replicated. The Resource Scheduler places new VMs and live-migrates running VMs between hosts to keep load balanced. Both are configured per cluster, and every setting below applies to all hosts in that cluster. HA is part of every Talos Director edition. The Resource Scheduler is part of Talos Director Plus.
 
 This guide covers a cluster that already exists. To set HA and the Resource Scheduler when you first create a cluster, use the **Create cluster** dialog instead (see [Clusters](/director/compute/clusters)).
 
@@ -71,7 +71,7 @@ HA acts on the cluster's current state as soon as you save. If a host is already
 | **Enable admission control** | On (default), Off (default on the cluster created at install) | Checks that the cluster keeps enough spare capacity to restart VMs after the number of host failures set below. When it no longer does, Talos Director raises the **HA Admission Control Failure** alert. The setting doesn't stop you from creating or powering on VMs. |
 | **Host failures to tolerate** | 1 (default) to 4 host failures | How many host failures the spare capacity must cover. While HA is on, power management, which is part of Talos Director Plus, won't power off a host that this capacity needs, even if admission control is off. |
 | **VM restart priority** | Disabled, Low, Medium (default), High, Highest | The cluster default for the order in which VMs restart after a host failure. Higher-priority VMs restart first. A **Disabled** restart priority means HA does not restart that VM after a host failure; the VM stays down until someone starts it. |
-| **Host isolation response** | Leave VMs running (default), Shutdown VMs, Power off VMs | What happens to a host's running VMs when the host loses network contact with Talos Director but keeps running. **Shutdown VMs** and **Power off VMs** stop them, and Talos Director restarts them on other hosts once they are released. Both need the datastore heartbeat. Without one, Talos Director only raises an alert. Whatever this setting says, an isolated host can stop its replicated VMs itself while **Automatic failover for replicated VMs** is on. |
+| **Host isolation response** | Leave VMs running (default), Shutdown VMs, Power off VMs | What happens to a host's running VMs when the host loses network contact with Talos Director but keeps running. **Shutdown VMs** and **Power off VMs** stop them. Talos Director then restarts them on other hosts, if their disks are on shared storage or they're replicated. A VM with host-local disks that isn't replicated stays off until its host recovers. Both responses need the datastore heartbeat. Without one, Talos Director can't tell an isolated host from a failed one, so it doesn't use this setting. It raises an alert if other hosts can still reach the host. If they can't, and a second source confirms that the host is down, it treats the host as failed. Whatever this setting says, an isolated host can stop its replicated VMs itself while **Automatic failover for replicated VMs** is on. |
 | **Slot size policy** | Auto, Fixed, Disabled | Stored with the cluster but not used in this release. Admission control doesn't read it. |
 
 <Note>
@@ -79,7 +79,7 @@ High Availability restarts a host's VMs only after a second source confirms that
 
 If many hosts go silent at once, Talos Director treats it as a likely monitoring fault and holds off. See [What happens when a host fails](/director/overview/how-talos-director-works#what-happens-when-a-host-fails).
 
-Even after a failure is confirmed, Talos Director may hold the restarts if it couldn't fence the host through its BMC and the host's disk locks weren't released, because the VMs could still be running there. It raises an alert instead, and you confirm the host is down at its console or BMC, then start its VMs by hand. Set up BMC fencing on every host in a cluster that relies on High Availability.
+Even after a failure is confirmed, Talos Director may hold the restarts if the host wasn't fenced through its BMC, because fencing failed or isn't turned on, and the host's disk locks weren't released, because the VMs could still be running there. It raises an alert instead, and you confirm the host is down at its console or BMC, then start its VMs by hand. Set up BMC fencing on every host in a cluster that relies on High Availability.
 </Note>
 
 ## Configure Proactive HA
