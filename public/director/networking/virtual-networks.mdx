@@ -13,7 +13,7 @@ The **Network** section of the console also holds Talos Director's firewalling (
 
 ## The Networks view
 
-Navigate to **Network** > **Virtual Networks** (`/networks`) to see every virtual network.
+Navigate to **Network** > **Virtual networks** (`/networks`) to see every virtual network.
 
 ![The Networks view](./images/virtual-networks-list.png)
 
@@ -32,34 +32,34 @@ Navigate to **Network** > **Virtual Networks** (`/networks`) to see every virtua
 | **ACLs** | Whether **Enforce ACLs** is on for the network. |
 | **Actions** | The row-level menu for network operations. |
 
-The controls above the table work like those on the other inventory views: **Filter networks...** (for example `vlan:100`), **Export CSV**, **Columns**, and **Refresh**, plus **Import from ACI** and **Create Network**.
+The controls above the table work like those on the other inventory views: **Filter networks**, **Refresh**, **Export CSV**, and **Columns**, plus **Create network**.
 
 ## Create a virtual network
 
-Select **Create Network** and fill in the following fields.
+Select **Create network** and fill in the following fields.
 
 | **Field** | **Description** |
 | --- | --- |
-| **Network Name** | The network name. |
+| **Network name** | The network name. |
 | **Description** | An optional description. |
 | **Project** | The project that owns the network, by default the active project. Choose `platform-default` for a shared network every project can use (administrators only). |
 | **VLAN ID** | The VLAN that carries the network, from 1 to 4094. VLAN IDs must be unique across the whole installation. |
-| **Bridge Name** | The bridge on each host that the network uses. Defaults to `br0`. |
-| **Subnet (CIDR)** | Optional. The network's address range, for example `10.20.0.0/24`. Talos Director checks the addresses you give VMs against it and doesn't run DHCP on it. Cache nodes that Talos Director creates on the network take their addresses from it. |
-| **Gateway IP** | The network's gateway address. |
-| **MTU** | **1500 (Standard)** or **9000 (Jumbo Frames)**. Jumbo frames need the hosts' uplinks and switch ports set for 9000 as well. |
+| **Bridge name** | The bridge on each host that the network uses. Defaults to `br0`. |
+| **Subnet (CIDR)** | Optional. The network's IPv4 address range, for example `10.20.0.0/24`. Talos Director checks the addresses you give VMs against it and doesn't run DHCP on it. |
+| **Gateway IP** | Optional. The network's gateway address. It needs a subnet and must be inside it. |
+| **MTU** | **1500 (Standard)** or **9000 (jumbo frames)**. Jumbo frames need the hosts' uplinks and switch ports set for 9000 as well. |
 | **Enforce ACLs (require firewall policies)** | On by default. Applies the distributed firewall to the interfaces of every VM on this network. Traffic that no policy matches gets the platform's default action, which is **Allow** unless you change it. VM micro-segmentation is part of Talos Director Plus. See [Security](/director/security/security). |
 | **Stretch across hosts (overlay)** | Joins the network's bridge on every host of one cluster with VXLAN links through a **Hub host** you choose, so VMs on those hosts reach each other even where the VLAN doesn't reach every host. The overlay uses UDP port 4789 between the hosts' management addresses. Networks on the same bridge share one overlay, so they must use the same hub host. |
 
 A new network is configured on every host in every cluster, so the physical switch ports your hosts connect to must carry the VLAN, except where the network is stretched with an overlay.
 
 <Warning>
-Changing a network's VLAN ID or bridge means reconfiguring every host. Plan it as you would any change to the physical network the VMs depend on.
+A network's VLAN ID, bridge, and project are set when you create it and can't be changed afterwards. To use a different one, create a new network and move the VMs' interfaces to it. The subnet can't be changed while any VM interface uses the network.
 </Warning>
 
 ## Import networks from Cisco ACI
 
-If your data center runs Cisco ACI, **Network** > **ACI Integration** connects Talos Director to your APIC controllers, read-only. Enter the **First APIC OOB IP Address**, the **Fabric** name, an **APIC Username**, and an **APIC Password**, then select **Test Connection** and trust the APIC's certificate. With **Import ACI EPGs as VM networks** turned on, saving the configuration imports the ACI endpoint groups (EPGs) your filter selects as virtual networks, with **Enforce ACLs** on. **Sync Interval (minutes)** repeats the import on a schedule (0 turns it off). A sync only adds networks for new EPGs and never deletes existing ones. You can also import them later with **Import from ACI** in the Networks view.
+If your data center runs Cisco ACI, **Network** > **ACI integration** connects Talos Director to your APIC controllers, read-only. Enter the **First APIC OOB IP address**, an **APIC username**, and an **APIC password**, and save the configuration. Then select **Test connection** and trust the APIC's certificate, which makes **Import ACI EPGs as VM networks** available. Turn it on, choose which endpoint groups (EPGs) to import by attachable entity profile (AEP) and application profile, and enter a **VM network prefix** for the network names. Saving the configuration then imports those EPGs as virtual networks, with **Enforce ACLs** on. **Sync interval (minutes)** repeats the import on a schedule (0 turns it off). A sync only adds networks for new EPGs and never deletes existing ones.
 
 ## Services and tags
 

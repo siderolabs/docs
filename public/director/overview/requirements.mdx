@@ -16,7 +16,7 @@ Talos Director runs on standard x86-64 servers with hardware virtualization, wit
 | **Area** | **Validated** | **Supported** | **Roadmap** |
 | --- | --- | --- | --- |
 | Deployment | Self-hosted: the Talos Director appliance, one virtual machine per data center on a hypervisor outside the hosts it manages | Sidero Cloud, hosted by Sidero Labs | |
-| Host operating system | Talos Linux 1.14.7 with the KVM hypervisor, installed by the appliance | | |
+| Host operating system | Talos Linux 1.15.0 with the KVM hypervisor, installed by the appliance | | |
 | Servers | Dell PowerEdge; Cisco UCS | Any x86-64 server with Intel VT-x or AMD-V | |
 | Out-of-band management | Dell iDRAC (Redfish) | Any BMC with Redfish over HTTPS, for power control and fencing; IPMI for fencing | |
 | Storage pools | NFS (NetApp) | iSCSI and Fibre Channel shared LUNs; single-host pools: an iSCSI LUN, a local directory, or ZFS (opt-in) | |
@@ -26,7 +26,7 @@ Talos Director runs on standard x86-64 servers with hardware virtualization, wit
 | Guest operating systems | Linux and Windows Server with VirtIO drivers and the QEMU guest agent | Windows 11 and Windows Server 2025 with a virtual TPM 2.0 | |
 | Kubernetes | Talos Linux clusters created through Talos Director | | |
 | Identity | Microsoft Entra ID; LDAP | | |
-| Automation | REST API with OpenAPI specification; `directorctl` for installing and upgrading the appliance | | Terraform provider after general availability |
+| Automation | REST API with OpenAPI specification; `directorctl` for installing and upgrading the appliance | | Terraform provider |
 
 ## The appliance
 
@@ -34,21 +34,22 @@ This section applies to self-hosted deployments. In Sidero Cloud, Sidero Labs ru
 
 A self-hosted Talos Director control plane is one virtual machine, the appliance, which runs on a hypervisor you already operate, outside the hosts it manages.
 
-- **Hypervisor:** any hypervisor that boots an x86-64 VM from a qcow2 disk. The appliance is tested on KVM with a virtio network adapter and disk, BIOS firmware, and Secure Boot off. UEFI and Secure Boot are not tested yet.
+- **Hypervisor:** any hypervisor that boots an x86-64 VM from a qcow2 disk and can attach an ISO as a CD-ROM. The appliance is tested on KVM with a virtio network adapter and disk, BIOS firmware, and Secure Boot off. UEFI and Secure Boot are not tested yet.
 - **Size:** 8 vCPU, 32 GiB of memory, and a 200 GiB disk are recommended. These are starting figures and have not been measured under load yet. The installer refuses less than 4 vCPU or 6 GiB of memory. With its default volume sizes it needs a disk of at least 84.4 GiB, so use 85 GiB or more. These minimums leave no room for growth as hosts and clusters are added.
-- **Address:** a fixed IPv4 address. Hosts reach the appliance at this address, so it must not change.
+- **Address:** a fixed IPv4 address. By default, hosts reach the appliance at this address, so it must not change. If you may need to move the appliance to another address later, choose at install to have hosts use its host name instead (`--host-endpoint fqdn`). The name must then resolve from the networks of the hosts and of the Kubernetes nodes.
 - **Host name:** a DNS name that browsers and hosts resolve to the appliance's address.
 - **TLS certificate:** a certificate for that name and the appliance's address. Hosts pin the certificate when they enroll, so it cannot be replaced after install, and it should stay valid for as long as the appliance runs. The appliance can generate a self-signed certificate instead, but that is for evaluation: it lasts two years, and the one that replaces it isn't trusted by enrolled hosts.
+- **Mail server (optional):** an SMTP server, needed only to send alerts by email. Set it with `directorctl mail-server set` once the appliance is running. If the server uses TLS, its certificate must come from a public certificate authority. Certificates from a private authority aren't supported yet.
 
 ## Hosts
 
 Each host needs:
 
 - Hardware virtualization (Intel VT-x or AMD-V) turned on in firmware. Turn on the IOMMU (Intel VT-d or AMD-Vi) as well only if VMs will use PCI passthrough.
-- Secure Boot turned off in firmware. The boot ISO and installer that the appliance builds are not signed for it.
+- Secure Boot turned off in firmware. The boot ISO and installer that the appliance builds are not signed for it by default.
 - At least one network port on the appliance's network. With two or more, one carries management and the others carry VM traffic. With one, the port is a trunk whose untagged VLAN is management, with the VM networks tagged on it, so management cannot be bonded or put on a tagged VLAN.
-- A disk to install to, which is wiped. Name it by its kernel device path, such as `/dev/sda` or `/dev/nvme0n1`. A `/dev/disk/by-id` path is not accepted.
-- A DNS (A) record for its host name. Talos Director refuses a live migration to a host whose name does not resolve.
+- A disk to install to, which is wiped. Name it by its kernel device path, such as `/dev/sda` or `/dev/nvme0n1`, or by its `/dev/disk/by-id` path.
+- A DNS (A) record for its host name, which other hosts use to reach it during live migration. If the name has no record, they use the host's recorded IP address instead.
 
 Hosts are onboarded by booting a Talos Linux ISO that the appliance builds, from the BMC's virtual media or a USB stick, and accepting the host under **Compute** > **Hosts** > **Onboarding**. Network boot through the BMC is not validated yet. Give Talos Director each host's BMC details so High Availability can read the host's power state and power off a failed host. See [How a server becomes a host](/director/overview/how-talos-director-works#how-a-server-becomes-a-host).
 
@@ -61,14 +62,21 @@ The ports below are for self-hosted deployments. Connections run in both directi
 | **From** | **To** | **Ports** |
 | --- | --- | --- |
 | Hosts | Appliance | 443, 4180, 5005 (registry), 8092 (Image Factory), 9000 (object store), 9443; UDP 51821. 8094 (iPXE builder) for network boot |
-| Appliance | Hosts | 9091 (host agent), 50000 (Talos Linux API) |
+| Appliance | Hosts | 9091 (host agent), 50000 (Talos Linux API), 9101 (scheduler metrics), 9100 (node exporter, if you turn it on) |
 | Hosts | Other hosts in the same compute cluster | 9091 (host agent), 50000 (Talos Linux API), 49152 to 49215 (live migration and disk copies), 9099 (ZFS replication, when ZFS is turned on), 2379 and 2380 (the hosts' shared state); UDP 4789 (VM overlay networks) |
-| Appliance | Host BMCs | 443 (Redfish) |
+| Appliance | Host BMCs | 443 (Redfish); UDP 623 (IPMI) |
+| Appliance | Time server | UDP 123, and TCP 4460 for the default server, `time.cloudflare.com` |
+| Appliance | Mail server, if you set one | The port you set, such as 465 or 587 |
 | Kubernetes node VMs | Appliance | 5005 (registry), 8090; UDP 50180 |
 | Management cluster VMs | Appliance | 443 (console), 5005 (registry), 8099 (Omni) |
+| VMware conversion proxies | Appliance | 443 |
+| VMware conversion proxies | Hosts | 9091 (host agent). If this port is blocked, disk data goes through the appliance, which is slower |
+| VMware conversion proxies | vCenter or standalone ESXi host | 443 |
 | Operators | Appliance | 443 (console and API; 80 redirects to it), 3000 (Grafana), 8099 (Omni), 5556 (Omni sign-in), 8100 (Kubernetes access through Omni), 9500 (`directorctl`), 50000 (`talosctl`) |
 
 Ports 5005, 8092, 8094, 9000, and 3000 are plain HTTP, and the appliance accepts its ports from any address. See [Network exposure](/director/security/security#network-exposure).
+
+Hosts have a firewall of their own. It is on by default for a new cluster unless the management network uses DHCP, and it admits the host ports above only from the hosts' own networks. If the appliance is on a different network from the hosts, add its address to **Admin sources** under **Host firewall** in the cluster's config profile before you accept hosts. Add conversion proxies as an extra source for the host agent port.
 
 ## Kubernetes clusters
 
@@ -76,7 +84,7 @@ Every Kubernetes cluster is created through a management cluster, which an admin
 
 ## Migrating from VMware
 
-Converting a VM needs a source VM with no snapshots. Provide guest credentials, which Talos Director uses to remove VMware Tools and carry over the guest's network settings.
+Converting a VM needs a source VM with no snapshots. Guest credentials are optional. With them, Talos Director can remove VMware Tools and read the guest's network settings.
 
 **Scheduled cutover** and **Automatic cutover** keep the VM running during the copy. They need:
 
