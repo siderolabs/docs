@@ -45,11 +45,12 @@ Current Rook installs in three parts: the operator, the Ceph-CSI drivers, and th
    kubectl label namespace rook-ceph pod-security.kubernetes.io/enforce=privileged
    ```
 
-4. Install the Ceph-CSI drivers chart:
+4. Install the Ceph-CSI drivers chart with the Rook recommended values:
 
    ```bash
    helm repo add ceph-csi-operator https://ceph.github.io/ceph-csi-operator/
-   helm install --create-namespace --namespace rook-ceph ceph-csi-drivers ceph-csi-operator/ceph-csi-drivers
+   helm install --create-namespace --namespace rook-ceph ceph-csi-drivers ceph-csi-operator/ceph-csi-drivers \
+     -f https://raw.githubusercontent.com/rook/rook/v1.21.3/deploy/charts/ceph-csi-drivers/values.yaml
    ```
 
 5. Install the Ceph cluster chart. The defaults will attempt to use all nodes and all unused disks in the cluster — see the [Rook cluster CRD documentation](https://rook.io/docs/rook/latest/CRDs/Cluster/ceph-cluster-crd/) for more specific node, device, and cluster configuration options.
@@ -187,7 +188,7 @@ If the Rook Operator was cleanly removed following the steps above, node metadat
 1. Remove leftover node metadata. Replace `<storage-node-name>` with the node's name and `<dataDirHostPath>` with the Rook `dataDirHostPath` value used when installing the chart (`/var/lib/rook` if you used the default values). Repeat this for each storage node:
 
    ```bash
-   cat <<EOF | kubectl apply -f -
+   cat <<EOF | kubectl apply --namespace rook-ceph -f -
    apiVersion: v1
    kind: Pod
    metadata:
@@ -209,8 +210,8 @@ If the Rook Operator was cleanly removed following the steps above, node metadat
          mountPath: /node/rook-data
        command: ["/bin/sh", "-c", "rm -rf /node/rook-data/*"]
    EOF
-   kubectl wait --timeout=900s --for=jsonpath='{.status.phase}=Succeeded' pod disk-clean
-   kubectl delete pod disk-clean
+   kubectl --namespace rook-ceph wait --timeout=900s --for=jsonpath='{.status.phase}=Succeeded' pod disk-clean
+   kubectl --namespace rook-ceph delete pod disk-clean
    ```
 
 2. Wipe the partition and filesystem data from each disk used in the Ceph cluster. On Talos, <a href={`../../talos/${version}/reference/cli#talosctl-wipe`}>disks are wiped directly</a> using `talosctl`:

@@ -3,7 +3,7 @@ title: "Edit Machine Configuration"
 description: "How to edit and patch Talos machine configuration, apply changes immediately or stage them for the next reboot."
 aliases:
   - ../../guides/editing-machine-configuration
-canonical: https://docs.siderolabs.com/talos/v1.14/configure-your-talos-cluster/system-configuration/editing-machine-configuration
+canonical: https://docs.siderolabs.com/talos/v1.15/configure-your-talos-cluster/system-configuration/editing-machine-configuration
 ---
 
 import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx";
@@ -19,9 +19,9 @@ There are three `talosctl` commands which facilitate machine configuration updat
 
 - `talosctl apply-config` to apply configuration from the file
 - `talosctl edit machineconfig` to launch an editor with existing node configuration, make changes and apply configuration back
-- `talosctl patch machineconfig` to apply automated machine configuration via JSON patch
+- `talosctl patch machineconfig` to apply automated machine configuration changes via [configuration patches](./patching)
 
-In Talos{release_v1_15}, machine configuration is always applied to the running node without a reboot.
+In Talos {release_v1_15}, machine configuration is always applied to the running node without a reboot.
 Each of these commands can operate in one of the following modes:
 
 - apply change immediately (default, `--mode=auto` or `--mode=no-reboot`): the new configuration is applied to the running node
@@ -42,14 +42,6 @@ It can be used to modify the configuration locally before being applied to the n
 
 Talos applies the new configuration to the running node, but a few settings are not fully picked up by a node which is already running,
 and need a reboot to take effect:
-
-- **`.cluster.etcd`**: the `etcd` service reads its settings — image, extra arguments, advertised and listen addresses — when it starts.
-  Talos does not restart `etcd` on a configuration change, since restarting a control plane member is disruptive and is not something Talos does implicitly.
-  Reboot the node to pick up the new settings:
-
-  ```bash
-  talosctl -n <IP> reboot
-  ```
 
 - **Environment variables** ([`EnvironmentConfig`](../../reference/configuration/runtime/environmentconfig) or `.machine.env`): Talos picks up the new values on the fly,
   but a service which is already running keeps the environment it was started with, so a variable consumed by a service only takes effect once that service restarts.

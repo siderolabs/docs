@@ -16,6 +16,26 @@ In this guide we are going to configure a custom Seccomp Profile that logs all s
 
 Create and apply a machine config patch with the contents below:
 
+<Tabs>
+<Tab title="Talos v1.15+">
+
+```yaml
+apiVersion: v1alpha1
+kind: SeccompProfileConfig
+name: audit.json
+profile:
+  defaultAction: SCMP_ACT_LOG
+```
+
+Each profile is declared in its own [`SeccompProfileConfig`](../../talos/v1.15/reference/configuration/cri/seccompprofileconfig) document; to add more profiles, add more documents separated by `---`.
+The `name` is used as is for the file name, so it may only contain ASCII letters, digits, `.`, `_` and `-` (at most 255 characters).
+
+The `.machine.seccompProfiles` field shown for older versions is deprecated, but it keeps working.
+A `SeccompProfileConfig` document can't use the name of a profile already declared in `.machine.seccompProfiles`.
+
+</Tab>
+<Tab title="Talos < v1.15">
+
 ```yaml
 machine:
   seccompProfiles:
@@ -24,7 +44,10 @@ machine:
         defaultAction: SCMP_ACT_LOG
 ```
 
-This would create a seccomp profile named `audit.json` on the node at `/var/lib/kubelet/seccomp/profiles`.
+</Tab>
+</Tabs>
+
+This creates a seccomp profile file named `audit.json` on the node in the `/var/lib/kubelet/seccomp/profiles` directory.
 
 The profiles can be used by Kubernetes pods by specifying the pod `securityContext` as below:
 

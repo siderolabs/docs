@@ -155,7 +155,7 @@ Unlocking the cluster hands over management to Omni. As part of this process, Om
 
 Before unlocking, you can review pending changes in the Omni UI under the cluster's **Config** tab, or using `omnictl` from the CLI.
 
-For more information on cluster locking and unlocking, see [Lock nodes](./upgrading-clusters#lock-nodes).
+For more information on cluster locking and unlocking, see [Lock nodes](./upgrading-clusters#locking-nodes).
 
 ### Step 4: Rotate CA certificates
 
@@ -166,6 +166,12 @@ To revoke that access and remove the label, rotate the CA certificates for both 
 ```shell
 omnictl cluster -n <cluster-name> secret rotate talos-ca
 omnictl cluster -n <cluster-name> secret rotate kubernetes-ca
+```
+
+If the cluster uses a [Talos config contract](../cluster-management/manage-the-talos-config-contract) of 1.15 or newer, also rotate the etcd CA. Omni removes the label only after all three rotations:
+
+```shell
+omnictl cluster -n <cluster-name> secret rotate etcd-ca
 ```
 
 For full details on the rotation process, see [CA Rotation](../cluster-management/ca-rotation).
