@@ -1,7 +1,7 @@
 ---
 title: Talos Security Checklist
 description: A practical checklist for securing Talos Linux clusters.
-canonical: https://docs.siderolabs.com/talos/v1.14/security/talos-security-checklist
+canonical: https://docs.siderolabs.com/talos/v1.15/security/talos-security-checklist
 ---
 
 import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
@@ -103,6 +103,20 @@ This ensures that the kernel, the initramfs, and the OS image have not been modi
 
 SecureBoot is especially recommended for bare-metal deployments. Refer to the [Secureboot documentation](../platform-specific-installations/bare-metal-platforms/secureboot) for more information.
 
+## Ignore Ctrl-Alt-Delete on the console
+
+By default, pressing Ctrl-Alt-Delete on the machine console reboots the machine.
+If someone with access to the physical or virtual console shouldn't be able to reboot nodes this way, set `ignoreCtrlAltDelete: true` in the [`SecurityProfileConfig`](../reference/configuration/runtime/securityprofileconfig) document:
+
+```yaml
+apiVersion: v1alpha1
+kind: SecurityProfileConfig
+ignoreCtrlAltDelete: true
+```
+
+Talos then logs and ignores Ctrl-Alt-Delete.
+Ctrl-Alt-Delete still reboots the machine until a configuration with this option is applied.
+
 ## Limit API access
 
 The Talos API is the only interface for managing the OS, which means that open or poorly controlled access effectively grants the ability to reconfigure, reboot, wipe, or even replace a node.
@@ -116,6 +130,14 @@ To protect your Talos API:
 - Avoid embedding Talos API credentials in automation unless you can properly scope and restrict their permissions.
 
 - Prefer short-lived credentials to reduce long-term exposure.
+
+- Consider a post-quantum (ML-DSA) Talos API PKI: generate new clusters with `talosctl gen config --with-pqc` (or `talosctl gen secrets --with-pqc`), and move existing clusters with `talosctl rotate-ca --with-pqc` once every node runs Talos 1.15 or later.
+  ML-DSA certificates make the machine configuration about 9-12.5 KiB larger, and clients need TLS 1.3 and Go 1.27 or later to connect.
+  See [Certificate Authority Rotation](../security/ca-rotation) for details.
+
+- Make worker nodes verify the trustd server certificate with [`.machine.features.trustdCheckExtKeyUsage`](../reference/configuration/v1alpha1/config), so that they only accept trustd server certificates carrying the trustd-specific extended key usage.
+  It is enabled by default in the worker configuration generated for Talos 1.15 and later.
+  On existing clusters, enable it on workers only after all control plane nodes run Talos 1.15 or later: workers with the check enabled fail to refresh their Talos API certificate from an older trustd.
 
 For more detailed guidance on securing Talos API access, see:
 

@@ -1,7 +1,7 @@
 ---
 title: "Link Aliases"
 description: "Learn how to provide alternative names for network interfaces."
-canonical: https://docs.siderolabs.com/talos/v1.14/networking/configuration/aliases
+canonical: https://docs.siderolabs.com/talos/v1.15/networking/configuration/aliases
 ---
 
 import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
@@ -15,7 +15,7 @@ This can be achieved using [LinkAliasConfig](../../reference/configuration/netwo
 Note:
 
 * only physical links can be aliased (logical links like bridges, bonds, or VLANs are given user-defined names directly);
-* link alias configuration document should match exactly one physical link, otherwise the configuration will not be applied;
+* a link alias configuration document with a fixed alias name should match exactly one physical link, otherwise the configuration will not be applied (to alias several links with one document, use a [format verb](#alias-multiple-links) in the name);
 * link alias can be used interchangeably with physical link names in all networking configuration sections (links, routes, addresses, etc.).
 
 The link alias is built using a CEL expression running on the specfication of a `LinkStatus` resource:
@@ -71,10 +71,31 @@ selector:
     match: mac(link.permanent_addr) == "00:1a:2b:3c:4d:5e"
 ```
 
+## Alias multiple links
+
+The alias name can contain a single integer format verb (`%d`) to alias several links with one document.
+The selector can then match multiple links, and each matched link gets a sequential alias (`net0`, `net1`, and so on) in the order of their hardware addresses.
+Links already aliased by a previous document are skipped, and if several selectors match the same link, the first one is used.
+
+The following example aliases all physical links with MAC addresses starting with `00:1a:2b` as `net0`, `net1`, and so on:
+
+```yaml
+apiVersion: v1alpha1
+kind: LinkAliasConfig
+name: net%d
+selector:
+    match: glob("00:1a:2b:*", mac(link.permanent_addr))
+```
+
+## Observe aliases
+
 The aliases can be observed in the `LinkStatus` resources:
 
 ```bash
-$ talosctl get links
+talosctl get links
+```
+
+```text
 NODE         NAMESPACE   TYPE         ID          VERSION   ALIAS   TYPE       KIND     HW ADDR                                           OPER STATE   LINK STATE
 172.20.0.2   network     LinkStatus   enp0s2      4         net0    ether               b6:dc:e1:a4:a6:34                                 up           true
 ...
@@ -85,7 +106,10 @@ In the above example, the physical interface `enp0s2` has been aliased to `net0`
 To see all aliases produced from the machine configuration, use the following:
 
 ```bash
-$ talosctl get linkaliasspec
+talosctl get linkaliasspec
+```
+
+```text
 NODE         NAMESPACE   TYPE            ID       VERSION   ALIAS
 172.20.0.2   network     LinkAliasSpec   enp0s2   1         net0
 ```
