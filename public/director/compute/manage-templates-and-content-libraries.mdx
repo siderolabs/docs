@@ -120,7 +120,7 @@ To subscribe to a content library:
    - **Sync policy**: When to sync templates. Defaults to **Scheduled**. Choose one of the following:
      - **Immediate**: Syncs every template once, right after you subscribe. Later changes sync only when you select **Sync now**.
      - **On-demand**: Doesn't sync on its own. Templates appear after you select **Sync now**.
-     - **Scheduled**: Syncs soon after you subscribe, and then at a fixed interval in hours or on a cron schedule.
+     - **Scheduled**: Starts its first sync within about 15 minutes after you subscribe, and then syncs at a fixed interval in hours or on a cron schedule.
    - **Sync interval (hours)**: How often a scheduled content library syncs. Defaults to `24`.
    - **Advanced schedule (cron expression)**: Optional. A cron expression to use instead of the interval.
    - **Description**: A description of the content library.
@@ -205,7 +205,7 @@ Select the tab for your source:
     Creating a template from a VM copies every disk of the VM, except CD-ROMs, into a content library. The VM itself isn't changed.
 
     <Note>
-    A template with more than one disk can't be deployed from the console. Use the API to deploy it. See [API and Automation](/director/overview/api-and-automation). It also can't be downloaded or given a new version, and its library can't be published. For a template to use in the console, start from a VM with one disk.
+    A template with more than one disk can't be deployed from the console. Use the API call `POST /api/v1/vms/deploy-from-template` to deploy it. The API can't deploy it onto a Fibre Channel or iSCSI pool, or onto a ZFS pool that makes linked clones. See [API and Automation](/director/overview/api-and-automation). It also can't be downloaded or given a new version, and its library can't be published. For a template to use in the console, start from a VM with one disk.
     </Note>
 
     To create a template from a VM:
