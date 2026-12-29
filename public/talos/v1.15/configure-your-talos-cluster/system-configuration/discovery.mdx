@@ -3,7 +3,7 @@ title: Discovery Service
 description: Talos Linux node discovery service and cluster membership.
 aliases:
   - ../../guides/discovery
-canonical: https://docs.siderolabs.com/talos/v1.14/configure-your-talos-cluster/system-configuration/discovery
+canonical: https://docs.siderolabs.com/talos/v1.15/configure-your-talos-cluster/system-configuration/discovery
 ---
 
 import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx";
@@ -148,8 +148,45 @@ Discovery is disabled by removing all [`DiscoveryServiceConfig`](../../reference
 - Worker nodes become more dependent on control plane availability during failures, as they cannot rely on discovery registries to obtain peer endpoint information.
 
 Nodes can still join the cluster through Kubernetes when configured with reachable control plane endpoints, without any additional configuration beyond a correct machine config.
+To keep worker nodes and joining control plane nodes independent of both discovery and Kubernetes, list the control plane nodes in a [`StaticEndpointsConfig`](#static-control-plane-endpoints) document.
 
 In air-gapped or restricted environments where outbound access to `https://discovery.talos.dev` is unavailable, discovery can be disabled or replaced with a [privately operated discovery service](https://github.com/siderolabs/discovery-service).
+
+## Static control plane endpoints
+
+Talos uses the addresses of the control plane nodes to reach services running on them: worker nodes connect to `trustd` to get their certificates, and control plane nodes connect to etcd on the other control plane nodes to join the etcd cluster.
+Talos merges these control plane endpoints from the following sources:
+
+- the control plane members found through discovery,
+- the Kubernetes API server endpoints,
+- the cluster control plane endpoint,
+- a static list from a [`StaticEndpointsConfig`](../../reference/configuration/cluster/staticendpointsconfig) document.
+
+The [`StaticEndpointsConfig`](../../reference/configuration/cluster/staticendpointsconfig) document lists control plane node IP addresses and hostnames.
+Endpoints don't include a port, as the port depends on the service being accessed:
+
+```yaml
+apiVersion: v1alpha1
+kind: StaticEndpointsConfig
+addresses:
+  - 10.0.0.11
+  - 10.0.0.12
+  - 10.0.0.13
+hostnames:
+  - cp.example.com
+```
+
+At least one address or hostname is required, and hostnames are resolved by the services connecting to them.
+Apply the same document to all machines in the cluster: with the control plane nodes listed, joining the cluster doesn't depend on the discovery service or on Kubernetes being available.
+
+The list is not trusted: every connection to an endpoint is authenticated with TLS, and unreachable endpoints are skipped, so a list which still contains removed nodes doesn't break the cluster.
+Keep it up to date as control plane nodes are added or replaced, as only the listed nodes that are still reachable help.
+
+To inspect the merged sources, list the `Endpoints` resources. The static list is reported with the ID `static`:
+
+```bash
+talosctl get endpoints
+```
 
 ## Discovery service behaviour during outages
 

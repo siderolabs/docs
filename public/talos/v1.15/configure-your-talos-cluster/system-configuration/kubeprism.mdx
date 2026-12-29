@@ -1,7 +1,7 @@
 ---
 title: "KubePrism"
 description: "Enabling in-cluster highly-available controlplane endpoint."
-canonical: https://docs.siderolabs.com/talos/v1.14/configure-your-talos-cluster/system-configuration/kubeprism
+canonical: https://docs.siderolabs.com/talos/v1.15/configure-your-talos-cluster/system-configuration/kubeprism
 ---
 
 Kubernetes pods running in CNI mode can use the `kubernetes.default.svc` service endpoint to access the Kubernetes API server,
@@ -59,6 +59,62 @@ The `kube-proxy` manifest is also reconfigured to use the KubePrism endpoint by 
 with `talosctl upgrade-k8s` command.
 
 When using CNI components that require access to the Kubernetes API server, the KubePrism endpoint should be passed to the CNI configuration (e.g. Cilium, Calico CNIs).
+
+## Readiness check
+
+By default, KubePrism considers an endpoint healthy if it accepts a TCP connection.
+An API server can accept TCP connections while it can't serve requests, for example when it lost its connection to etcd or is shutting down.
+
+Starting with Talos 1.15, KubePrism can check the API server readiness endpoint (`/readyz`) instead.
+Enable it with the `readinessCheck` field of the [`KubePrismConfig`](../../reference/configuration/kubernetes/kubeprismconfig) document:
+
+```yaml
+apiVersion: v1alpha1
+kind: KubePrismConfig
+port: 7445
+readinessCheck: true
+```
+
+Machine configuration generated for Talos 1.15 and later enables the readiness check.
+Machine configuration generated for older versions keeps the TCP check after an upgrade until you set `readinessCheck: true`.
+
+With the readiness check enabled, KubePrism checks each endpoint the following way:
+
+1. It opens a TLS connection and verifies the API server certificate against the Kubernetes CA.
+   The certificate must be valid for the name set in `tlsServerName`, or for `127.0.0.1` if that field is not set.
+2. It sends an unauthenticated `GET /readyz` request.
+3. It treats the endpoint as healthy only if the API server responds with HTTP status `200`.
+
+An endpoint which keeps failing the check gets no new connections, and a single successful check brings it back.
+
+The readiness check requires anonymous access to `/readyz`.
+The default [`KubeAuthenticationConfig`](../../reference/configuration/kubernetes/kubeauthenticationconfig) document, generated since Talos 1.14, allows anonymous access to `/livez`, `/readyz` and `/healthz`.
+If you replaced that document, keep `/readyz` in the anonymous access conditions.
+
+Changing `readinessCheck` restarts the KubePrism load balancer.
+
+### Check the KubePrism status
+
+Check whether KubePrism has a healthy endpoint, replacing `NODE_IP` with the machine's address:
+
+```bash
+talosctl --nodes NODE_IP get kubeprismstatuses
+```
+
+```text
+NODE         NAMESPACE   TYPE              ID                 VERSION   HOST             HEALTHY
+172.20.0.2   k8s         KubePrismStatus   k8s-loadbalancer   1         127.0.0.1:7445   true
+```
+
+`HEALTHY` is `true` when at least one endpoint passes the health check.
+
+To see the endpoints and whether the readiness check is enabled, read the KubePrism configuration:
+
+```bash
+talosctl --nodes NODE_IP get kubeprismconfigs -o yaml
+```
+
+The `spec` lists the `endpoints` and has `readinessCheck: true` when the readiness check is enabled.
 
 ## Notes
 
