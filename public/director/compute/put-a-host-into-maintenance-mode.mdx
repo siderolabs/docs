@@ -19,9 +19,12 @@ Then look for running VMs that can't move, or that restart when they do:
 
 | VM | What happens |
 | --- | --- |
-| Pinned to the host by its CPU profile | It can't live-migrate. You choose whether to leave it running or power it off. |
+| Pinned to the host by its CPU profile | It can't live-migrate. From the host's row, you choose whether to leave it running or power it off. In a bulk run that evacuates VMs, the host doesn't enter maintenance mode. |
+| Is still starting | It can't live-migrate until it's running. Wait for it to start. |
 | Has an ISO attached from storage that no other host can reach | It can't live-migrate until you disconnect the ISO. Otherwise you make the same choice. |
-| Has [snapshots](/director/compute/manage-virtual-machine-snapshots) | It can live-migrate only on shared storage, and only when both hosts' agents can carry its snapshots over. Otherwise you make the same choice. |
+| Has [snapshots](/director/compute/manage-virtual-machine-snapshots) | It can live-migrate only on shared storage, and only when both hosts' agents can carry its snapshots over. If moving it means copying its disks, the move can fail after the evacuation has started. Delete the snapshots or power off the VM first. |
+| Has disks on a single-host iSCSI pool | It can't move, because no other host has the pool mounted. Power off the VM, or move its disks to a shared pool first. |
+| Is a Kubernetes node with disks on a host-local pool | Talos Director doesn't copy a node's disks during maintenance. [Migrate the node yourself](/director/compute/virtual-machines) first, one node at a time. |
 | Uses a passed-through PCI device, or another device tied to the host | Talos Director doesn't list it as a VM that can't live-migrate, but refuses to move it, and the host doesn't enter maintenance mode. Detach the device or power off the VM first. |
 | Held on the host by a mandatory affinity rule | The host doesn't enter maintenance mode until you power off the VM or change the rule. |
 | Replicated to another host | It moves live when it can. Otherwise Talos Director switches it over to its replica, which restarts the guest operating system. |
@@ -48,7 +51,7 @@ You can put one host or several into maintenance mode from the **Hosts** view. T
    VMs powered off this way are shut down first, and forced off if they haven't stopped after a few minutes. They stay off when maintenance ends.
    </Note>
 
-4. In the **Enter maintenance mode** dialog box, **Evacuate VMs first** is on by default, so the host's VMs live-migrate to other hosts in the cluster. Migration happens before maintenance mode begins.
+4. In the **Enter maintenance mode** dialog box, **Evacuate VMs first** is on by default, so the host's VMs live-migrate to other hosts in the cluster. As soon as the job starts, no new VMs are placed on the host, and VMs on it that are off can't be powered on.
 
    <Note>
    With **Evacuate VMs first** on, a host with VMs that can't live-migrate doesn't enter maintenance mode. **Bulk operation results** lists it as an error that names those VMs. You can put that host into maintenance mode from its row, as described in step 3.
@@ -87,7 +90,7 @@ When you have finished the work, take the host out of maintenance mode.
 
 The host leaves maintenance mode and its status changes to `Connected`.
 
-VMs that were powered off for maintenance stay off, so power them on yourself. If replicated VMs were switched over to their replicas, the host's page offers **Switch back** to return them. Switching back restarts their guest operating systems again.
+VMs that were powered off for maintenance stay off, so power them on yourself. If replicated VMs moved to the hosts that hold their replicas, the host's page offers **Switch back** to return them. Switching back restarts their guest operating systems, including those of VMs that moved live.
 
 ## Related pages
 
