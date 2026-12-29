@@ -1,27 +1,27 @@
 ---
 title: Storage Pools
-description: Inspect storage pool capacity and health in the Storage Pools view, and drill into a pool's mounts, dependent virtual machines, and contents from the pool detail screen.
+description: Inspect storage pool capacity and health in the Storage pools view, and drill into a pool's mounts, dependent virtual machines, and contents from the pool detail screen.
 ---
 
 import DirectorLimitedAvailability from '/snippets/director-limited-availability.mdx';
 
 <DirectorLimitedAvailability />
 
-Storage pools hold virtual machine disks in Talos Director. Some pool types are shared by every host in a cluster, and some belong to one host. Because storage is a shared dependency for VM runtime, live migration, High Availability (HA), and capacity planning, the **Storage Pools** pages make pool state visible directly, before a degraded or unmounted pool surfaces as a VM failure.
+Storage pools hold virtual machine disks in Talos Director. Some pool types are shared by every host in a cluster, and some belong to one host. Because storage is a shared dependency for VM runtime, live migration, High Availability (HA), and capacity planning, the **Storage pools** pages make pool state visible directly, before a degraded or unmounted pool surfaces as a VM failure.
 
-Use the **Storage Pools** page to answer capacity and health questions across every cluster, then open an individual pool to inspect its host mounts, the virtual machines that depend on it, and its file-level contents.
+Use the **Storage pools** page to answer capacity and health questions across every cluster, then open an individual pool to inspect its host mounts, the virtual machines that depend on it, and its file-level contents.
 
 <Info>
-Storage Pools is part of the **Storage** section of the console menu, alongside **Storage Policies** (with its Compliance and Pool Capabilities tabs) and **Backups**. This page covers pools; Storage Policies governs how disks are placed on them.
+Storage pools is part of the **Storage** section of the console menu, alongside **Storage policies** (with its **Compliance** and **Pool capabilities** tabs) and **Backups**. This page covers pools; storage policies govern how disks are placed on them.
 </Info>
 
 ## The Storage Pools view
 
-Navigate to **Storage** > **Storage Pools** (`/storage-pools`) to see every pool across all clusters in one table.
+Navigate to **Storage** > **Storage pools** (`/storage-pools`) to see every pool across all clusters in one table.
 
 ### Columns
 
-The table shows the following columns.
+The table shows the following columns by default.
 
 | **Column** | **Description** |
 | --- | --- |
@@ -29,30 +29,26 @@ The table shows the following columns.
 | **Type** | The pool's backing type, for example `nfs`. Useful for filtering and triage. See [Pool types](#pool-types). |
 | **Host** | **Shared** for a pool every host in the cluster uses. For a pool that belongs to one host, that host, or **Not attached** for a single-host iSCSI pool that isn't attached yet. |
 | **Cluster** | The cluster the pool serves. |
-| **Capacity** | Total provisioned capacity of the pool. |
-| **Used** | Space currently consumed. |
-| **Available** | Space remaining. |
-| **Usage** | Used space as a percentage of capacity. |
-| **State** | The pool's lifecycle state, for example `active`. A new pool shows **no report** until its hosts report on it. |
-| **Locking** | For an NFS pool, the cluster locking mode. See **Cluster locking** under [Add a storage pool](#add-a-storage-pool). |
+| **Usage** | A bar with the used and total space. |
+| **State** | The pool's state, for example **Active**. A Fibre Channel or shared iSCSI pool shows **Degraded** when a host has lost some of its paths to the LUN. A new pool shows **no report** until its hosts report on it. |
 | **Actions** | The row-level menu for pool operations. |
 
-**Columns** also offers **Path**, **Tier**, **Purpose**, and **Replication**.
+**Columns** also offers **Path**, **Capacity**, **Used**, **Available**, **Tier**, **Purpose**, **Replication**, and **Locking**. **Locking** shows an NFS pool's cluster locking mode. See **Cluster locking** under [Add a storage pool](#add-a-storage-pool).
 
 ### Controls
 
 The controls above the table let you search, shape, and export the view:
 
-- **Filter storage pools…**: narrow the table with free text or query-style expressions, for example `type:nfs`.
+- **Filter storage pools**: narrow the table with free text or query-style expressions, for example `type:nfs`.
 - **Columns**: choose which columns are visible.
 - **Export CSV**: download the current view for reporting or offline analysis.
-- **Refresh**: reload pool data on demand.
-- **Add Storage Pool**: register a new pool and make it available to a cluster.
+- **Refresh**: ask the hosts to report on their pools again. It's shown only to roles that can manage storage pools.
+- **Add storage pool**: register a new pool and make it available to a cluster.
 - **Global search**: the top-bar search spans VMs, hosts, networks, and users, and supports scoped queries such as `vm:name`.
 
 ### Pool types
 
-The **Type** list in the **Add Storage Pool** dialog offers the following types.
+The **Type** list in the **Add storage pool** dialog offers the following types.
 
 | **Type** | **Shared by the cluster's hosts** | **Notes** |
 | --- | --- | --- |
@@ -61,22 +57,22 @@ The **Type** list in the **Add Storage Pool** dialog offers the following types.
 | **iSCSI (shared LUN)** | Yes | A volume group on an iSCSI LUN that every host logs in to. |
 | **iSCSI** | No | One LUN with an ext4 or xfs filesystem, attached to one host at a time. |
 | **ZFS (extra-tier, operator opt-in)** | No | Offered only when ZFS is turned on for the site and a host in the cluster reports ZFS as ready. |
-| **Local directory (standalone host)** | No | A directory or free disk on a standalone host. Only VMs on that host can use it. |
+| **Local directory (standalone host)** | No | A free disk or an existing directory on a host that isn't in a cluster. Only VMs on that host can use it. |
 
-Each host in a cluster also gets its own local pool, named `<host>-local`, when it joins. HA restarts a VM on another host only when its disks are on a shared pool, or the VM is replicated. Live migration works from any pool: Talos Director copies the disks of a VM that isn't on shared storage. To add a pool, see [Add Shared Storage](/director/compute/add-shared-storage).
+Each host in a cluster also gets its own local pool, named `<host>-local`, when it joins. HA restarts a VM on another host only when its disks are on a shared pool, or the VM is replicated. Live migration doesn't need shared storage. For a VM on a host's local pool or a ZFS pool, Talos Director copies the disks to a pool of the same kind on the other host. The exception is a single-host iSCSI pool: Talos Director refuses to migrate its VMs to another host in the cluster, because that host doesn't have the pool mounted. To add a pool, see [Add Shared Storage](/director/compute/add-shared-storage).
 
 ### Add a storage pool
 
-Select **Add Storage Pool** to register a new pool. The fields depend on the type. For an NFS pool, complete the following fields.
+Select **Add storage pool** to register a new pool. The fields depend on the type. For an NFS pool, complete the following fields.
 
 | **Field** | **Description** |
 | --- | --- |
-| **Pool Name** | The name the pool appears under in inventory and as the libvirt pool name on hosts. |
+| **Pool name** | The name the pool appears under in inventory and as the libvirt pool name on hosts. |
 | **Type** | The pool's backing type. See [Pool types](#pool-types). |
 | **Cluster** | The cluster whose hosts will mount and use the pool. |
-| **NFS Server** | Hostname or IP address of the NFS server exporting the share. |
-| **NFS Export Path** | The exported path on the server, for example `/vol/pool1`. |
-| **NFS Version** | The NFS protocol version used for the mount, for example `3`. Every host mounts the pool with the same version, which compliance checking enforces. |
+| **NFS server** | Hostname or IP address of the NFS server exporting the share. |
+| **NFS export path** | The exported path on the server, for example `/vol/pool1`. |
+| **NFS version** | The NFS protocol version used for the mount, for example `3`. Every host mounts the pool with the same version, which compliance checking enforces. |
 | **Protocol** | The transport protocol for NFS traffic, typically `tcp`. |
 | **rsize** | Maximum read request size in bytes negotiated with the server, for example `65536`. |
 | **wsize** | Maximum write request size in bytes, for example `65536`. |
@@ -88,11 +84,13 @@ Select **Add Storage Pool** to register a new pool. The fields depend on the typ
 | **Attribute cache** | Controls client-side caching of file attributes. Reducing or disabling it trades performance for attribute freshness across hosts. |
 | **Advanced: verbatim mount options override** | Supply an exact mount-options string to use instead of the individual settings above. The string is applied verbatim on every host and becomes the baseline that mount compliance checks against. Locking options (`lock`, `nolock`, `local_lock`) are managed by the platform and refused. |
 
-The defaults are NFS version 3 over TCP, 65536-byte reads and writes, a 60-second timeout, 5 retransmissions, and hard mounts. Version 3 is the recommended version. When you change a pool's options, each host applies them the next time it mounts the pool, and shows **remount pending** until then. Running VMs aren't disturbed.
+The defaults are NFS version 3 over TCP, 65536-byte reads and writes, a 60-second timeout, 5 retransmissions, and hard mounts. Version 3 is the recommended version. When you change a pool's options, each host applies them the next time it mounts the pool, or while it's in maintenance mode with nothing using the pool. Until then, the host shows **remount pending**. Running VMs aren't disturbed.
+
+If you set `nconnect` in the verbatim override, use the same value on every pool in the cluster with the same NFS server, version, and protocol. A host shares its connections between those pools, so the first one it mounts decides for all of them. If the values differ, the pool's **Overview** tab shows an **nconnect mismatch** warning that names the other pools.
 
 ## The storage pool detail screen
 
-Click a pool name to open its detail screen. The header identifies the pool, its backing type (for example, *NFS storage pool*), and its current state, with a **Back to storage pools** link and an **Actions** menu for pool-level operations. Up to five tabs organize the pool's information: **Overview**, **Virtual Machines**, and **Browse** on every pool, **Volumes** on Fibre Channel and shared iSCSI LUN pools, and **Performance** on ZFS pools.
+Click a pool name to open its detail screen. The header identifies the pool, its backing type (for example, *NFS storage pool*), and its current state, with a **Storage pools** link back to the list and a **Pool actions** menu (the three-dot button) for pool-level operations. Up to five tabs organize the pool's information: **Overview**, **Virtual machines**, and **Browse** on every pool, **Volumes** on Fibre Channel and shared iSCSI LUN pools, and **Performance** on ZFS pools.
 
 ### Overview
 
@@ -102,22 +100,22 @@ The landing tab summarizes the pool's identity, capacity, and mount health:
 | --- | --- |
 | **Capacity** | Total, used, and available space with a usage percentage. |
 | **Deduplication** | Whether deduplication is enabled on the pool. |
-| **Details** | Backing type, libvirt pool name, owning cluster, storage tier (for example, `SILVER`), and whether the pool is enabled. Depending on the type, also the attached host, the cluster locking mode, and the NFS source. |
+| **Details** | Backing type, libvirt pool name, owning cluster, storage tier (for example, **Silver**), and whether the pool is enabled. Depending on the type, also the attached host, the cluster locking mode, and the NFS source. |
 | **Folder usage** | File count and space provisioned at the folder level, with the backing path. Thin disks count at their full size, so this can exceed the pool's capacity. |
-| **Host Mounts** | A per-host table showing mount status and state for each host in the cluster. For an NFS pool, it also shows the exact mount options in effect and a compliance verdict for each host. |
+| **Host mounts** | A per-host table showing the pool's mount state on each host. For an NFS pool, it also shows the exact mount options in effect and a compliance verdict for each host. For a Fibre Channel or shared iSCSI pool, it shows how many of the host's paths to the LUN are usable. |
 
-Check **Host Mounts** first when troubleshooting. Every host in the cluster should show the pool as `mounted`, and for an NFS pool, with compliant options. A host that has lost its mount, or mounts the pool with non-standard options, can strand or degrade the VMs placed on it. The compliance column surfaces this drift without requiring you to inspect each host individually.
+Check **Host mounts** first when troubleshooting. On a shared pool, every host in the cluster should show **Mounted**, and for an NFS pool, **compliant**. When an NFS mount fails, the table shows the reason under the host's state. A host that has lost its mount, or mounts the pool with non-standard options, can strand or degrade the VMs placed on it. The compliance column surfaces this drift without requiring you to inspect each host individually.
 
 <Note>
 The storage tier shown under **Details** connects the pool to storage policies. Policies target tiers, so a disk governed by a given policy is only placed on pools of a matching tier.
 </Note>
 
-### Virtual Machines
+### Virtual machines
 
-Lists every virtual machine with one or more disks on this pool. It's the immediate answer to "what is affected if this pool degrades?" Each row shows the VM's host, power state, guest status, CPU and memory allocation, allocated versus consumed space, guest hostname, IP address, and pool presence. Use the **Search VMs...** box to find a specific workload and the **Columns** selector to tailor the table.
+Lists every virtual machine with one or more disks on this pool. It's the immediate answer to "what is affected if this pool degrades?" Each row shows the VM's host, power state, guest status, CPU and memory allocation, allocated versus consumed space, guest hostname, IP address, and pool presence. Use the **Search VMs** box to find a specific workload and the **Columns** selector to tailor the table.
 
 <Note>
-**Allocated Space** is what the VM's disks are provisioned to grow to; **Consumed Space** is what they occupy today. The gap between the two across all VMs on a pool is your thin-provisioning exposure. A pool can be overcommitted on allocation long before **Usage** looks alarming. Raw disks are fully allocated when they're created. QCOW2 disks are thin and grow as the guest writes, so they account for most of the gap.
+**Allocated space** is what the VM's disks are provisioned to grow to; **Consumed space** is what they occupy today. The gap between the two across all VMs on a pool is your thin-provisioning exposure. A pool can be overcommitted on allocation long before **Usage** looks alarming. Raw disks are fully allocated when they're created. QCOW2 disks are thin and grow as the guest writes, so they account for most of the gap.
 </Note>
 
 ### Browse
@@ -125,8 +123,10 @@ Lists every virtual machine with one or more disks on this pool. It's the immedi
 A file-level view of the pool's contents. Navigate folders, search files, and see each item's size, modification time, and, for disk images, the VM that uses it. This ties files on disk back to the workloads that own them. Toolbar controls:
 
 - **Refresh**: reload the current folder listing.
-- **New Folder**: create a folder in the current location.
+- **Create folder**: create a folder in the current location.
 - **Upload**: upload a file, for example an ISO image or a disk image being imported.
+
+A Fibre Channel or shared iSCSI pool holds only VM disk volumes, so **Create folder** and **Upload** aren't shown for it.
 
 <Warning>
 Pools contain system folders used by the platform itself, such as `.ha`, `.ha-heartbeat`, and `.ha-leader`, and may contain folders created by the storage array, such as `.snapshot`. The `.ha*` folders back the cluster's High Availability heartbeat and coordination. Do not modify or delete them. Treat anything you did not create through a VM or upload as platform-managed.
