@@ -2,7 +2,7 @@
 title: "Unattended Install"
 description: "Install Talos declaratively from machine configuration."
 weight: 35
-canonical: https://docs.siderolabs.com/talos/v1.14/configure-your-talos-cluster/lifecycle-management/unattended-install
+canonical: https://docs.siderolabs.com/talos/v1.15/configure-your-talos-cluster/lifecycle-management/unattended-install
 ---
 
 import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
@@ -50,6 +50,9 @@ talosctl --nodes <NODE> patch mc --patch unattended-install.patch.yaml
 After the configuration is applied, Talos waits for disks to be discovered, selects the first matching disk, runs the installer container, and records progress in `UnattendedInstallStatus`.
 If multiple disks match, Talos logs a warning and uses the first match.
 
+The installer refuses to install to a disk which is in use, for example when a partition of the disk is mounted, or the disk is a member of an active [RAID](../storage-and-disk-management/raid) array.
+Make sure the selector does not match such a disk: to install to an MD RAID array, select the array device rather than one of its member disks.
+
 ## Installer image
 
 Set `installer.image` to the installer image you want the node to write to disk.
@@ -59,7 +62,7 @@ Use the Image Factory installer image for the same schematic as the boot asset w
 apiVersion: v1alpha1
 kind: UnattendedInstallConfig
 installer:
-  image: factory.talos.dev/metal-installer/<schematic-id>:v1.14.0
+  image: factory.talos.dev/metal-installer/<schematic-id>:<talos-version>
 provisioning:
   diskSelector:
     match: '"/dev/disk/by-id/nvme-SAMSUNG_MZQL21T9" in disk.symlinks'
@@ -78,7 +81,7 @@ Set `provisioning.wipe` to `false` only when you intentionally want to preserve 
 apiVersion: v1alpha1
 kind: UnattendedInstallConfig
 installer:
-  image: factory.talos.dev/metal-installer/<schematic-id>:v1.14.0
+  image: factory.talos.dev/metal-installer/<schematic-id>:<talos-version>
 provisioning:
   diskSelector:
     match: disk.serial == "S4ABC123"
@@ -100,7 +103,7 @@ apiVersion: v1alpha1
 kind: UnattendedInstallConfig
 reboot: true
 installer:
-  image: factory.talos.dev/metal-installer/<schematic-id>:v1.14.0
+  image: factory.talos.dev/metal-installer/<schematic-id>:<talos-version>
 provisioning:
   diskSelector:
     match: disk.serial == "S4ABC123"
@@ -111,7 +114,10 @@ provisioning:
 Use the unattended install status resource to monitor progress:
 
 ```bash
-$ talosctl --nodes <NODE> get unattendedinstallstatuses
+talosctl --nodes <NODE> get unattendedinstallstatuses
+```
+
+```text
 NODE         NAMESPACE   TYPE                       ID                   VERSION   PHASE
 172.20.0.5   runtime     UnattendedInstallStatus    unattended-install   1         installed
 ```

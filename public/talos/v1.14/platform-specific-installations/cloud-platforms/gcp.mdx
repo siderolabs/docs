@@ -3,7 +3,7 @@ title: "GCP"
 description: "Creating a cluster via the CLI on Google Cloud Platform."
 aliases:
   - ../../../cloud-platforms/gcp
-canonical: https://docs.siderolabs.com/talos/v1.14/platform-specific-installations/cloud-platforms/gcp
+canonical: https://docs.siderolabs.com/talos/v1.15/platform-specific-installations/cloud-platforms/gcp
 ---
 
 import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
@@ -18,7 +18,7 @@ In this guide, we will create an HA Kubernetes cluster in GCP with 1 worker node
 We will assume an existing [Cloud Storage bucket](https://cloud.google.com/storage/docs/creating-buckets), and some familiarity with Google Cloud.
 If you need more information on Google Cloud specifics, please see the [official Google documentation](https://cloud.google.com/docs/).
 
-[jq](https://stedolan.github.io/jq/) and [talosctl](../../getting-started/quickstart#talosctl) also needs to be installed
+[jq](https://stedolan.github.io/jq/) and [talosctl](../../getting-started/talosctl) also needs to be installed
 
 ## Manual setup
 
@@ -37,14 +37,14 @@ export REGION="us-central1"
 ### Create the image
 
 First, download the Google Cloud image from [Image Factory](https://factory.talos.dev/).
-These images are called `gcp-$ARCH.tar.gz`.
+These images are called `gcp-$ARCH.raw.tar.gz`.
 
 #### Upload the image
 
 Once you have downloaded the image, you can upload it to your storage bucket with:
 
 ```bash
-gsutil cp /path/to/gcp-amd64.tar.gz gs://$STORAGE_BUCKET
+gsutil cp /path/to/gcp-amd64.raw.tar.gz gs://$STORAGE_BUCKET
 ```
 
 #### Register the image
@@ -53,7 +53,7 @@ Now that the image is present in our bucket, we'll register it.
 
 ```bash
 gcloud compute images create talos \
- --source-uri=gs://$STORAGE_BUCKET/gcp-amd64.tar.gz \
+ --source-uri=gs://$STORAGE_BUCKET/gcp-amd64.raw.tar.gz \
  --guest-os-features=VIRTIO_SCSI_MULTIQUEUE
 ```
 
