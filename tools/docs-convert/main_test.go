@@ -183,3 +183,51 @@ Content here.`
 		t.Error("Single paragraph description content not found")
 	}
 }
+
+// TestNonASCIIPreserved checks that multi-byte UTF-8 characters pass through
+// unchanged, both in prose and in table cells. Building output with
+// string(line[i]) re-encodes each byte as a Latin-1 code point, so a table cell
+// (which goes through several such passes) turned "–" into "ÃÂÃÂ¢...".
+func TestNonASCIIPreserved(t *testing.T) {
+	tmpDir := t.TempDir()
+
+	srcFile := filepath.Join(tmpDir, "test.md")
+	srcContent := `---
+description: Prose with an en dash – and a <placeholder> – here.
+title: TestConfig
+---
+
+Body text with an en dash – and émigré <name> characters.
+
+| Field | Type | Description | Value(s) |
+|-------|------|-------------|----------|
+|` + "`vramMiB`" + ` |uint32 |Powers of two: 1–512 MiB, see <a href="#foo">[]bar</a> – ok.<br>Next line. | |
+`
+	if err := os.WriteFile(srcFile, []byte(srcContent), 0644); err != nil {
+		t.Fatalf("Failed to write test file: %v", err)
+	}
+
+	dstFile := filepath.Join(tmpDir, "test.mdx")
+	if err := convertFile(srcFile, dstFile); err != nil {
+		t.Fatalf("convertFile failed: %v", err)
+	}
+
+	out, err := os.ReadFile(dstFile)
+	if err != nil {
+		t.Fatalf("Failed to read output: %v", err)
+	}
+	result := string(out)
+
+	for _, want := range []string{
+		"Body text with an en dash – and émigré",
+		"Powers of two: 1–512 MiB",
+		"</a> – ok.",
+	} {
+		if !strings.Contains(result, want) {
+			t.Errorf("output is missing %q:\n%s", want, result)
+		}
+	}
+	if strings.Contains(result, "Ã") || strings.Contains(result, "Â") {
+		t.Errorf("output contains mis-encoded characters:\n%s", result)
+	}
+}

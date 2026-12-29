@@ -2,12 +2,12 @@
 title: Configuration document map
 description: Which configuration document replaces each v1alpha1 field, release by release.
 mode: "wide"
-canonical: https://docs.siderolabs.com/talos/v1.14/reference/configuration/document-map
+canonical: https://docs.siderolabs.com/talos/v1.15/reference/configuration/document-map
 ---
 
 import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
 import { ConfigEvolution } from "/snippets/config-evolution.jsx"
-import { CONFIG_EVOLUTION } from "/snippets/config-evolution-data-v1.14.jsx"
+import { CONFIG_EVOLUTION } from "/snippets/config-evolution-data-v1.15.jsx"
 
 <VersionWarningBanner />
 
@@ -17,11 +17,11 @@ import { CONFIG_EVOLUTION } from "/snippets/config-evolution-data-v1.14.jsx"
 
 | Marker | Meaning |
 | --- | --- |
-| Green | Still configured in `v1alpha1`. No document replaces it as of v1.14. |
+| Green | Still configured in `v1alpha1`. No document replaces it as of v1.15. |
 | Red, struck through | Moved out. A document replaces it and is where the setting now belongs. |
 | Amber | Moved out along with its parent block, which a document replaces as a whole. |
 | Grey | Removed. Deprecated with no replacement document. |
-| Violet | New in v1.14 — new documents, and fields that moved out in this release. |
+| Violet | New in v1.15 — new documents, and fields that moved out in this release. |
 
 A field only turns red once its replacement has actually shipped in a release.
 Before v1.14, `.machine.kubelet` was green, because `KubeletConfig` did not arrive until v1.14 and `v1alpha1` genuinely was the only way to configure the kubelet.
@@ -40,7 +40,7 @@ The same data as the map above, in a form you can search, link to and copy.
 
 ### Top-level `v1alpha1` fields
 
-Where each top-level field of the `v1alpha1` document is configured as of v1.14.
+Where each top-level field of the `v1alpha1` document is configured as of v1.15.
 
 | Field | Status | Configure with |
 | --- | --- | --- |
@@ -66,7 +66,7 @@ Where each top-level field of the `v1alpha1` document is configured as of v1.14.
 | `.machine.udev` | Moved out | [`UdevRulesConfig`](./runtime/udevrulesconfig) |
 | `.machine.logging` | Still `v1alpha1` | `v1alpha1` |
 | `.machine.kernel` | Moved out | [`KernelModuleConfig`](./runtime/kernelmoduleconfig) |
-| `.machine.seccompProfiles` | Still `v1alpha1` | `v1alpha1` |
+| `.machine.seccompProfiles` | Moved out | [`SeccompProfileConfig`](./cri/seccompprofileconfig) |
 | `.machine.baseRuntimeSpecOverrides` | Moved out | [`CRIBaseRuntimeSpecConfig`](./cri/cribaseruntimespecconfig) |
 | `.machine.nodeLabels` | Moved out | [`KubeNodeConfig`](./kubernetes/kubenodeconfig) |
 | `.machine.nodeAnnotations` | Moved out | [`KubeNodeConfig`](./kubernetes/kubenodeconfig) |
@@ -88,7 +88,7 @@ Where each top-level field of the `v1alpha1` document is configured as of v1.14.
 | `.cluster.proxy` | Moved out | [`KubeProxyConfig`](./kubernetes/kubeproxyconfig) |
 | `.cluster.scheduler` | Moved out | [`KubeSchedulerConfig`](./kubernetes/kubeschedulerconfig) |
 | `.cluster.discovery` | Moved out | [`DiscoveryServiceConfig`](./cluster/discoveryserviceconfig) |
-| `.cluster.etcd` | Still `v1alpha1` | `v1alpha1` |
+| `.cluster.etcd` | Moved out | [`EtcdCAConfig`](./etcd/etcdcaconfig), [`EtcdMemberConfig`](./etcd/etcdmemberconfig) |
 | `.cluster.coreDNS` | Moved out | [`KubeCoreDNSConfig`](./kubernetes/kubecorednsconfig) |
 | `.cluster.externalCloudProvider` | Still `v1alpha1` | `v1alpha1` |
 | `.cluster.extraManifests` | Moved out | [`KubeExternalManifestConfig`](./kubernetes/kubeexternalmanifestconfig) |
@@ -100,7 +100,7 @@ Where each top-level field of the `v1alpha1` document is configured as of v1.14.
 
 ### Config documents by release
 
-Every configuration document available in v1.14, listed under the release that introduced it.
+Every configuration document available in v1.15, listed under the release that introduced it.
 
 #### Talos 1.8 and earlier
 
@@ -232,6 +232,30 @@ Every configuration document available in v1.14, listed under the release that i
 | [`DiscoveryIdentityConfig`](./cluster/discoveryidentityconfig) | Cluster and discovery | `.cluster.id`, `.cluster.secret` |
 | [`DiscoveryServiceConfig`](./cluster/discoveryserviceconfig) | Cluster and discovery | `.cluster.discovery`, `.cluster.discovery.enabled`, `.cluster.discovery.registries`, `.cluster.discovery.registries.kubernetes`, `.cluster.discovery.registries.service` |
 | [`ContainerConfig`](./container/containerconfig) | Containers | *new capability* |
+
+#### Talos 1.15
+
+17 documents.
+
+| Document | Area | Replaces |
+| --- | --- | --- |
+| [`MacVLANConfig`](./network/macvlanconfig) | Networking | *new capability* |
+| [`NetworkLinkIngressConfig`](./network/networklinkingressconfig) | Networking | *new capability* |
+| [`VXLANConfig`](./network/vxlanconfig) | Networking | *new capability* |
+| [`KubeAuthenticationWebhookConfig`](./kubernetes/kubeauthenticationwebhookconfig) | Kubernetes | *new capability* |
+| [`DiskSMARTConfig`](./block/disksmartconfig) | Block and volumes | *new capability* |
+| [`InlineDataVolumeConfig`](./block/inlinedatavolumeconfig) | Block and volumes | *new capability* |
+| [`StoragePoolConfig`](./storage/storagepoolconfig) | Storage (LVM/RAID) | *new capability* |
+| [`SeccompProfileConfig`](./cri/seccompprofileconfig) | CRI and registries | `.machine.seccompProfiles` |
+| [`CPUPartitionConfig`](./runtime/cpupartitionconfig) | Runtime and OS | *new capability* |
+| [`WorkloadResourceConfig`](./runtime/workloadresourceconfig) | Runtime and OS | *new capability* |
+| [`EtcdCAConfig`](./etcd/etcdcaconfig) | etcd | `.cluster.etcd` |
+| [`EtcdMemberConfig`](./etcd/etcdmemberconfig) | etcd | `.cluster.etcd` |
+| [`StaticEndpointsConfig`](./cluster/staticendpointsconfig) | Cluster and discovery | *new capability* |
+| [`CPUScalingConfig`](./hardware/cpuscalingconfig) | Hardware | *new capability* |
+| [`ContentLibraryConfig`](./hypervisor/contentlibraryconfig) | Hypervisor and VM images | *new capability* |
+| [`VirtualMachineConfig`](./hypervisor/virtualmachineconfig) | Hypervisor and VM images | *new capability* |
+| [`VirtualMachineProfileConfig`](./hypervisor/virtualmachineprofileconfig) | Hypervisor and VM images | *new capability* |
 
 <Note>
   Talos 1.9 introduced no new configuration documents.

@@ -1,7 +1,7 @@
 ---
 title: "Enterprise Image Factory"
 description: "How Enterprise Image Factory differs from the public Image Factory."
-canonical: https://docs.siderolabs.com/talos/v1.14/learn-more/enterprise-image-factory
+canonical: https://docs.siderolabs.com/talos/v1.15/learn-more/enterprise-image-factory
 ---
 
 Enterprise Image Factory is Sidero's authenticated image delivery service for Talos Enterprise Linux, hosted at `factory.siderolabs.com`.
@@ -40,9 +40,11 @@ The SBOM, VEX, and vulnerability scan reports can all be downloaded from the sam
 
 ### FIPS
 
-Every build served from Enterprise Image Factory is FIPS-enabled by default for Talos 1.13 and later. FIPS-enabled builds use the Go Cryptographic Module, validated under FIPS 140-3 ([CMVP certificate #5247](https://csrc.nist.gov/projects/cryptographic-module-validation-program/certificate/5247)), in non-strict mode: WireGuard and other non-FIPS-validated cryptography continue to work normally alongside it.
+Every build served from Enterprise Image Factory is FIPS-enabled by default for Talos 1.13 and later. Talos's own services, including the Talos API and the certificates Talos issues, use the Go Cryptographic Module in FIPS 140-3 mode. The mode is non-strict: WireGuard and other algorithms outside FIPS 140-3 continue to work normally alongside it. FIPS mode applies to Talos's own components. It does not extend to the Linux kernel's cryptography, containerd, or the Kubernetes and etcd components, which are built upstream.
 
-FIPS-enabled builds require no separate opt-in or gating step — any build pulled from Enterprise Image Factory has this property. The FIPS 140-3 validation attaches to the Go Cryptographic Module, not to Talos Linux as a whole. This is a compliance attribute rather than a stronger security posture, since FIPS (NIST/CMVP) is a US-specific certification scheme.
+FIPS-enabled builds require no separate opt-in or gating step. Any build pulled from Enterprise Image Factory has this property.
+
+FIPS 140-3 validation applies to a specific, frozen version of a cryptographic module, never to an operating system. Enterprise builds use the version of the Go Cryptographic Module that ships with the Go toolchain Talos is built with, and that version is not covered by a CMVP certificate. FIPS is a compliance attribute rather than a stronger security posture, since FIPS (NIST/CMVP) is a US-specific scheme.
 
 Enterprise Image Factory is the delivery channel for FIPS-enabled builds, and every build it serves is FIPS-enabled. Customers who want the other Talos Enterprise Linux features (SBOM, VEX, build attestation) get FIPS-enabled builds as part of that, whether or not FIPS itself is a requirement for them.
 

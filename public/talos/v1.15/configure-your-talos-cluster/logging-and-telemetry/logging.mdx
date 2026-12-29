@@ -3,7 +3,7 @@ title: "Logging"
 description: "Dealing with Talos Linux logs."
 aliases:
   - ../../guides/logging
-canonical: https://docs.siderolabs.com/talos/v1.14/configure-your-talos-cluster/logging-and-telemetry/logging
+canonical: https://docs.siderolabs.com/talos/v1.15/configure-your-talos-cluster/logging-and-telemetry/logging
 ---
 
 import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
@@ -156,6 +156,24 @@ Sample message:
 ```
 
 > `KmsgLogConfig` is applied to a running node, while a change of the kernel command line only takes effect on the next boot with the updated boot asset.
+
+Every kernel log message can be enhanced with additional fields by using the `extraTags` field of the `KmsgLogConfig` document:
+
+```yaml
+apiVersion: v1alpha1
+kind: KmsgLogConfig
+name: remote-log
+url: tcp://host:5044/
+extraTags:
+  cluster: staging-west
+  node: worker-1
+```
+
+The specified `extraTags` are added as top-level fields to every message sent to that destination.
+Tags are scoped to the document they are configured in, so define a separate `KmsgLogConfig` document for each destination to send different tags to different endpoints.
+If the same endpoint is configured more than once (for example, both with the `talos.logging.kernel` kernel argument and in a `KmsgLogConfig` document), Talos sends the messages once, with the tags of all those definitions merged.
+
+The keys `facility`, `seq`, `clock`, `priority`, `msg`, `talos-time`, and `talos-level` are reserved for the fields Talos sets itself, and a document using any of them as an `extraTags` key is rejected.
 
 ### Receive logs
 

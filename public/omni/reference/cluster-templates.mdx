@@ -106,9 +106,10 @@ annotations:
   my-annotation: my-value
 locked: false
 kubernetes:
-  version: v1.26.1
+  version: v1.37.4
 talos:
-  version: v1.3.3
+  version: v1.14.8
+  configContract: v1.14
 features:
   enableWorkloadProxy: true
   diskEncryption: true
@@ -130,11 +131,12 @@ kernelArgs:
 | `name`                                  | string                   | Cluster name: only letters, digits and `-` and `_` are allowed.<br/>The cluster name is used as a key by all other documents, so if the cluster name changes, Omni creates a new cluster.                                   |
 | `labels`                                | map[string]string        | Labels to be applied to the cluster.                                                                                                                                                                                        |
 | `annotations`                           | map[string]string        | Annotations to be applied to the cluster.                                                                                                                                                                                   |
-| `locked`                                | boolean                  | Locks the cluster when set to `true`. Omni does not apply configuration updates, upgrades, or downgrades to a locked cluster.<br/>Syncing a template without `locked: true` unlocks the cluster, including a cluster locked in the UI or with `omnictl cluster lock`. A template with `locked: true` cannot create the cluster or change its machine sets.<br/>Defaults to `false`. |
+| `locked`                                | boolean                  | Locks the cluster when set to `true`. Omni does not apply configuration updates, upgrades, or downgrades to a locked cluster.<br/>Syncing a template without `locked: true` unlocks the cluster, including a cluster locked in the UI or with `omnictl cluster lock`. A template with `locked: true` cannot create or change the cluster, its machine sets, or its machine set nodes.<br/>Defaults to `false`. |
 | `kubernetes.version`                    | string                   | Kubernetes version to use, `vA.B.C`.                                                                                                                                                                                        |
 | `kubernetes.manifests`                  | array[Manifest]          | List of Kubernetes manifests to deploy and sync to the cluster. Each entry is applied independently. See [Sync Kubernetes Manifests](../cluster-management/sync-kubernetes-manifests).                                                                                         |
 | `kubernetes.healthchecks`               | array[Healthcheck]       | List of advanced healthchecks that gate Talos Linux upgrades. See [Gate Talos Upgrades with Healthchecks](../cluster-management/gate-talos-upgrades-with-healthchecks).                                                                                                      |
 | `talos.version`                         | string                   | Talos version to use, `vA.B.C`.                                                                                                                                                                                             |
+| `talos.configContract`                  | string                   | Talos config contract to generate the machine configs with, a Talos minor version `vA.B`, such as `v1.14`. It cannot be newer than the minor version of `talos.version`, or older than the contract the cluster was created with.<br/>Syncing a template without the field returns the cluster to the contract it was created with, including a contract set in the UI. `omnictl cluster template export` writes the field when the cluster has a contract set. See [Manage the Talos Config Contract](../cluster-management/manage-the-talos-config-contract).<br/>Requires Omni v1.15.0 or later. |
 | `features.enableWorkloadProxy`          | boolean                  | Whether to enable the workload proxy feature.<br/>Defaults to `false`.                                                                                                                                                      |
 | `features.useEmbeddedDiscoveryService`  | boolean                  | Whether to use the embedded discovery service that runs inside the Omni instance instead of the public one (`discovery.talos.dev`).<br/>Defaults to `false`. It is only valid if the Omni instance has the feature enabled. |
 | `features.diskEncryption`               | boolean                  | Whether to enable disk encryption.<br/>Defaults to `false`.                                                                                                                                                                 |

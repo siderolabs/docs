@@ -262,7 +262,7 @@ func escapeAngleBracketPlaceholders(line string) string {
 		// Track backtick state
 		if line[i] == '`' {
 			inBackticks = !inBackticks
-			result += string(line[i])
+			result += line[i:i+1]
 			i++
 			continue
 		}
@@ -359,7 +359,7 @@ func escapeAngleBracketPlaceholders(line string) string {
 				}
 			}
 		}
-		result += string(line[i])
+		result += line[i:i+1]
 		i++
 	}
 	return result
@@ -485,7 +485,7 @@ func parseTableRow(lines []string, startIdx int) ([]string, int) {
 			continue
 		}
 
-		currentCell += string(content[i])
+		currentCell += content[i:i+1]
 		i++
 	}
 
@@ -550,7 +550,7 @@ func wrapTechnicalPatternsInBackticks(content string) string {
 	for i < len(content) {
 		// Skip if already in backticks
 		if i > 0 && content[i-1] == '`' {
-			result += string(content[i])
+			result += content[i:i+1]
 			i++
 			continue
 		}
@@ -604,7 +604,7 @@ func wrapTechnicalPatternsInBackticks(content string) string {
 			}
 		}
 
-		result += string(content[i])
+		result += content[i:i+1]
 		i++
 	}
 
@@ -660,7 +660,7 @@ func cleanLinkText(line string) string {
 				}
 			}
 		}
-		result += string(line[i])
+		result += line[i:i+1]
 		i++
 	}
 	return result
