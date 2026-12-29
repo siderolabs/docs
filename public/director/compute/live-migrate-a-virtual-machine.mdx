@@ -15,7 +15,7 @@ This page shows how to live-migrate a single VM from the Talos Director console.
 
 Ensure you have the following:
 
-- A role that grants the **VMs - Migrate** permission (`vms:migrate`). The built-in **Administrator**, **Operator**, **VM Admin**, **Project administrator**, and **Project member** roles grant it.
+- A role that grants the **VMs - migrate** permission (`vms:migrate`). The built-in **Administrator**, **Operator**, **VM Admin**, **Project administrator**, and **Project member** roles grant it.
 - A VM that is running. A VM that is still starting can't be migrated until it's running.
 - A destination host that can run the VM:
   - Its CPU supports the VM's CPU profile. A VM whose profile is marked **Not live-migratable (pinned to host CPU)** can't live-migrate at all.
@@ -28,8 +28,10 @@ Talos Director also refuses a live migration in the following cases. When it doe
 
 - The destination host breaks a mandatory affinity rule of the VM.
 - The VM is replicated. When it can't move live onto the host that holds its replica, the dialog points to a switchover instead. Moving it to any other host needs a full resync of the replica, which you confirm in the dialog. A VM that replicates to another Talos Director instance needs its replication stopped first.
-- The VM has snapshots, and the destination host doesn't share its storage.
-- Another migration of the VM is already running or queued.
+- The VM has snapshots, and the move has to copy its disks. On shared storage, a VM with snapshots can move only when both hosts' agents can carry the snapshots over. ZFS snapshots work differently: when the move can't carry them, you confirm in the dialog that they'll be dropped.
+- The VM's disks are on a single-host iSCSI pool, and the destination host is in the same cluster. The destination host doesn't have the pool mounted.
+- The VM has an ISO attached that the destination host can't reach. Eject it first.
+- Another migration of the VM is already running or queued, or its disks are moving to another storage pool.
 
 <Note>
 A VM that passes PCI devices through can't live-migrate, because a live migration can't carry the devices. For such a VM, the dialog switches to cold migration. The VM is shut down for the whole move, and its PCI devices stay on the source host, so the VM runs on the destination without them. You confirm this in the **Review and confirm** section before the migration starts.
@@ -41,28 +43,28 @@ Open the **Migrate VM** dialog from the VM's detail screen, then choose where th
 
 To choose the destination:
 
-1. Navigate to **Compute** > **Virtual Machines** > **All VMs** and select the VM's name.
+1. Navigate to **Compute** > **Virtual machines** > **All VMs** and select the VM's name.
 2. Select **Actions** at the top right of the VM's detail screen, and then select **Migrate VM**.
-3. Leave **Migration Type** set to **Live Migration (Zero Downtime)**.
+3. Leave **Migration type** set to **Live (VM keeps running)**.
 
-   If the VM isn't powered on, the dialog asks you to use cold migration instead.
+   For a VM that's powered off, use **Cold (VM is off during the move)** instead. Don't select it for a VM that has to stay up: a cold migration that copies disks shuts a running VM down for the whole copy.
 
-4. Optionally, select a **Target Cluster**. The default, **All Clusters (show all hosts)**, lists hosts from every cluster and marks the VM's own cluster **(Current)**. Select a cluster to list only its hosts and to let the Resource Scheduler pick the host.
+4. Optionally, select a **Target cluster**. The default, **All clusters (show all hosts)**, lists hosts from every cluster and marks the VM's own cluster **(Current)**. Select a cluster to list only its hosts and to let the Resource Scheduler pick the host.
 5. Choose the destination host in one of the following ways:
 
    <Tabs>
      <Tab title="Let the Resource Scheduler choose">
-       The Resource Scheduler picks a host in the selected cluster based on its CPU and memory availability. It's part of Talos Director Plus, and it's available only after you select a **Target Cluster**.
+       The Resource Scheduler picks a host in the selected cluster based on its CPU and memory availability. It's part of Talos Director Plus, and it's available only after you select a **Target cluster**.
 
        To let the Resource Scheduler choose the host:
 
        1. Select **Use Resource Scheduler for automatic host selection**.
-       2. Check the host shown under **Resource Scheduler Recommendation**.
+       2. Check the host shown under **Resource Scheduler recommendation**.
 
        If placement fails, clear the checkbox and choose a host yourself.
      </Tab>
      <Tab title="Choose a host yourself">
-       To choose the host yourself, select it from **Target Host**.
+       To choose the host yourself, select it from **Target host**.
 
        Each host in the list shows its cluster and its current CPU and memory usage. The list marks the host the Resource Scheduler recommends with **(RS recommended)**, and leaves out hosts that are disconnected or in maintenance. If no host qualifies, the dialog shows **No eligible destination hosts**. If Talos Director can't move the VM to the selected host, the dialog shows the reason.
      </Tab>
@@ -70,11 +72,12 @@ To choose the destination:
 
 6. If the dialog shows a **Disk copy** notice, the destination host doesn't share the VM's storage, so Talos Director copies the VM's disks to it. Optionally, set where the disks go.
 
-   How the disks move depends on the source and destination pools, and the **Review and confirm** section shows it under **Transport**. With **Live disk mirror**, the VM keeps running while its disks copy. Some transports can't keep it running. For example, **Staged through the backup target** keeps the VM off until the restore finishes. In that case, the **Review and confirm** section says that the VM is shut down for the copy.
+   How the disks move depends on the source and destination pools, and the **Review and confirm** section shows it under **Transport**. With **Live disk mirror**, the VM keeps running while its disks copy. Transports that need the VM off, such as **Staged through the backup target**, are used only for a cold migration. If Talos Director can't copy the disks while the VM runs, it refuses the live migration and the dialog shows the reason.
 
    Set the following fields:
 
-   - **Destination Storage Pool**: The storage pool on the destination host that receives the VM's disks. **Automatic (recommended)** picks a pool of the same type and format with the most free space after the copy.
+   - **Destination storage pool**: The storage pool on the destination host that receives the VM's disks. **Automatic (recommended)** prefers a pool of the same type, and then the one with the most free space after the copy. The dialog shows the pool it picked.
+   - **Disk placement**: The storage pool for each disk. Leave a disk on **Same as VM** to keep it with the others, or select another pool for it. Not every move can split the disks. When one can't, the dialog shows the reason.
    - **Bandwidth limit (MiB/s)**: Caps the rate of the disk copy. Leave it empty to use the site default, or enter `0` for no limit.
 
 ## Step 2: Review and start the migration
@@ -91,20 +94,31 @@ The **Review and confirm** section shows the following:
 
 Some migrations also list items under **Confirm each of these to start:**. For example, a migration might drop the VM's ZFS snapshots, or make a replicated VM send its replica again in full. Select each item to confirm it.
 
-Select **Start Live Migration**. The button stays unavailable until you choose a destination host and confirm every item.
+Select **Start live migration**. The button stays unavailable until you choose a destination host and confirm every item.
 
 ## Step 3: Follow the migration
 
-After the migration starts, the VM's detail screen opens a progress window that shows the migration's state.
+After the migration starts, the VM's detail screen opens a progress window that shows the migration's state. Select **Run in background** to close the window without stopping the migration.
 
 To follow the migration from the **Migrations** screen:
 
 1. Navigate to **Compute** > **Migrations**.
 
-   The **Migration Operations** table lists every migration with its type (**VM** for a move between hosts, or **Storage** for a move between storage pools), VM, source and destination hosts, status, progress, initiator, start time, and duration.
+   The table lists every migration with its type (**VM** for a move between hosts, or **Storage** for a move between storage pools), VM, source, destination, status, progress, initiator, start time, and duration.
 
-2. Select **Details** for the migration.
+2. Select the migration's row.
 
-   The details open in a window that shows the migration's status, its source and destination hosts and storage pools, the **Disk Transfer Progress** with an estimated time left, the timestamps, the VM's details, and an **Event Log** of each state change.
+   The details open in a window that shows the migration's status, its source and destination hosts and storage pools, the **Disk transfer progress** with an estimated time left, the timestamps, the VM's details, and an **Event log** of each state change.
 
-To stop a migration that's still running, select the cancel icon (an octagon with an X) next to its **Details** button, or select **Cancel Migration** in its details window. Then select **Yes, Cancel Migration** to confirm. Cancelling stops the disk copy, removes partial files on the destination, and resumes the VM on the source host if it was paused. The VM stays on the source host.
+When the migration completes, the VM runs on the destination host. If the migration copied the disks, Talos Director then removes the original disks from the source pool, unless they become the replica of a replicated VM. If the migration fails, check the **Event log** for the reason, and check the VM's host and power state before you try again.
+
+## Cancel a migration
+
+To cancel a migration that's still running:
+
+1. Select the cancel icon (an octagon with an X) in the migration's row, or select **Cancel migration** in its details window.
+2. Select **Yes, cancel migration** to confirm.
+
+The VM stays on the source host. If the VM has already switched to the destination host when you cancel, the migration completes there instead.
+
+Cancelling a migration that copies disks can leave partial copies of them in the destination pool, even though the dialog says it cleans them up. Before you remove any leftover files, confirm that the VM is running on the source host and that its disks aren't in the destination pool. A migration between hosts that share storage copies no disks, so it leaves nothing to remove.
