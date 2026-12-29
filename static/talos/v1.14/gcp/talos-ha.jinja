@@ -16,8 +16,8 @@ resources:
       args:
         - -m
         - cp
-        - gcp-amd64.tar.gz
-        - gs://$(ref.{{ env["deployment"] }}-talos-assets.name)/gcp-amd64.tar.gz
+        - gcp-amd64.raw.tar.gz
+        - gs://$(ref.{{ env["deployment"] }}-talos-assets.name)/gcp-amd64.raw.tar.gz
     timeout: 120s
 - type: compute.v1.image
   name: {{ env["deployment"] }}-talos-image
@@ -26,7 +26,7 @@ resources:
     - create-talos-artifact
   properties:
     rawDisk:
-      source: https://storage.cloud.google.com/$(ref.{{ env["deployment"] }}-talos-assets.name)/gcp-amd64.tar.gz
+      source: https://storage.cloud.google.com/$(ref.{{ env["deployment"] }}-talos-assets.name)/gcp-amd64.raw.tar.gz
     sourceType: RAW
     description: Talos image
     family: talos
@@ -199,7 +199,7 @@ resources:
           talosctl gen config \
             {{ env["deployment"] }} \
             https://$(ref.{{ env["deployment"] }}-talos-lb-ip.address):443 \
-            {% if properties["externalCloudProvider"] %} --config-patch '[{"op": "add", "path": "/cluster/externalCloudProvider", "value": {"enabled": true}}]' \{% endif %}
+            {% if properties["externalCloudProvider"] %} --config-patch '{"cluster": {"externalCloudProvider": {"enabled": true}}}' \{% endif %}
             --output-dir generated/ && \
 {% for index in range(properties["controlPlaneNodeCount"]) %}
           echo "applying config for {{ env["deployment"] }}-talos-controlplane-{{ index }}" && \
@@ -276,7 +276,9 @@ resources:
 outputs:
 - name: bucketName
   value: $(ref.{{ env["deployment"] }}-talos-assets.name)
+{% if properties["externalCloudProvider"] %}
 - name: serviceAccount
   value: $(ref.{{ env["deployment"] }}-ccm-sa.email)
+{% endif %}
 - name: project
   value: {{ env["project"] }}
