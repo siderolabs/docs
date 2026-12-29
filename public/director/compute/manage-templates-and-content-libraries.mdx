@@ -24,69 +24,69 @@ Every template is stored in a content library. This section covers how to create
 
 ### Create a content library
 
-The **Create Content Library** wizard sets the content library's name and where it stores its templates.
+The **Create content library** wizard sets the content library's name and where it stores its templates.
 
 To create a content library:
 
-1. On the **Templates** screen, open the **Libraries** tab and select **New Library**.
-2. In the **Basic Information** step, complete the following fields, and then select **Next**:
-   - **Library Name**: Required. The name of the content library, at least 3 characters long.
+1. On the **Templates** screen, open the **Libraries** tab and select **Create library**.
+2. In the **Basic information** step, complete the following fields, and then select **Next**:
+   - **Library name**: Required. The name of the content library, at least 3 characters long.
    - **Description**: A description of the content library.
-   - **Backing Storage**: Required. **S3-compatible object storage**, **NFS export**, **SMB / CIFS share**, or **Local directory (per-host)**. You can't change it after the content library is created.
-3. In the **Storage Configuration** step, complete the fields for your backing storage, and then select **Next**. Select the tab for your backing:
+   - **Backing storage**: Required. **S3-compatible object storage**, **NFS export**, **SMB / CIFS share**, or **Local directory (per-host)**. You can't change it after the content library is created.
+3. In the **Storage configuration** step, complete the fields for your backing storage, and then select **Next**. Select the tab for your backing:
 
    <Tabs>
      <Tab title="S3-compatible object storage">
        S3-compatible storage includes AWS S3, NetApp StorageGRID, MinIO, and Ceph. Talos Director reaches it from its control plane.
 
-       To use the appliance's built-in object store, enter `http://<appliance address>:9000` as the **S3 Endpoint URL** and `content-library` as the **Bucket Name**, turn off **Use SSL/TLS (HTTPS)**, and use the `objectstoreAccessKey` and `objectstoreSecretKey` values from `/var/mnt/director/secrets/secrets.yaml` on the appliance. That store uses plain HTTP, and the Talos Director backup doesn't include it.
+       To use the appliance's built-in object store, enter `http://<appliance address>:9000` as the **S3 endpoint URL** and `content-library` as the **Bucket name**, turn off **Use SSL/TLS (HTTPS)**, and use the `objectstoreAccessKey` and `objectstoreSecretKey` values from `/var/mnt/director/secrets/secrets.yaml` on the appliance. That store uses plain HTTP, and the Talos Director backup doesn't include it.
 
        Complete the following fields:
 
-       - **S3 Endpoint URL**: Required. The full URL of the endpoint, including `http://` or `https://`.
-       - **Bucket Name**: Required. The bucket that stores the templates.
+       - **S3 endpoint URL**: Required. The full URL of the endpoint, including `http://` or `https://`.
+       - **Bucket name**: Required. The bucket that stores the templates.
        - **Region**: The bucket's region for AWS S3, for example `us-west-2`. Leave it empty for other S3-compatible storage.
-       - **Bucket Path / Prefix**: Optional. A path inside the bucket. Use it to share one bucket between content libraries.
-       - **Access Key**: Required. The S3 access key ID.
-       - **Secret Key**: Required. The S3 secret access key. Talos Director encrypts it at rest.
+       - **Bucket path / prefix**: Optional. A path inside the bucket. Use it to share one bucket between content libraries.
+       - **Access key**: Required. The S3 access key ID.
+       - **Secret key**: Required. The S3 secret access key. Talos Director encrypts it at rest.
        - **Use SSL/TLS (HTTPS)**: On by default. Turn it off if the endpoint doesn't use HTTPS.
-       - **Skip SSL Certificate Verification**: Off by default. Turn it on if the endpoint uses a self-signed certificate.
+       - **Skip SSL certificate verification**: Off by default. Turn it on if the endpoint uses a self-signed certificate.
 
-       To check the settings before you continue, select **Test S3 Connection**.
+       Then select **Test S3 connection**. **Next** becomes available once the test succeeds.
      </Tab>
      <Tab title="NFS export">
        Talos Director mounts the export on a host and stores templates as files beneath it. It checks the mount when you create the content library.
 
        Complete the following fields:
 
-       - **NFS Server**: Required. The NFS server, for example `nas01.example.com`.
-       - **Export Path**: Required. The exported path, for example `/exports/templates`.
+       - **NFS server**: Required. The NFS server, for example `nas01.example.com`.
+       - **Export path**: Required. The exported path, for example `/exports/templates`.
        - **Subdirectory**: Optional. A directory inside the export to use as the library root. It must already exist on the export, because Talos Director mounts it directly and doesn't create it.
-       - **Mount Options**: Optional. NFS mount options, for example `nfsvers=4.1,hard`. Leave it empty to use the defaults.
+       - **Mount options**: Optional. NFS mount options, for example `nfsvers=4.1,hard`. Leave it empty to use the defaults.
      </Tab>
      <Tab title="SMB / CIFS share">
        Talos Director mounts the share on a host as `//server/share` and stores templates as files beneath it. It checks the mount when you create the content library.
 
        Complete the following fields:
 
-       - **SMB Server**: Required. The file server, for example `fileserver.example.com`.
+       - **SMB server**: Required. The file server, for example `fileserver.example.com`.
        - **Share**: Required. The share name.
        - **Subdirectory**: Optional. A directory inside the share to use as the library root. It must already exist on the share, because Talos Director mounts it directly and doesn't create it.
        - **Username**: Optional. The account to mount the share with.
        - **Domain**: Optional. The account's domain, for example `WORKGROUP`.
        - **Password**: Optional. Leave it empty for a guest share. Talos Director encrypts it at rest and never returns it through the API.
-       - **Mount Options**: Optional. SMB mount options, for example `vers=3.1.1,hard`. Leave it empty to use the defaults.
+       - **Mount options**: Optional. SMB mount options, for example `vers=3.1.1,hard`. Leave it empty to use the defaults.
      </Tab>
      <Tab title="Local directory (per-host)">
        Talos Director stores the content library in a directory on every host in the cluster, and creates the directory if it doesn't exist.
 
        Complete the following field:
 
-       - **Directory Path**: Required. Under **Storage pool directory**, choose the directory of an active storage pool, such as `/var/lib/libvirt/images/`, and then enter the name of the directory to create in it, such as `templates`. The path must sit below a storage pool's directory.
+       - **Directory path**: Required. The field starts with the directory of an active storage pool, such as `/var/lib/libvirt/images/`. If there are several, choose one. Then enter the name of the directory to create in it, such as `templates`.
      </Tab>
    </Tabs>
 
-4. In the **Review Configuration** step, check the summary, and then select **Create Library**.
+4. In the **Review configuration** step, check the summary, and then select **Create library**.
 
 The new content library appears on the **Libraries** tab. To understand what each column shows, see [Library table columns](/director/compute/templates-and-content-libraries#library-table-columns).
 
@@ -100,11 +100,13 @@ Sharing works in two parts. The source instance publishes the content library, w
 
 On the source instance, publishing generates the subscription URL and authentication token that the destination instance needs.
 
+A content library that holds a template with several disks can't be published.
+
 To publish a content library:
 
-1. On the **Libraries** tab, select **⋮** in the content library's **Actions** column, and then select **Publish Library**.
+1. On the **Libraries** tab, select **⋮** in the content library's **Actions** column, and then select **Publish library**.
 2. Select **Publish**.
-3. Copy the subscription URL and authentication token.
+3. Copy the subscription URL and authentication token. The token is shown only once, so save it now.
 
 #### Step 2: Subscribe to the content library
 
@@ -112,28 +114,28 @@ On the destination instance, subscribing creates a subscribed content library th
 
 To subscribe to a content library:
 
-1. On the **Libraries** tab, select **Subscribe to Library**.
-2. Under **Subscription Details**, complete the following fields:
-   - **Local Library Name**: Required. The name of the content library on this instance.
-   - **Sync Policy**: When to sync templates. Defaults to **Scheduled**. Choose one of the following:
-     - **Immediate**: Syncs every template now and on every update.
-     - **On-Demand**: Downloads a template when a VM is deployed from it.
-     - **Scheduled**: Syncs at a fixed interval in hours, or on a cron schedule.
-   - **Sync Interval (hours)**: How often a scheduled content library syncs. Defaults to `24`.
+1. On the **Libraries** tab, select **Subscribe to library**.
+2. Under **Subscription details**, complete the following fields:
+   - **Local library name**: Required. The name of the content library on this instance.
+   - **Sync policy**: When to sync templates. Defaults to **Scheduled**. Choose one of the following:
+     - **Immediate**: Syncs every template once, right after you subscribe. Later changes sync only when you select **Sync now**.
+     - **On-demand**: Doesn't sync on its own. Templates appear after you select **Sync now**.
+     - **Scheduled**: Syncs soon after you subscribe, and then at a fixed interval in hours or on a cron schedule.
+   - **Sync interval (hours)**: How often a scheduled content library syncs. Defaults to `24`.
    - **Advanced schedule (cron expression)**: Optional. A cron expression to use instead of the interval.
    - **Description**: A description of the content library.
-3. Under **Remote Library Connection**, complete the following fields:
+3. Under **Remote library connection**, complete the following fields:
    - **Subscription URL**: Required. The URL from Step 1.
-   - **Authentication Token**: Required. The token from Step 1.
-   - **Bandwidth Limit (MB/s)**: Optional. The maximum download speed. `0` means unlimited.
-   - **Item Name Filter**: Optional. A glob pattern, for example `linux-*`. Only templates whose names match are synced. Leave it empty to sync every template.
-4. Under **Local S3 Storage**, enter where this instance stores the synced templates:
-   - **S3 Endpoint URL**: Required. The local S3-compatible storage endpoint.
-   - **Bucket Name**: Required. The local bucket.
-   - **Access Key**: Required. The local storage's access key ID.
-   - **Secret Key**: Required. The local storage's secret access key.
+   - **Authentication token**: Required. The token from Step 1.
+   - **Bandwidth limit (MB/s)**: Optional. The maximum download speed. `0` means unlimited.
+   - **Item name filter**: Optional. A glob pattern, for example `linux-*`. Only templates whose names match are synced. Leave it empty to sync every template.
+4. Under **Local S3 storage**, enter where this instance stores the synced templates:
+   - **S3 endpoint URL**: Required. The local S3-compatible storage endpoint.
+   - **Bucket name**: Required. The local bucket.
+   - **Access key**: Required. The local storage's access key ID.
+   - **Secret key**: Required. The local storage's secret access key.
    - **Use SSL/TLS (HTTPS)**: On by default.
-   - **Skip SSL Certificate Verification**: Off by default.
+   - **Skip SSL certificate verification**: Off by default.
 5. Select **Subscribe**.
 
 The subscribed content library appears on the **Libraries** tab with the kind **Subscribed**. To follow its syncs, open the [Activity tab](/director/compute/templates-and-content-libraries#activity-tab).
@@ -144,9 +146,9 @@ After you subscribe, manage the subscription from the **⋮** menu in the conten
 
 The menu has the following subscription items:
 
-- **Sync Now**: Syncs templates from the source library without waiting for the schedule.
-- **Edit Sync Schedule**: Changes the sync policy.
-- **Unsubscribe**: Stops syncing and removes the content library. Templates already synced are kept. To resume syncing, subscribe again.
+- **Sync now**: Syncs templates from the source library without waiting for the schedule.
+- **Edit sync schedule**: Changes the sync policy and schedule.
+- **Unsubscribe**: Stops syncing and removes the content library, so its templates no longer appear on the **Templates** screen. The images already synced stay in the library's storage. To resume syncing, subscribe again.
 
 ## Manage templates
 
@@ -168,12 +170,12 @@ Select the tab for your source:
     2. Under **Source**, select **File from this computer**.
     3. Complete the following fields:
        - **Library**: Required. The content library to add the template to.
-       - **Template Name**: Required. The template's name, for example `rocky-9-minimal`.
+       - **Template name**: Required. The template's name, for example `rocky-9-minimal`.
        - **Description**: A description that appears under the name in the template list.
-       - **OS Type**: **Linux** or **Windows**.
-       - **OS Version**: The operating system version, for example `Rocky Linux 9.3`.
+       - **OS type**: **Linux** or **Windows**.
+       - **OS version**: The operating system version, for example `Rocky Linux 9.3`.
        - **Version**: The template version. It is part of the image's storage path. Defaults to `1.0`.
-       - **Disk Format**: **Auto-detect from filename**, **RAW (.raw, .img)**, **RAW compressed (.raw.zst)**, **QCOW2 (.qcow2)**, or **ISO (.iso)**.
+       - **Disk format**: **Auto-detect from filename**, **RAW (.raw, .img)**, **RAW compressed (.raw.zst)**, **QCOW2 (.qcow2)**, or **ISO (.iso)**.
        - **File**: Required. The image to upload.
     4. Select **Upload**.
 
@@ -190,9 +192,9 @@ Select the tab for your source:
     2. Under **Source**, select **From URL**.
     3. Complete the following fields:
        - **Library**: Required. The content library to add the template to.
-       - **Template Name**: Required. The template's name, for example `rocky-9-minimal`.
+       - **Template name**: Required. The template's name, for example `rocky-9-minimal`.
        - **Description**: A description that appears under the name in the template list.
-       - **Disk Format**: **Auto-detect from filename**, **RAW (.raw, .img)**, **RAW compressed (.raw.zst)**, **QCOW2 (.qcow2)**, or **ISO (.iso)**.
+       - **Disk format**: **Auto-detect from filename**, **RAW (.raw, .img)**, **RAW compressed (.raw.zst)**, **QCOW2 (.qcow2)**, or **ISO (.iso)**.
        - **Image URL**: Required. The address of the image. Talos Director must be able to reach it.
        - **SHA-256 checksum**: Optional. When set, Talos Director verifies the download and removes it if the checksum doesn't match.
     4. Select **Add from URL**.
@@ -200,20 +202,24 @@ Select the tab for your source:
     The download runs in the background. To follow its progress, open **Transfers** in the top bar.
   </Tab>
   <Tab title="Create from a VM">
-    Creating a template from a VM copies the VM's disk into a content library. The VM itself isn't changed.
+    Creating a template from a VM copies every disk of the VM, except CD-ROMs, into a content library. The VM itself isn't changed.
+
+    <Note>
+    A template with more than one disk can't be deployed from the console. Use the API to deploy it. See [API and Automation](/director/overview/api-and-automation). It also can't be downloaded or given a new version, and its library can't be published. For a template to use in the console, start from a VM with one disk.
+    </Note>
 
     To create a template from a VM:
 
-    1. Navigate to **Compute** > **Virtual Machines** > **All VMs** and select the VM's name.
-    2. Shut down the VM, because a template can only be created from a stopped VM. Select **Actions** at the top right of the VM's detail screen, then **Shutdown (guest)**, and then select **Shutdown** to confirm. If the guest doesn't shut down, select **Actions** > **Force Off**.
-    3. Select **Actions** > **Create Template**.
+    1. Navigate to **Compute** > **Virtual machines** > **All VMs** and select the VM's name.
+    2. Shut down the VM, because a template can only be created from a stopped VM. Select **Actions** at the top right of the VM's detail screen, then **Shutdown (guest)**, and then select **Shutdown** to confirm. If the guest doesn't shut down, select **Actions** > **Force off**.
+    3. Select **Actions** > **Create template**.
     4. Complete the following fields:
-       - **Content Library**: Required. The content library to store the template in. It must be an S3-backed library, because templates created from a VM can be stored only in S3-compatible storage.
-       - **Template Name**: Required. Use lowercase letters and hyphens, for example `ubuntu-22-04-web-server`.
+       - **Content library**: Required. The content library to store the template in. It must be an S3-backed library, because templates created from a VM can be stored only in S3-compatible storage.
+       - **Template name**: Required. Use lowercase letters and hyphens, for example `ubuntu-22-04-web-server`.
        - **Description**: A description of the template.
        - **Version**: Required. The template version, for example `1.0` or `2.1.3`. Defaults to `1.0`.
-       - **Supports Cloud-Init**: Turn it on if the VM has cloud-init installed and configured.
-    5. Select **Create Template**.
+       - **Supports Cloud-Init**: Turn it on if the VM has cloud-init installed and configured. The **Cloud-Init user data** field then appears, for a default configuration to apply to VMs deployed from the template.
+    5. Select **Create template**.
   </Tab>
 </Tabs>
 
@@ -223,46 +229,31 @@ The new template appears on the **Templates** tab. To understand what each colum
 
 Each VM deployed from a template gets its own copy of the template's disk, so changes inside the VM don't affect the template or other VMs.
 
-**Deploy VM** works only for VM templates. A VM can't be cloned from an ISO image, so Talos Director refuses to deploy one. To install an operating system from an ISO in a content library, create the VM with the **Create Virtual Machine** form and select the ISO under **Select Template**. See [Create a Virtual Machine](/director/compute/create-a-virtual-machine).
+**Deploy VM** opens the **Create virtual machine** form with the template already selected. It works for an ISO image too: the new VM gets a blank disk and boots from the ISO, so you can install an operating system from it.
 
 To deploy a VM from a template:
 
-1. On the **Templates** tab, select **⋮** in the template's **Actions** column, and then select **Deploy VM**.
-2. Complete the following fields:
-   - **VM Name**: Required. The name of the new VM.
-   - **Cluster**: Required. The cluster to deploy the VM to.
-   - **Host**: Required. The host to run the VM on, from the selected cluster. When **Storage Pool** is a storage group, the host can be left empty, and the scheduler picks a host whose pool in the group has room.
-   - **Storage Pool**: Required. The pool for the VM's disk, from the selected cluster.
-   - **Network**: Required. The virtual network for the VM, from the selected cluster.
-   - **Network Adapter Type**: **VirtIO (Recommended)**, **Intel E1000**, **Intel E1000e**, or **Realtek RTL8139**.
-   - **CPU Cores**: The number of vCPUs. Defaults to the template's value.
-   - **Memory (GiB)**: The VM's memory. Defaults to the template's value.
-   - **Disk Size (GiB)**: Optional. Leave it at `0` to keep the template's disk size, or set a larger value to expand the disk.
-   - **Power on after creation**: On by default. Starts the VM once it is created.
-3. Optional: Turn on **Guest customization** to set the guest's identity, network, and SSH keys with cloud-init on Linux or cloudbase-init on Windows. The template's image must include cloud-init or cloudbase-init, or the settings are ignored. For example, Debian's `nocloud` images don't include cloud-init. Complete the following fields:
-   - **Start from a saved spec**: Optional. A saved guest customization spec to fill in the fields.
-   - **OS family**: **Auto-detect (from template / VM)**, **Linux (cloud-init)**, or **Windows (cloudbase-init)**. **Auto-detect** uses the template's guest OS.
-   - **Hostname**: The guest's hostname. Defaults to the VM name.
-   - **IP address**: A static address in CIDR notation, such as `192.168.1.50/24`, or an address and a prefix length. Leave it empty to use DHCP.
-   - **Gateway**: The default gateway.
-   - **DNS servers**: The DNS servers, separated by commas or new lines.
-   - **SSH authorized keys**: The public keys to add to the guest, one per line.
-   - **Advanced: extra cloud-config**: Linux only. Additional cloud-init configuration, merged into the seed.
-4. Select **Deploy VM**.
+1. On the **Templates** tab, select **⋮** in the template's **Actions** column, and then select **Deploy VM**. The **Create virtual machine** form opens with **Content library** and **Select template** filled in.
+2. Under **Basic configuration**, enter a **VM name**, and choose a **Target cluster**, a **Target host**, or both.
+3. Under **CPU & memory**, check the size. The form starts from the template's values when the template records them.
+4. Under **Storage**, choose a **Storage pool**. For a VM template, **Disk size (GiB)** can be larger than the template's disk, but not smaller.
+5. Under **Network**, choose a **Network**.
+6. Optional: Turn on **Guest customization** to set the guest's hostname, network, and SSH keys with cloud-init on Linux or cloudbase-init on Windows. The template's image must include cloud-init or cloudbase-init, or the settings are ignored. For example, Debian's `nocloud` images don't include cloud-init.
+7. Select **Create virtual machine**.
 
-The new VM appears under **Compute** > **Virtual Machines** > **All VMs**. To create a VM with more options, such as firmware or CPU topology, see [Create a Virtual Machine](/director/compute/create-a-virtual-machine).
+The new VM appears under **Compute** > **Virtual machines** > **All VMs**. For the other fields in the form, see [Create a virtual machine](/director/compute/virtual-machines#create-a-virtual-machine).
 
 ### Upload a new version of a template
 
-A new version adds an updated image under the same template name. The **Version** column on the **Templates** tab shows the latest version.
+A new version adds an updated image under the same template name. The **Version** column on the **Templates** tab shows the latest version. A template with several disks can't be given a new version.
 
 To upload a new version:
 
-1. On the **Templates** tab, select **⋮** in the template's **Actions** column, and then select **New Version**.
+1. On the **Templates** tab, select **⋮** in the template's **Actions** column, and then select **Create version**.
 2. Complete the following fields:
    - **Version**: The new version. Defaults to the next minor version, for example `1.1` after `1.0`.
-   - **Disk Format**: The image format, with the same options as the **Upload Template** dialog.
+   - **Disk format**: The image format, with the same options as the **Upload template** dialog.
    - **File**: Required. The image to upload.
 3. Select **Upload**.
 
-To see the template's versions with their checksums, select **⋮** in the template's **Actions** column, and then select **Version History**. For the other items in that menu, see [Template actions menu](/director/compute/templates-and-content-libraries#template-actions-menu).
+For the other items in the template's **⋮** menu, see [Template actions menu](/director/compute/templates-and-content-libraries#template-actions-menu).

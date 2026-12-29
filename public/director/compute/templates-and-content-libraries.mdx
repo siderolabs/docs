@@ -32,10 +32,10 @@ Some features need a content library on S3-compatible storage: importing an OVF 
 
 A template is one of the following types:
 
-- **VM template** (`vm_template`): A disk image in RAW, compressed RAW, or QCOW2 format. A VM deployed from it boots from a copy of that disk.
-- **ISO image** (`iso`): An installer or live ISO. A VM mounts it to install an operating system.
+- **VM template**: A disk image in RAW, compressed RAW, or QCOW2 format. A VM deployed from it boots from a copy of that disk. A template created from a VM with several disks holds all of them.
+- **ISO image**: An installer or live ISO. A VM mounts it to install an operating system.
 
-The first time a VM mounts an ISO from a content library, Talos Director copies the ISO to that VM's storage pool. Every VM on that pool then reuses the copy.
+The first time a VM mounts an ISO from a content library on S3-compatible storage, Talos Director copies the ISO to that VM's storage pool. Every VM on that pool then reuses the copy. An ISO in an NFS, SMB, or local-directory library is mounted from the library, with no copy.
 
 ## The Templates screen
 
@@ -45,8 +45,8 @@ The cards at the top of the screen show the following totals:
 
 - **Libraries**: The number of content libraries.
 - **Templates**: The number of templates, and how many of them are ISO images.
-- **Total Size**: The size of every template across all content libraries.
-- **Active Syncs**: The number of subscribed content libraries syncing now.
+- **Total size**: The size of every template across all content libraries.
+- **Active syncs**: The number of subscribed content libraries syncing now.
 
 Below the cards are three tabs:
 
@@ -68,7 +68,7 @@ The following controls filter and change the template list:
 
 - **All libraries**: Shows the templates in one content library.
 - **All OS**: Shows **Linux** or **Windows** templates.
-- **All Types**: Shows **VM Templates**, **ISO Images**, or **Cloud Configs**.
+- **All types**: Shows **VM templates**, **ISO images**, or **Cloud configs**.
 - **List** and **Grid**: Switch between a table and cards.
 
 #### Template table columns
@@ -79,33 +79,33 @@ The template table shows the following columns:
 | --- | --- |
 | **Template** | The template name and description. |
 | **Library** | The content library that holds the template. |
-| **Type** | `vm_template` or `iso`. |
+| **Type** | **VM template**, **ISO image**, or **Cloud config**. |
 | **OS** | The operating system type and version, when set. |
 | **Version** | The latest version, for example `v1.0`. |
-| **Size** | The size of the image. |
+| **Size** | The size of the image. For a template with several disks, also the number of disks. |
 | **Deployments** | The number of VMs deployed from the template. |
-| **Hosts** | How many of the cluster's hosts have the template's file, for example `3/4`. Shown as a warning when some hosts don't have it yet, and as `-` when Talos Director doesn't track the template on each host. |
-| **Status** | Shows **Cached**. |
+| **Hosts** | How many of the cluster's hosts have the template's file, for example `3/4`. Shown as a warning when some hosts don't have it yet, and as a dash when Talos Director doesn't track the template on each host. |
+| **Status** | **Cached**, or **No longer published** for a synced template that the source library no longer offers. That template stays until you delete it. |
 | **Actions** | The **⋮** button that opens the template's actions menu. |
 
 #### Template actions menu
 
 The **⋮** menu in each template's **Actions** column has the following items:
 
-- **Deploy VM**: Creates a VM from a VM template. It doesn't work for an ISO image, because a VM can't be cloned from an installer. To install from an ISO, use the **Create Virtual Machine** form instead. See [Deploy a VM from a template](/director/compute/manage-templates-and-content-libraries#deploy-a-vm-from-a-template).
-- **Download**: Downloads the image through the browser. While it runs, the item changes to **Cancel download** with the progress, and the browser tab must stay open.
-- **New Version**: Uploads a new version of the image under the same template name. See [Upload a new version of a template](/director/compute/manage-templates-and-content-libraries#upload-a-new-version-of-a-template).
+- **Deploy VM**: Opens the **Create virtual machine** form with the template already selected. For an ISO image, the form creates a VM with a blank disk that boots from the ISO. See [Deploy a VM from a template](/director/compute/manage-templates-and-content-libraries#deploy-a-vm-from-a-template).
+- **Download**: Downloads the image through the browser. While it runs, the item changes to **Cancel download** with the progress, and the browser tab must stay open. A template with several disks can't be downloaded.
+- **Create version**: Uploads a new version of the image under the same template name. It isn't available for a template with several disks. See [Upload a new version of a template](/director/compute/manage-templates-and-content-libraries#upload-a-new-version-of-a-template).
 - **Details**: Opens the template's details, on up to four tabs:
-  - **Overview**: The type, latest version, total size, OS, number of deployments, when it was last deployed, and tags.
+  - **Overview**: The type, latest version, total size, OS, number of deployments, when it was last deployed, and tags. For a template with several disks, it also lists each disk.
   - **Versions**: Each version's state, size, upload time, and cache status.
   - **Hosts**: Which of the cluster's hosts have the template's file, shown as **Present**, **Missing**, or **Failed**. **Sync now** copies the file to the hosts that are missing it. Shown only when Talos Director tracks the template on each host.
-  - **VM Specifications**: The CPU cores, memory, disk size, network adapters, guest OS, and cloud-init support, when the template has them.
-- **Version History**: Opens **Sync History**, which lists each version with its checksum and sync time. The newest version is marked **current**. **Rollback** on an older version makes it the current version again.
+  - **VM specifications**: The CPU cores, memory, disk size, network adapters, guest OS, and cloud-init support, when the template has them.
+- **Version history**: Opens **Sync history**, which lists each version that a subscribed library synced, with its checksum and sync time. It is empty for a template that was uploaded or created in this instance. The newest version is marked **current**. **Rollback** on an older version makes it the current version again.
 - **Delete**: Deletes the template. A template can't be deleted while VMs on a ZFS pool still use it as linked clones.
 
 ### Libraries tab
 
-The **Libraries** tab lists every content library. The **New Library** button creates an owned content library, and the **Subscribe to Library** button creates a subscribed one. To create either, see [Create a content library](/director/compute/manage-templates-and-content-libraries#create-a-content-library) or [Share a content library between instances](/director/compute/manage-templates-and-content-libraries#share-a-content-library-between-instances).
+The **Libraries** tab lists every content library. The **Create library** button creates an owned content library, and the **Subscribe to library** button creates a subscribed one. To create either, see [Create a content library](/director/compute/manage-templates-and-content-libraries#create-a-content-library) or [Share a content library between instances](/director/compute/manage-templates-and-content-libraries#share-a-content-library-between-instances).
 
 #### Library table columns
 
@@ -115,12 +115,12 @@ The library table shows the following columns:
 | --- | --- |
 | **Name** | The content library's name and description. A subscribed library also shows its source library. |
 | **Kind** | **Owned** or **Subscribed**. |
-| **State** | The content library's state, for example `active`. |
+| **State** | The content library's state, for example **Active**. |
 | **Type** | The backing storage type, for example **S3**. |
 | **Backing** | Where the templates are stored, for example an S3 bucket and its region, or an NFS server and subdirectory. |
 | **Items** | The number of templates in the content library. |
 | **Size** | The total size of the content library's templates. |
-| **Last Sync** | When a subscribed library last synced, and the result. **Never** for a library that hasn't synced. After a failed sync, it shows when the next retry runs, or that all retries are used up and a manual sync is needed. |
+| **Last sync** | When the library last synced, and the result. **Never** for a library that hasn't synced. After a failed sync, it shows when the next retry runs, or that all retries are used up and a manual sync is needed. |
 | **Actions** | The **⋮** button that opens the content library's actions menu. |
 
 #### Library actions menu
@@ -129,22 +129,22 @@ The **⋮** menu in each content library's **Actions** column has the following 
 
 - **Show templates**: Opens the **Templates** tab, filtered to this content library.
 - **Activity**: Opens the content library's details on the **Activity** tab, which lists the library's running and past jobs.
-- **Library Settings**: Opens the content library's details on the **Settings** tab, which has the following sections:
+- **Library settings**: Opens the content library's details on the **Settings** tab, which has the following sections:
   - **General and storage**: The name, storage, location, and creation date. **Edit** changes the name, description, and storage settings. The backing storage type can't be changed.
   - **Subscription**: For a subscribed content library, its source, schedule, last sync, and result, with **Edit schedule**, **Sync now**, and **Unsubscribe**.
-  - **Publishing**: Whether the content library is published, with **Manage publishing**.
-  - **Delete library**: Deletes the content library.
-- **Publish Library**: Generates a subscription URL and authentication token that other Talos Director instances use to subscribe. See [Share a content library between instances](/director/compute/manage-templates-and-content-libraries#share-a-content-library-between-instances).
-- **Sync Now**: For a subscribed content library, syncs templates from the source library without waiting for the schedule.
-- **Edit Sync Schedule**: For a subscribed content library, changes when it syncs: immediately, on demand when a VM is deployed, or on a schedule.
-- **Unsubscribe**: For a subscribed content library, stops syncing and removes the library. Templates already synced are kept.
-- **Delete Library**: Deletes the content library and its templates. VMs already deployed from those templates keep running. It can't be undone.
+  - **Publishing**: Whether the content library is published, with **Publish library** or **Manage publishing**.
+  - **Delete library**: Deletes the content library, once it is empty.
+- **Publish library**: Generates a subscription URL and authentication token that other Talos Director instances use to subscribe. For a library that is already published, the item is **Manage publishing**. A library that holds a template with several disks can't be published. See [Share a content library between instances](/director/compute/manage-templates-and-content-libraries#share-a-content-library-between-instances).
+- **Sync now**: For a subscribed content library, syncs templates from the source library without waiting for the schedule. For an owned library on S3-compatible storage, scans the bucket and adds images that aren't listed yet. It doesn't work for an owned library on NFS, SMB, or a local directory.
+- **Edit sync schedule**: For a subscribed content library, changes its sync policy and schedule.
+- **Unsubscribe**: For a subscribed content library, stops syncing and removes the library, so its templates no longer appear on the **Templates** screen. The images already synced stay in the library's storage.
+- **Delete library**: Deletes the content library. It must be empty, so delete its templates first. It can't be undone.
 
 ### Activity tab
 
 The **Activity** tab lists the jobs that ran against content libraries, across every library. There are two kinds of job:
 
-- **Template captures**: Templates created from a VM with **Create Template**.
+- **Template captures**: Templates created from a VM with **Create template**.
 - **Subscription syncs**: Syncs of a subscribed content library from its source.
 
 Running jobs are listed first, with their progress, and then finished jobs. Each job shows its status, what it did, when it finished, and how long it took. A running capture can be cancelled. Each job links to its content library's **Activity** tab.
