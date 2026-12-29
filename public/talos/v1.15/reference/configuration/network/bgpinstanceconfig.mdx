@@ -1,7 +1,7 @@
 ---
 description: BGPInstanceConfig configures a native BGP routing instance on the host.
 title: BGPInstanceConfig
-canonical: https://docs.siderolabs.com/talos/v1.14/reference/configuration/network/bgpinstanceconfig
+canonical: https://docs.siderolabs.com/talos/v1.15/reference/configuration/network/bgpinstanceconfig
 ---
 
 {/*
@@ -36,7 +36,7 @@ importRoutes:
 # BGP neighbors in this routing instance.
 neighbors:
     - link: enp1s0 # Link name or alias for an unnumbered (IPv6 link-local) session. Mutually exclusive with `address`.
-      peerASN: 65000 # Expected peer ASN. Zero accepts any ASN advertised by the peer (eBGP "external").
+      peerASN: 65000 # Expected peer ASN. Zero accepts any ASN advertised by the peer.
       holdTime: 9s # BGP hold time for this neighbor. Zero uses the implementation default.
       # BFD (Bidirectional Forwarding Detection) settings for this neighbor.
       bfd:
@@ -44,7 +44,7 @@ neighbors:
         receiveInterval: 300ms # Required minimum receive interval. Zero uses the implementation default.
         detectMultiplier: 3 # BFD detection multiplier. Zero uses the implementation default.
     - link: enp2s0 # Link name or alias for an unnumbered (IPv6 link-local) session. Mutually exclusive with `address`.
-      peerASN: 65000 # Expected peer ASN. Zero accepts any ASN advertised by the peer (eBGP "external").
+      peerASN: 65000 # Expected peer ASN. Zero accepts any ASN advertised by the peer.
       holdTime: 9s # BGP hold time for this neighbor. Zero uses the implementation default.
       # BFD (Bidirectional Forwarding Detection) settings for this neighbor.
       bfd:
@@ -209,7 +209,7 @@ BGPNeighborConfig configures a concrete BGP neighbor.
     <tr>
       <td>`peerASN`</td>
       <td>uint32</td>
-      <td>Expected peer ASN. Zero accepts any ASN advertised by the peer (eBGP "external").</td>
+      <td>Expected peer ASN. Zero accepts any ASN advertised by the peer.<br /><br />With zero, a peer advertising the local ASN establishes an iBGP session, any other ASN an eBGP session.</td>
       <td></td>
     </tr>
     <tr>
@@ -245,7 +245,7 @@ BGPNeighborConfig configures a concrete BGP neighbor.
     <tr>
       <td>`ebgpMultiHop`</td>
       <td>uint32</td>
-      <td>TTL To be set on BGP packet for eBGPMultiHop feature.<br />Value must be between 2 and 255.</td>
+      <td>TTL to set on the BGP packets of an eBGP neighbor which is not directly connected (eBGP multihop).<br />Value must be between 2 and 255. If unset, eBGP packets are sent with TTL 1.<br /><br />Only applies to eBGP sessions with an explicit `peerASN` different from the local ASN:<br />it has no effect on iBGP sessions, or when `peerASN` is zero.<br />Setting it also switches BFD for the neighbor to multihop mode.</td>
       <td></td>
     </tr>
     <tr>
