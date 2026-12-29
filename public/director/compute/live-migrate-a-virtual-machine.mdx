@@ -21,6 +21,7 @@ Ensure you have the following:
   - Its CPU supports the VM's CPU profile. A VM whose profile is marked **Not live-migratable (pinned to host CPU)** can't live-migrate at all.
   - It supports the VM's machine type. Legacy guests on `pc-i440fx` need a host that offers it.
   - It has the virtual networks that the VM uses.
+  - Its host agent supports virtual TPMs, if the VM has one.
 
 The hosts don't need shared storage. When the destination host doesn't share the VM's storage, Talos Director copies the VM's disks to it, as described in [Step 1](#step-1-choose-the-destination). Shared storage avoids the copy.
 
@@ -30,6 +31,7 @@ Talos Director also refuses a live migration in the following cases. When it doe
 - The VM is replicated. When it can't move live onto the host that holds its replica, the dialog points to a switchover instead. Moving it to any other host needs a full resync of the replica, which you confirm in the dialog. A VM that replicates to another Talos Director instance needs its replication stopped first.
 - The VM has snapshots, and the move has to copy its disks. On shared storage, a VM with snapshots can move only when both hosts' agents can carry the snapshots over. ZFS snapshots work differently: when the move can't carry them, you confirm in the dialog that they'll be dropped.
 - The VM's disks are on a single-host iSCSI pool, and the destination host is in the same cluster. The destination host doesn't have the pool mounted.
+- The VM's disks are on a ZFS pool that keeps disks as volumes.
 - The VM has an ISO attached that the destination host can't reach. Eject it first.
 - Another migration of the VM is already running or queued, or its disks are moving to another storage pool.
 
@@ -82,7 +84,7 @@ To choose the destination:
 
 ## Step 2: Review and start the migration
 
-When the migration copies disks or needs your confirmation, the dialog shows a **Review and confirm** section. A migration between hosts that share storage skips this section.
+When the migration copies disks or needs your confirmation, the dialog shows a **Review and confirm** section. A migration between hosts that share storage skips this section unless there's something to confirm.
 
 The **Review and confirm** section shows the following:
 
@@ -99,6 +101,8 @@ Select **Start live migration**. The button stays unavailable until you choose a
 ## Step 3: Follow the migration
 
 After the migration starts, the VM's detail screen opens a progress window that shows the migration's state. Select **Run in background** to close the window without stopping the migration.
+
+If the cluster or either host has reached its limit for migrations running at once, the migration waits as **Queued** until a slot is free.
 
 To follow the migration from the **Migrations** screen:
 
