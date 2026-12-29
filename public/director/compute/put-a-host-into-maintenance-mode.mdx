@@ -13,7 +13,9 @@ Maintenance mode takes a host out of service. Put a host into maintenance mode b
 
 Confirm that the other hosts in the same cluster have enough CPU and memory for this host's VMs.
 
-VMs migrate to other hosts in the same cluster. If the cluster allows **Moves that copy VM disks**, which is off by default, maintenance evacuation can also move VMs to standalone hosts and other clusters by copying their disks.
+VMs migrate to other hosts in the same cluster. A running VM with disks on host-local storage moves too: Talos Director copies its disks to another host in the cluster, which can take a long time for large disks. The other host needs a host-local pool of the same type with enough free space. If no host has one, the VM keeps running where it is, and the host becomes `Quarantined` instead of entering maintenance mode. Powered-off VMs with host-local disks stay on the host. Kubernetes nodes are an exception, described in the table below.
+
+If the cluster allows **Moves that copy VM disks**, which is off by default, maintenance evacuation can also move VMs to standalone hosts and other clusters by copying their disks. The setting doesn't affect copies between hosts in the same cluster.
 
 Then look for running VMs that can't move, or that restart when they do:
 

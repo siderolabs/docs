@@ -120,7 +120,7 @@ The library table shows the following columns:
 | **Backing** | Where the templates are stored, for example an S3 bucket and its region, or an NFS server and subdirectory. |
 | **Items** | The number of templates in the content library. |
 | **Size** | The total size of the content library's templates. |
-| **Last sync** | When the library last synced, and the result. **Never** for a library that hasn't synced. After a failed sync, it shows when the next retry runs, or that all retries are used up and a manual sync is needed. |
+| **Last sync** | When the library last synced, and the result. **Never** for a library that hasn't synced. After a failed sync, it can show a time for the next retry, but Talos Director 1.0 doesn't retry by itself. Select **Sync now** instead. |
 | **Actions** | The **⋮** button that opens the content library's actions menu. |
 
 #### Library actions menu
@@ -135,8 +135,8 @@ The **⋮** menu in each content library's **Actions** column has the following 
   - **Publishing**: Whether the content library is published, with **Publish library** or **Manage publishing**.
   - **Delete library**: Deletes the content library, once it is empty.
 - **Publish library**: Generates a subscription URL and authentication token that other Talos Director instances use to subscribe. For a library that is already published, the item is **Manage publishing**. A library that holds a template with several disks can't be published. See [Share a content library between instances](/director/compute/manage-templates-and-content-libraries#share-a-content-library-between-instances).
-- **Sync now**: For a subscribed content library, syncs templates from the source library without waiting for the schedule. For an owned library on S3-compatible storage, scans the bucket and adds images that aren't listed yet. It doesn't work for an owned library on NFS, SMB, or a local directory.
-- **Edit sync schedule**: For a subscribed content library, changes its sync policy and schedule.
+- **Sync now**: For a subscribed content library, syncs every template from the source library. In Talos Director 1.0, this is the only way to sync again after you subscribe. For an owned library on S3-compatible storage, scans the bucket and adds images that aren't listed yet. It doesn't work for an owned library on NFS, SMB, or a local directory.
+- **Edit sync schedule**: For a subscribed content library, changes its sync policy and the saved schedule. Talos Director 1.0 doesn't run the schedule.
 - **Unsubscribe**: For a subscribed content library, stops syncing and removes the library, so its templates no longer appear on the **Templates** screen. The images already synced stay in the library's storage.
 - **Delete library**: Deletes the content library. It must be empty, so delete its templates first, which also removes their image files. It can't be undone.
 

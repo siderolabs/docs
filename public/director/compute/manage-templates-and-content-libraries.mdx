@@ -117,11 +117,11 @@ To subscribe to a content library:
 1. On the **Libraries** tab, select **Subscribe to library**.
 2. Under **Subscription details**, complete the following fields:
    - **Local library name**: Required. The name of the content library on this instance.
-   - **Sync policy**: When to sync templates. Defaults to **Scheduled**. Choose one of the following:
+   - **Sync policy**: When to sync templates. Defaults to **Scheduled**. In Talos Director 1.0, no policy syncs again by itself after you subscribe. Choose one of the following:
      - **Immediate**: Syncs every template once, right after you subscribe. Later changes sync only when you select **Sync now**.
      - **On-demand**: Doesn't sync on its own. Templates appear after you select **Sync now**.
-     - **Scheduled**: Starts its first sync within about 15 minutes after you subscribe, and then syncs at a fixed interval in hours or on a cron schedule.
-   - **Sync interval (hours)**: How often a scheduled content library syncs. Defaults to `24`.
+     - **Scheduled**: Saves a schedule, but Talos Director 1.0 doesn't run it. The library stays empty until you select **Sync now**.
+   - **Sync interval (hours)**: The interval to save for the **Scheduled** policy. Defaults to `24`.
    - **Advanced schedule (cron expression)**: Optional. A cron expression to use instead of the interval.
    - **Description**: A description of the content library.
 3. Under **Remote library connection**, complete the following fields:
@@ -138,6 +138,10 @@ To subscribe to a content library:
    - **Skip SSL certificate verification**: Off by default.
 5. Select **Subscribe**.
 
+<Note>
+Unless you chose **Immediate**, select **Sync now** from the content library's **⋮** menu to get its templates. Select it again whenever the source library changes, or if a sync fails. Talos Director 1.0 doesn't retry failed syncs, even if the console shows a time for the next retry.
+</Note>
+
 The subscribed content library appears on the **Libraries** tab with the kind **Subscribed**. To follow its syncs, open the [Activity tab](/director/compute/templates-and-content-libraries#activity-tab).
 
 #### Step 3: Manage the subscription (optional)
@@ -146,8 +150,8 @@ After you subscribe, manage the subscription from the **⋮** menu in the conten
 
 The menu has the following subscription items:
 
-- **Sync now**: Syncs templates from the source library without waiting for the schedule.
-- **Edit sync schedule**: Changes the sync policy and schedule.
+- **Sync now**: Syncs every template from the source library. It does the same full sync under every policy.
+- **Edit sync schedule**: Changes the sync policy and the saved schedule. Talos Director 1.0 doesn't run the schedule.
 - **Unsubscribe**: Stops syncing and removes the content library, so its templates no longer appear on the **Templates** screen. The images already synced stay in the library's storage. To resume syncing, subscribe again.
 
 ## Manage templates
