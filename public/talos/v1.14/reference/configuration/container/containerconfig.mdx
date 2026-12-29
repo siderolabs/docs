@@ -10,7 +10,7 @@ description: |
   Containers are not Talos services: they do not appear in `talosctl services`, and
   `talosctl service` does not apply to them. Status is reported via `ContainerStatus`.
 title: ContainerConfig
-canonical: https://docs.siderolabs.com/talos/v1.14/reference/configuration/container/containerconfig
+canonical: https://docs.siderolabs.com/talos/v1.15/reference/configuration/container/containerconfig
 ---
 
 {/*
@@ -56,13 +56,13 @@ resources:
         memory: 512MiB # Memory ceiling, mapped onto cgroup v2 `memory.max`.
 # Conditions which must be satisfied before the container is started.
 dependsOn:
+    # Host paths which must exist before the container starts.
+    paths:
+        - /var/mnt/web-content
     # Network readiness conditions which must be satisfied.
     networks:
         - addresses
-
-    # # Host paths which must exist before the container starts.
-    # paths:
-    #     - /var/mnt/web-content
+    time: true # Whether the clock must be synchronized before the container starts.
 ```
 
 

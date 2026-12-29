@@ -94,6 +94,7 @@ A library has no folders, so a file name follows these rules:
 - It cannot contain a path separator.
 - It cannot start with a dot.
 - It can be up to 230 characters long.
+- It cannot be `objects` or start with `sha256:`. These are reserved for stored files.
 
 ### Verify an upload
 
@@ -149,6 +150,11 @@ talosctl hypervisor content-library delete images sha256:<checksum> --nodes <hos
 The delete fails while names still point at the file. To delete those names as well, add `--force`.
 
 Virtual machines read copies of images in storage pools, so deleting a name or a stored file does not affect a virtual machine whose copy is complete.
+
+A virtual machine whose copy is not complete still reads the library:
+
+- If the name it uses is deleted, the copy waits until a file is uploaded under that name, even though the stored file is still in the library. The pool's `COPY` column shows `sourceRequired`.
+- If the stored file is deleted with `--force` while it is being copied, the copy can fail.
 
 ## Pin an image to a digest
 

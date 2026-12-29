@@ -3,7 +3,7 @@ title: "Containerd"
 description: "Customize Containerd Settings"
 aliases:
   - ../../guides/configuring-containerd
-canonical: https://docs.siderolabs.com/talos/v1.14/configure-your-talos-cluster/images-container-runtime/containerd
+canonical: https://docs.siderolabs.com/talos/v1.15/configure-your-talos-cluster/images-container-runtime/containerd
 ---
 
 import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
@@ -92,3 +92,24 @@ content: |
     [plugins."io.containerd.nri.v1.nri"]
        disable = true
 ```
+
+## Image garbage collection
+
+The kubelet removes unused container images from containerd when the disk holding them fills up.
+Image garbage collection starts when disk usage goes above the high threshold, and frees space down to the low threshold.
+
+Talos sets the high threshold (`imageGCHighThresholdPercent`) to 75% and the low threshold (`imageGCLowThresholdPercent`) to 65%, instead of the upstream defaults of 85% and 80%.
+With the upstream defaults, the high threshold matches the default `imagefs.available<15%` hard eviction threshold, so the node could be put into `DiskPressure` before image garbage collection had a chance to run.
+
+To use different thresholds, set them in the `config` field of the [`KubeletConfig`](../../reference/configuration/kubernetes/kubeletconfig) document:
+
+```yaml
+apiVersion: v1alpha1
+kind: KubeletConfig
+config:
+  imageGCHighThresholdPercent: 80
+  imageGCLowThresholdPercent: 70
+```
+
+Talos applies its defaults only if neither threshold is set, as the kubelet requires the low threshold to be below the high one.
+If you set only one of them, the other one keeps the upstream default.

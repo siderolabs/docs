@@ -92,6 +92,7 @@ cpu:
 - `topology.pinning` ties virtual CPUs to specific host CPUs, given as Linux CPU lists such as `8` or `9-10`. Pinning works without `sockets`, `cores`, and `threads`, and does not reserve the host CPUs for this virtual machine.
   - Each entry in `vcpus` pins one virtual CPU, counted from `0`. A virtual CPU without an entry can run on any host CPU.
   - `emulator` pins the rest of the virtual machine's threads.
+- `slice` runs the virtual machine in a named slice of the host's `CPUPartitionConfig`. Without it, the virtual machine runs on the virtual machine CPUs outside every slice. See <a href={`../../talos/v1.15/configure-your-talos-cluster/system-configuration/cpu-partitioning`}>CPU Partitioning</a>.
 
 To choose which host CPUs to pin, see <a href={`../../talos/v1.15/configure-your-talos-cluster/system-configuration/numa`}>NUMA Topology and VM Placement</a>.
 
@@ -305,7 +306,7 @@ console:
     enabled: true
 ```
 
-On amd64 hosts, turning on the VNC console also adds a VGA display, a USB keyboard, and a USB tablet. The `video` section selects a different display:
+Turning on the VNC console also adds a USB keyboard and a USB tablet. On amd64 hosts, the `video` section selects the virtual machine's display, whether or not the VNC console is on:
 
 ```yaml
 video:
@@ -316,7 +317,9 @@ video:
 - `model` is `vga` by default, or `virtio`, `bochs`, or `cirrus`.
 - `vramMiB` sets the display's video memory in MiB, as a power of two. It applies only to `vga`, from 1 to 512, and `bochs`, from 4 to 256.
 
-The `video` section has no effect on arm64 hosts or when the VNC console is off.
+On arm64 hosts, the `video` section has no effect, and the display is always `virtio`.
+
+{/* TODO: Document video.enabled once it is backported to 1.15.0: https://github.com/siderolabs/talos/pull/15113 (commit 34c919e8e). As of 2026-12-17 it is on main only, not in release-1.15 or v1.15.0-rc.0. Behavior: defaults to true; false removes the display, is invalid with VNC, and also works on arm64, so the arm64 statement above would then apply only to model and vramMiB. Sources: talos/pkg/machinery/config/types/hypervisor/virtual_machine_config.go:130-153,672-674; talos/internal/app/machined/pkg/controllers/hypervisor/virtual_machine_spec.go:135-139; talos/internal/app/machined/pkg/controllers/hypervisor/internal/domain/domain.go:148-152. */}
 
 To use the consoles, see [Access the virtual machine console](./access-the-virtual-machine-console).
 
@@ -476,6 +479,8 @@ The output has the following columns:
 - `ERROR` explains why a disk is not ready, for example because its content library file is missing or does not match its pinned digest.
 
 A virtual machine with a disk that is not ready does not start, and a running one is stopped.
+
+The exception is a brief loss of contact with the `ext-virtstoraged` service, which shows the disk's `PHASE` as `observationUnavailable`. A running virtual machine whose configuration has not changed keeps running on the same disk files and cloud-init ISO. It can't be started again until Talos can check its disks.
 
 ### libvirt domains
 
