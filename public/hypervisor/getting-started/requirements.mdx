@@ -9,14 +9,12 @@ Talos Hypervisor runs on a Talos Linux host, which can be a physical server or a
 
 ## Host hardware requirements
 
-{/* arm64 hosts are untested (Noel Georgi, #team-eng, 2026-10-11: "should work in theory, no one has tested"). Internal note only; do not state this in the page. */}
-
 The host must meet the following hardware requirements:
 
 - **Architecture**: Talos Hypervisor runs on both architectures that Talos Linux supports, x86-64 (amd64) and Arm (arm64). Each virtual machine runs on the same architecture as its host. Virtual machines on amd64 hosts can use BIOS or UEFI firmware, and virtual machines on arm64 hosts must use UEFI.
 - **Hardware virtualization**: Virtual machines run as KVM guests, so hardware virtualization must be available to the host. On a physical server, it is enabled in the firmware. This is Intel VT-x or AMD-V on x86-64 processors, and the virtualization extensions on arm64 processors.
 - **Nested virtualization**: A host that runs as a virtual machine, such as a cloud instance, needs nested virtualization enabled. Platforms that support it on specific instance types or configurations include [AWS](https://aws.amazon.com/about-aws/whats-new/2026/02/amazon-ec2-nested-virtualization-on-virtual), [Google Cloud](https://cloud.google.com/compute/docs/instances/nested-virtualization/overview), and [Proxmox](https://pve.proxmox.com/wiki/Nested_Virtualization). Many cloud networks also block traffic from the MAC addresses of the host's virtual machines.
-- **Disk space**: The host's Talos volumes must have enough space for the content library that stores virtual machine images and the storage pools that store virtual machine disks.
+- **Disk space**: The host's Talos volumes need space for the content library, which stores virtual machine images, and the storage pools, which store virtual machine disks and image copies.
 - **Network**: The host needs an Ethernet link, such as a physical interface, a bond, or a VLAN, for virtual machines to connect to.
 
 ## Host software requirements

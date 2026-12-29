@@ -1,0 +1,175 @@
+---
+title: "Disk SMART Status"
+description: "Monitor disk health in Talos Linux with periodically collected SMART data."
+canonical: https://docs.siderolabs.com/talos/v1.15/configure-your-talos-cluster/storage-and-disk-management/smart
+---
+
+import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
+
+<VersionWarningBanner />
+
+Talos Linux can periodically collect SMART (Self-Monitoring, Analysis and Reporting Technology) health information from disks.
+SMART data helps spot a failing disk before it fails: wear level, media errors, temperature and the drive's own failure predictions.
+
+Talos reads SMART data directly, with no system extension or `smartctl` needed.
+Collection is controlled by the [`DiskSMARTConfig`](../../reference/configuration/block/disksmartconfig) document,
+and the results are published as one `SMARTStatus` resource per disk.
+
+## Default behavior
+
+SMART collection is enabled whenever a `DiskSMARTConfig` document is present in the machine configuration.
+
+- **New clusters**: `talosctl gen config` and `talosctl cluster create` emit a `DiskSMARTConfig` document when generating configuration for Talos 1.15 or later,
+  so newly created clusters collect SMART status by default.
+- **Upgraded clusters**: machines upgraded from earlier Talos versions have no such document, so collection stays off until it is added.
+
+## Enable SMART collection
+
+Add a [`DiskSMARTConfig`](../../reference/configuration/block/disksmartconfig) document to the machine configuration:
+
+```yaml
+apiVersion: v1alpha1
+kind: DiskSMARTConfig
+interval: 30m0s
+```
+
+Apply it as a machine configuration patch:
+
+```bash
+talosctl --nodes <NODE> patch mc --patch smart.patch.yaml
+```
+
+The `interval` field sets how often SMART data is refreshed, as a Go duration string.
+It is optional: when it is omitted or set to `0`, the default of `30m0s` is used.
+Negative values are rejected at validation time.
+
+Talos probes the disks when collection is enabled, whenever the configuration or the set of disks changes, and then once per interval.
+A change to the interval takes effect without a reboot.
+
+## Disable SMART collection
+
+Remove the `DiskSMARTConfig` document from the machine configuration.
+Collection stops immediately, and all `SMARTStatus` resources are removed.
+
+## Check the SMART status
+
+List the SMART status of every disk with `talosctl get smart` (`smartstatus` is also accepted):
+
+```bash
+talosctl --nodes <NODE> get smart
+```
+
+```text
+NODE         NAMESPACE   TYPE          ID        VERSION   HEALTHY   TYPE   TEMPERATURE   POWER ON HOURS   PERCENT USED   MEDIA ERRORS
+172.20.0.5   runtime     SMARTStatus   nvme0n1   3         true      nvme   38            12873            3
+172.20.0.5   runtime     SMARTStatus   sda       3         true      sata   31            40211
+```
+
+The resource ID is the disk device name, the same as the ID of the corresponding resource in `talosctl get disks`.
+The second `TYPE` column is the SMART device type: `nvme`, `sata` or `scsi`.
+Fields which are not reported for a disk, or are zero, are left empty.
+
+Use `-o yaml` to see all collected fields for a disk:
+
+```bash
+talosctl --nodes <NODE> get smart nvme0n1 -o yaml
+```
+
+```yaml
+spec:
+    dev_path: /dev/nvme0n1
+    dev_type: nvme
+    healthy: true
+    temperature: 38
+    power_on_hours: 12873
+    power_cycles: 214
+    percent_used: 3
+    available_spare: 100
+```
+
+For SATA disks, the ATA SMART attribute table is included as well:
+
+```yaml
+spec:
+    dev_path: /dev/sda
+    dev_type: sata
+    healthy: true
+    power_state: active
+    temperature: 31
+    power_on_hours: 40211
+    power_cycles: 87
+    attributes:
+        - id: 5
+          name: Reallocated_Sector_Ct
+          current: 100
+          worst: 100
+          threshold: 10
+          raw_value: 0
+        - id: 9
+          name: Power_On_Hours
+          current: 55
+          worst: 55
+          threshold: 0
+          raw_value: 40211
+```
+
+## Status fields
+
+All disks report these fields, where the disk provides them:
+
+- `dev_path` and `dev_type`: the block device path and the SMART device type (`nvme`, `sata` or `scsi`).
+- `healthy`: the overall health verdict computed by Talos, see [Health verdict](#health-verdict).
+- `temperature`: the disk temperature in degrees Celsius.
+- `power_on_hours` and `power_cycles`: lifetime power-on time and number of power cycles.
+- `power_state`: the power mode observed during the last probe (`active`, `idle` or `standby`).
+  It is only reported for rotational SATA disks.
+- `message`: additional details, set to `skipped: disk in standby` when the last probe was skipped.
+
+NVMe disks also report the fields of the NVMe SMART log:
+
+- `percent_used`: the vendor's estimate of the drive's life used, in percent.
+- `available_spare`: the remaining spare capacity, in percent.
+- `critical_warning`: the NVMe critical warning bit field. Any non-zero value indicates a problem.
+- `media_errors`: the number of unrecovered data integrity errors.
+
+SATA disks report the raw ATA SMART attribute table in `attributes`, sorted by attribute ID.
+Each attribute has the normalized `current` and `worst` values, the vendor `threshold`, and the `raw_value`.
+An attribute is marked `failing: true` when its current value has dropped to or below a non-zero threshold.
+
+Zero values are omitted from the YAML output, so for example a disk with no media errors has no `media_errors` field.
+
+## Health verdict
+
+The `healthy` field is computed by Talos from the data available for each device type:
+
+- **NVMe**: the disk is unhealthy if the `critical_warning` field is non-zero.
+- **SATA**: the disk is unhealthy if any pre-failure attribute is failing.
+  A failing attribute which is not marked pre-failure by the drive (an "old-age" attribute) is flagged with `failing: true`, but does not change the verdict.
+  If the drive does not return its threshold table, no attribute can be evaluated, and the disk is reported healthy.
+- **SCSI** (including SAS): Talos only reads the generic temperature, power-on hours and power cycles, and the disk is always reported healthy.
+
+Treat `healthy: true` as "no failure detected", not as a guarantee.
+Watch trends such as a growing `media_errors` count, rising `percent_used`, or increasing raw values of attributes like `Reallocated_Sector_Ct` as well.
+
+## Which disks are probed
+
+Talos probes every disk listed by `talosctl get disks`, except CD-ROM drives.
+
+Disks which do not respond to SMART commands are skipped: this is common for virtual disks and for disks behind some USB enclosures.
+A skipped disk has no `SMARTStatus` resource, and an error is only logged at debug level.
+
+Rotational SATA disks are never spun up just to be probed.
+Talos checks the power mode first, and a disk in standby is left untouched until it is active again.
+In that case the previously collected values are kept, `power_state` is set to `standby` and `message` to `skipped: disk in standby`.
+If the disk was in standby on its very first probe, the resource carries only the device path and type, and `healthy: true` reflects no actual data.
+
+## Limitations
+
+- SMART collection is not available when Talos runs in a container (for example, with `talosctl cluster create` using the Docker provisioner).
+- The collected data is kept in memory, and is collected again after a reboot.
+- Talos does not run SMART self-tests and does not alert on an unhealthy disk: watch the `SMARTStatus` resources to act on them.
+
+## Related
+
+- [Disk Management](./disk-management/overview) explains how Talos discovers disks and manages volumes on them.
+- [Filesystem Scrub](./filesystem-scrub) checks filesystem metadata for corruption on a schedule.

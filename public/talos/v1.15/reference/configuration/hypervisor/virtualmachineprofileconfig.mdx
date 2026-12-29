@@ -1,7 +1,7 @@
 ---
 description: |
-  VirtualMachineProfileConfig declares a named amd64 guest ABI.
-  Profiles bundle the guest machine type and CPU model. Use a versioned machine
+  VirtualMachineProfileConfig declares a named guest ABI.
+  Profiles bundle the guest machine type, CPU model and platform timers. Use a versioned machine
   type and a CPU baseline tested on every host for migration. Aliases drift as QEMU
   changes. A named CPU model is not a migration guarantee across arbitrary hosts.
 title: VirtualMachineProfileConfig
@@ -26,7 +26,7 @@ Do not edit manually. For more information, see https://github.com/siderolabs/do
 apiVersion: v1alpha1
 kind: VirtualMachineProfileConfig
 name: rack-a-compat # Profile name. Builtin names and the compat- prefix are reserved.
-machine: pc-q35-9.2 # q35 or i440fx machine family, preferably a versioned type.
+machine: pc-q35-9.2 # q35 or i440fx machine family on amd64, virt on arm64, preferably a versioned type.
 # Guest CPU model and feature policy.
 cpu:
     mode: custom # host-model, host-passthrough or custom.
@@ -57,13 +57,19 @@ cpu:
     <tr>
       <td>`machine`</td>
       <td>string</td>
-      <td>q35 or i440fx machine family, preferably a versioned type.</td>
+      <td>q35 or i440fx machine family on amd64, virt on arm64, preferably a versioned type.</td>
       <td></td>
     </tr>
     <tr>
       <td>`cpu`</td>
       <td><a href="#cpu">VirtualMachineProfileCPU</a></td>
       <td>Guest CPU model and feature policy.</td>
+      <td></td>
+    </tr>
+    <tr>
+      <td>`timers`</td>
+      <td><a href="#timers">VirtualMachineProfileTimers</a></td>
+      <td>Platform timers presented to the guest.<br /><br />Optional; omitting it hides the HPET, the RTC catches up on missed ticks and the PIT delays them.<br />These are x86 timers: arm64 guests get none of them, and enabling the HPET is rejected there.</td>
       <td></td>
     </tr>
   </tbody>
@@ -145,6 +151,138 @@ VirtualMachineProfileCPUFeature selects one CPU flag.
       <td>VirtualMachineProfileCPUFeaturePolicy</td>
       <td>require, disable, optional, force or forbid.</td>
       <td>`require`<br />`disable`<br />`optional`<br />`force`<br />`forbid`<br /></td>
+    </tr>
+  </tbody>
+</table>
+
+
+
+
+
+
+
+## timers
+
+VirtualMachineProfileTimers selects the guest-visible platform timers.
+
+
+
+
+<table>
+  <thead>
+    <tr>
+      <th>Field</th>
+      <th>Type</th>
+      <th>Description</th>
+      <th>Value(s)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>`hpet`</td>
+      <td><a href="#hpet">VirtualMachineProfileHPET</a></td>
+      <td>Emulated HPET settings.<br /><br />Optional; the HPET is hidden from the guest when this section is omitted.</td>
+      <td></td>
+    </tr>
+    <tr>
+      <td>`rtc`</td>
+      <td><a href="#rtc">VirtualMachineProfileRTC</a></td>
+      <td>Emulated RTC settings.<br /><br />Optional; the RTC catches up on missed ticks when this section is omitted.</td>
+      <td></td>
+    </tr>
+    <tr>
+      <td>`pit`</td>
+      <td><a href="#pit">VirtualMachineProfilePIT</a></td>
+      <td>Emulated PIT settings.<br /><br />Optional; the PIT delays missed ticks when this section is omitted.</td>
+      <td></td>
+    </tr>
+  </tbody>
+</table>
+
+
+
+### hpet
+
+VirtualMachineProfileHPET describes the emulated High Precision Event Timer.
+
+
+
+
+<table>
+  <thead>
+    <tr>
+      <th>Field</th>
+      <th>Type</th>
+      <th>Description</th>
+      <th>Value(s)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>`enabled`</td>
+      <td>bool</td>
+      <td>Present an emulated HPET to the guest.<br /><br />Disabled by default: modern guests use kvm-clock and the local APIC timer, and the<br />emulated HPET keeps QEMU's main thread waking at the guest's tick rate even after the<br />guest has stopped using it. Enable it only for guests that require an HPET.<br /><br />Optional; defaults to disabled.</td>
+      <td></td>
+    </tr>
+  </tbody>
+</table>
+
+
+
+
+
+### rtc
+
+VirtualMachineProfileRTC describes the emulated real-time clock.
+
+
+
+
+<table>
+  <thead>
+    <tr>
+      <th>Field</th>
+      <th>Type</th>
+      <th>Description</th>
+      <th>Value(s)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>`tickPolicy`</td>
+      <td>VirtualMachineProfileRTCTickPolicy</td>
+      <td>How the RTC delivers ticks the guest missed while it was descheduled.<br /><br />catchup delivers missed ticks at a higher rate until the guest catches up (QEMU driftfix=slew).<br />Guests without an HPET, such as Windows, keep time from the RTC and drift without it.<br />delay delivers missed ticks at the normal rate, so guest time falls behind.<br /><br />Optional; defaults to catchup.</td>
+      <td>`catchup`<br />`delay`<br /></td>
+    </tr>
+  </tbody>
+</table>
+
+
+
+
+
+### pit
+
+VirtualMachineProfilePIT describes the emulated programmable interval timer.
+
+
+
+
+<table>
+  <thead>
+    <tr>
+      <th>Field</th>
+      <th>Type</th>
+      <th>Description</th>
+      <th>Value(s)</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>`tickPolicy`</td>
+      <td>VirtualMachineProfilePITTickPolicy</td>
+      <td>How the in-kernel PIT delivers ticks the guest missed while it was descheduled.<br /><br />delay delivers missed ticks at the normal rate. discard drops them.<br /><br />Optional; defaults to delay.</td>
+      <td>`delay`<br />`discard`<br /></td>
     </tr>
   </tbody>
 </table>
