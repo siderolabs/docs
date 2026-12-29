@@ -17,7 +17,7 @@ Talos Director converts virtual machines from VMware vCenter or a standalone ESX
 
 ## Convert a VM
 
-Navigate to **Services** > **Conversions** > **Conversion Jobs** and select **New Conversion** to start a conversion. The wizard has five steps.
+Navigate to **Platform services** > **Conversions** > **Conversion jobs** and select **Create conversion** to start a conversion. The wizard has six steps.
 
 ### 1. Connect
 
@@ -38,7 +38,7 @@ Choose the cutover mode on this step (see [Cutover modes](#cutover-modes)). Talo
 
 **Guest credentials** are optional. With an account on the guest operating system, Talos Director can check the guest agent and drivers itself, reads the guest's network configuration, and removes VMware Tools. For a cold conversion of a Windows VM that is still running, it removes them from the source VM before the copy, which shuts the guest down. Without them, confirm the guest agent and drivers yourself on this step.
 
-Scheduled and automatic cutover read the running VM through a **conversion proxy**: a small appliance VM that runs inside vSphere, attaches the source VM's disks to itself, and streams them to the destination host. Talos Director doesn't use VMware's Virtual Disk Development Kit (VDDK) in this release, so you don't need to upload one. To add a proxy, open **Conversion Proxies** from the top of the **Conversion Jobs** page and select **Deploy from the registry**, or **Manual configuration** to create a machine configuration and import the appliance yourself. A deployed proxy is sized at 4 vCPU and 4 GiB of memory unless you change it. The proxy polls Talos Director for work, so it must be able to reach Talos Director. Without a registered proxy, Talos Director refuses a scheduled or automatic conversion. Cold conversions don't need one.
+Scheduled and automatic cutover read the running VM through a **conversion proxy**: a small appliance VM that runs in the same vCenter, or on the same standalone ESXi host, as the source VM. It attaches the source VM's disks to itself and streams them to the destination host. Talos Director doesn't use VMware's Virtual Disk Development Kit (VDDK) in this release, so you don't need to upload one. To add a proxy, select the proxies button at the top of the **Conversion jobs** page, which reads **No live proxies** until one is running. Then select **Deploy from the registry**, or **Manual configuration** to create a machine configuration and import the appliance yourself. A deployed proxy is sized at 4 vCPU and 4 GiB of memory unless you change it. The proxy polls Talos Director for work, so it must be able to reach Talos Director. Without a registered proxy, Talos Director refuses a scheduled or automatic conversion. Cold conversions don't need one.
 
 ### 4. Configure
 
@@ -51,15 +51,19 @@ Scheduled and automatic cutover read the running VM through a **conversion proxy
 | **Host** | The host that runs the conversion and owns the VM. **Auto-select host** is on by default; turn it off to choose a host, with its free space shown. |
 | **Cutover mode** | How much downtime the conversion takes, as chosen on the Requirements step. See [Cutover modes](#cutover-modes). |
 | **Conversion method** | **Direct (qemu-img)**, the only method in this release. |
-| **Disk format** | **Raw** (the default: best performance and NFS reliability) or **QCOW2** (thin-provisioned, and required for incremental backup). |
-| **Disk bus** | **Auto** (the default), **VirtIO**, **SCSI**, or **SATA**. Choose SATA for a Windows guest without VirtIO drivers. It runs noticeably slower. |
-| **Guest network** | How the converted VM gets its addresses: keep the source VM's configuration, set a new one, or leave the guest on DHCP. The configuration is applied through the **Guest Agent** (the default), **Cloud-Init** (Linux), or **None**. On Windows, the guest agent applies the network identity after first boot. |
+| **Disk format** | **Raw** (best performance and NFS reliability; the default unless your platform settings name another format) or **QCOW2** (thin-provisioned, and required for incremental backup). |
+| **Disk bus** | **Auto** (the default), **VirtIO**, **SCSI**, or **SATA**. SATA is emulated, so it needs no guest drivers but runs noticeably slower. |
+| **Guest network** | How the converted VM gets its addresses: keep the source VM's configuration, set a new one, or leave it unconfigured so the guest uses DHCP. A kept or new configuration is applied through the **Guest agent** (the default) or **Cloud-Init** (Linux). On Windows, the guest agent applies the network identity after first boot. |
 
-Under **Conversion options**, choose whether to shut the source down before a cold conversion (**Shutdown source VM before conversion**, on by default), whether to start the VM afterwards (**Start VM after conversion**, on by default), and a **Maximum throughput (Mbit/s)** for the proxy's copy (0 leaves it unlimited). For scheduled cutover, set the **Scheduled cutover time** (leave it blank to trigger cutover yourself) and how many minutes to wait before cutover is forced if the copy hasn't converged.
+Under **Conversion options**, choose whether to shut the source down before a cold conversion (**Shutdown source VM before conversion**, on by default), whether to start the VM afterwards (**Start VM after conversion**, on by default), whether to delete the partial copy if the job fails (**Remove the partially converted disks if the conversion fails**, on by default), and a **Maximum throughput (Mbit/s)** for the proxy's copy (0 leaves it unlimited). For scheduled cutover, set the **Scheduled cutover time** (leave it blank to trigger cutover yourself) and how many minutes to wait before cutover is forced if the copy hasn't converged.
 
-### 5. Convert
+### 5. Review
 
-Start the conversion. Progress, transfer rate, and time remaining appear on the **Conversion Jobs** page (`/conversion-jobs`), alongside every past conversion and its outcome.
+Check the destination and options, then select **Start conversion**. If Talos Director refuses the conversion, the reason appears on this step.
+
+### 6. Convert
+
+The conversion runs in the background, so you can leave the wizard. Progress, transfer rate, and time remaining appear on the **Conversion jobs** page (`/conversion-jobs`), alongside every past conversion and its outcome.
 
 ## Cutover modes
 
@@ -72,5 +76,5 @@ Start the conversion. Progress, transfer rate, and time remaining appear on the 
 ## Known limitations
 
 - **One network per VM.** All of a VM's network interfaces attach to the one destination network you choose.
-- **Interrupted conversions.** A conversion that fails during the copy can't pick up where it stopped. Select **Retry** on the **Conversion Jobs** page to start a new job with the same source, destination, and options, which copies the VM again from the start. **Edit and Retry** opens the wizard with those settings filled in, so you can change them first.
+- **Interrupted conversions.** A conversion that fails during the copy can't pick up where it stopped. Select **Retry** on the **Conversion jobs** page to start a new job with the same source, destination, and options, which copies the VM again from the start. **Edit and retry** opens the wizard with those settings filled in, so you can change them first.
 - **VMs with several disks.** A cold conversion of a VM with several disks can fail when it reads through vCenter's export service and the export lease expires partway through. Include a multi-disk VM in your pilot.

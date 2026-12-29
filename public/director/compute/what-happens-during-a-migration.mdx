@@ -1,17 +1,17 @@
 ---
 title: What Happens During a Migration
-description: What Talos Director does between the moment you click Convert and the moment a former VMware virtual machine boots on a Talos Linux host, stage by stage, and how each cutover mode trades downtime for simplicity.
+description: What Talos Director does between the moment you start a conversion and the moment a former VMware virtual machine boots on a Talos Linux host, stage by stage, and how each cutover mode trades downtime for simplicity.
 ---
 
 import DirectorLimitedAvailability from '/snippets/director-limited-availability.mdx';
 
 <DirectorLimitedAvailability />
 
-[Migrate from VMware](/director/compute/migrate-from-vmware) walks through the wizard. This page explains what the conversion engine does once you click **Convert**: where the work runs, what each stage changes, what each cutover mode means for the source VM, and what happens if something goes wrong in the middle.
+[Migrate from VMware](/director/compute/migrate-from-vmware) walks through the wizard. This page explains what the conversion engine does once you select **Start conversion**: where the work runs, what each stage changes, what each cutover mode means for the source VM, and what happens if something goes wrong in the middle.
 
 ## Converting many VMs
 
-Each VM is its own conversion job, with the stages, cutover modes, and rollback described on this page. Talos Director doesn't group VMs into waves or run waves of conversions in this release. Start each job from the **Conversion Jobs** page. Each host runs up to five conversions at a time by default.
+Each VM is its own conversion job, with the stages, cutover modes, and rollback described on this page. Talos Director doesn't group VMs into waves or run waves of conversions in this release. Start each job from the **Conversion jobs** page. Each host runs up to five conversions at a time by default.
 
 ## Where the conversion runs
 
@@ -40,10 +40,11 @@ The diagram follows a job with scheduled or automatic cutover. Everything up to 
 %%{init: {"flowchart": {"wrappingWidth": 200, "nodeSpacing": 20, "rankSpacing": 30}}}%%
 flowchart LR
   subgraph serving["<span style='color:#131316'>Source VM serving</span>"]
-    dl["Downloading<br/><small>base copy, then delta passes</small>"]
+    dl["Warm seeding,<br/>Warm syncing<br/><small>base copy, then delta passes</small>"]
   end
 
   subgraph outage["<span style='color:#131316'>Planned outage</span>"]
+    cut["Cutting over<br/><small>source shutdown, final delta</small>"]
     conv["Converting"]
     cust["Customizing"]
     create["Creating VM"]
@@ -52,23 +53,27 @@ flowchart LR
 
   done["Completed"]
 
-  dl -- "cutover" --> conv --> cust --> create --> start --> done
+  dl -- "cutover" --> cut --> conv --> cust --> create --> start --> done
 
   classDef stage fill:#FFFFFF,stroke:#BFBFBF,color:#131316
   classDef final fill:#131316,stroke:#5A5A58,color:#F5F5F4
-  class dl,conv,cust,create,start stage
+  class dl,cut,conv,cust,create,start stage
   class done final
   style serving fill:#EEF6F0,stroke:#9CCFAA,color:#131316
   style outage fill:#FBECEB,stroke:#E04B45,color:#131316
 ```
 
-The **Conversion Jobs** page shows one status per job. Each status corresponds to the following work.
+The **Conversion jobs** page shows one status per job. Each status corresponds to the following work.
 
 | **Status** | **What is happening** |
 | --- | --- |
-| **Downloading** | The source VM's disks are being read from vCenter into the destination storage pool. How depends on the cutover mode (below). |
+| **Downloading** | Cold cutover: the disks of the powered-off source VM are being read into the destination storage pool. |
+| **Warm seeding** | Scheduled and automatic cutover: the base copy is running while the source VM stays online. |
+| **Warm syncing** | Scheduled and automatic cutover: a delta pass is copying the blocks that changed since the last one. |
+| **Warm ready** | Scheduled cutover: the copy is in sync and the job is waiting for the cutover time, or for you to trigger it. |
+| **Cutting over** | Scheduled and automatic cutover: the source VM is being shut down and the final delta copied. |
 | **Converting** | The copied disks are converted to the format you chose. Raw needs no conversion, so this stage is immediate. QCOW2 needs a full `qemu-img` pass over every disk, which takes time in proportion to disk size. This is the **Direct (qemu-img)** conversion method, the only one in this release. |
-| **Customizing** | The guest is prepared to boot on KVM without anyone logging in. The engine works on the converted disks, not the source VM. It rebuilds the Linux initramfs with VirtIO drivers, removes open-vm-tools from Linux guests, repairs the UEFI boot path (fresh firmware variables, and on Windows a rebuilt boot configuration), removes devices that only existed on VMware, and writes the network identity it read from the source using the method you chose: cloud-init for Linux, the guest agent for Linux or Windows, or none. On Windows, the guest agent applies the network identity after first boot. If the source had a virtual TPM, the destination gets one too. |
+| **Customizing** | The guest is prepared to boot on KVM without anyone logging in. The engine works on the converted disks, not the source VM. It rebuilds the Linux initramfs with VirtIO drivers, removes open-vm-tools from Linux guests, repairs the UEFI boot path (fresh firmware variables, and on Windows a rebuilt boot configuration), removes devices that only existed on VMware, and writes the network configuration you chose through cloud-init (Linux) or the guest agent (Linux or Windows), or writes nothing if you left the guest on DHCP. On Windows, the guest agent applies the network identity after first boot. If the source had a virtual TPM, the destination gets one too. |
 | **Creating VM** | A VM is defined on the destination host with the same CPU, memory, firmware, and Secure Boot settings, its converted disks, and its network interfaces, all attached to the one virtual network you chose. |
 | **Starting** | The VM boots. Once the guest agent reports in, the engine applies any remaining post-boot configuration, such as a network address it could not write to the disk, and removes VMware Tools from a Windows guest if it is still installed. |
 | **Completed** | The VM is running on Talos Director. The source VM remains in vCenter, powered off. |
@@ -79,15 +84,15 @@ The cutover mode decides when the source VM stops and how much of the copy happe
 
 ### Cold
 
-The source VM is powered off before the copy starts and stays off. The engine reads its disks whole, using the fastest path available: directly from the NFS datastore when the host can mount it, through a conversion proxy, or through vCenter's export service. Downtime lasts the entire job. Nothing on the source changes during the copy, so this is the simplest and most predictable mode, suited to workloads that tolerate a maintenance window.
+The source VM is powered off before the copy starts and stays off. The engine reads its disks whole, using the fastest path available: directly from the NFS datastore when the host can mount it, through a conversion proxy, or through vCenter's export service. Downtime lasts the entire job. The source's data does not change during the copy, so this is the simplest and most predictable mode, suited to workloads that tolerate a maintenance window.
 
 ### Scheduled cutover
 
-The source VM keeps running. The engine takes a snapshot of it and copies that as the base. The snapshot is quiesced when VMware Tools is running in the guest, so the guest's filesystems are consistent, and crash-consistent when it is not. The engine then runs **delta passes**: take a new snapshot, ask VMware's changed block tracking which blocks changed since the last one, copy only those. Passes repeat until the copy is in sync, and the job then shows **In sync; awaiting scheduled cutover**, running further passes as needed to stay in sync.
+The source VM keeps running. The engine takes a snapshot of it and copies that as the base. The snapshot is quiesced when VMware Tools is running in the guest, so the guest's filesystems are consistent, and crash-consistent when it is not. The engine then runs **delta passes**: take a new snapshot, ask VMware's changed block tracking which blocks changed since the last one, copy only those. Passes repeat until the copy is in sync, and the job then shows **Warm ready** with the step **Awaiting scheduled cutover**, running further passes to stay close to the source.
 
 At the scheduled time, or when you trigger it, the engine asks the guest to shut down and waits up to five minutes for it to power off. If VMware Tools is not running to receive the request, the engine powers the source off hard, the same as pulling its power cable, and the final delta comes from a crash-consistent state. If the guest is still running after five minutes, the job fails and the source stays on. For databases and other workloads that need a clean shutdown, stop the application or the guest yourself before the cutover time. After the source is off, the engine copies the final delta and the job moves through the remaining stages.
 
-Two limits bound the wait. The snapshot chain on the source is capped (12 snapshots by default) so redo logs cannot grow without limit while the job waits, and the chain is consolidated once at the end, when no changed-block query depends on it. The engine never consolidates mid-flight, because doing so would corrupt the destination.
+The engine keeps the snapshot chain on the source short. After each pass it removes the previous snapshot, and vSphere consolidates it. While the job waits, the engine runs up to 12 more passes, spread across the time until the scheduled cutover, or five minutes apart if you left the time blank. After the last pass, further changes wait for the final delta, so a long wait after that point means a larger final delta and a longer outage.
 
 ### Automatic cutover
 
@@ -105,19 +110,27 @@ The base copy is the longest stage and runs at the speed of the storage network.
 
 ## Failure handling and rollback
 
-You can cancel a job at any stage before completion. Cancel marks the job cancelled and tells the destination host to stop, and the daily cleanup removes any partially converted disk files from the destination pool. For scheduled and automatic jobs, the engine removes the snapshots it created on the source and turns changed block tracking back off if it was the one that turned it on. Before cutover, the source VM keeps running throughout. After cutover has started, the source is already powered off, and cancelling does not power it back on. Power it on in vCenter to resume service.
+You can cancel a job at any stage before completion. Cancel marks the job cancelled and tells the destination host to stop and remove the partially converted disk files. If the host can't be reached, the daily cleanup removes them. The engine also removes the snapshots it created on the source. Changed block tracking, which scheduled and automatic jobs turn on, stays on. Before cutover, the source VM keeps running throughout. After cutover has started, the source is already powered off, and cancelling does not power it back on. Power it on in vCenter to resume service.
 
 Progress is monitored for stalls, so a copy that stops making progress is reported as stalled rather than sitting at the same percentage indefinitely, while a job waiting for a scheduled cutover is reported as waiting.
 
-A conversion that fails during the copy can't pick up where it stopped. Select **Retry** on the **Conversion Jobs** page to start a new job with the same source, destination, and options, which copies the VM again from the start. **Edit and Retry** opens the wizard with those settings filled in, so you can change them first.
+When a job fails during the copy, Talos Director removes the partially converted disks from the destination pool a couple of minutes later, unless you cleared **Remove the partially converted disks if the conversion fails** in the wizard. If files remain after a failed or cancelled job, **Delete record** on the **Conversion jobs** page can remove them along with the job.
 
-The source VM is never deleted. Customization happens on the converted copy, and the only change made to the source is removing VMware Tools, for a cold conversion of a running Windows VM with guest credentials. After cutover it remains in vCenter, powered off, so rolling back means powering it on again. Decommission it once the converted VM is confirmed working.
+A conversion that fails during the copy can't pick up where it stopped. Select **Retry** on the **Conversion jobs** page to start a new job with the same source, destination, and options, which copies the VM again from the start. **Edit and retry** opens the wizard with those settings filled in, so you can change them first.
+
+The source VM is never deleted. Customization happens on the converted copy. Apart from temporary snapshots and the shutdown, the source can change in these ways:
+
+- VMware Tools is removed for a cold conversion of a running Windows VM with guest credentials.
+- Changed block tracking is turned on for scheduled and automatic cutover, and stays on.
+- After a successful conversion, the VM is renamed in vCenter with the suffix `_convertedon_` and the date.
+
+After cutover the source remains in vCenter, powered off, so rolling back means powering it on again. Decommission it once the converted VM is confirmed working.
 
 ## Other migration methods
 
 Conversion from vCenter is the main path, and not the only one.
 
-- **OVF import** brings in a VM exported as an OVF package from any platform.
-- **Import existing VMs** discovers VM disk images already present in a storage pool and defines VMs around them.
+- **OVF import** converts an OVF or OVA package into a template in the content library, which you then create VMs from.
+- **Register VM** defines a VM from an XML configuration file already present in a storage pool, using the disk files it names.
 - **Cross-cluster migration** moves a VM between two Talos Director compute clusters, streaming its disks host to host.
-- **Cross-instance migration** moves a VM between two Talos Director deployments, for example between data centers.
+- **Cross-instance migration** moves a powered-off VM between two Talos Director deployments, for example between data centers.
