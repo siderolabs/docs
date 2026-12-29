@@ -9,40 +9,40 @@ import DirectorLimitedAvailability from '/snippets/director-limited-availability
 
 High Availability (HA) restarts a failed host's VMs on the surviving hosts in the cluster. The Resource Scheduler places new VMs and live-migrates running VMs between hosts to keep load balanced. Both are configured per cluster, and every setting below applies to all hosts in that cluster. HA is part of every Talos Director edition. The Resource Scheduler is part of Talos Director Plus.
 
-This guide covers a cluster that already exists. To set HA and the Resource Scheduler when you first create a cluster, use the **Create Cluster** dialog instead (see [Clusters](/director/compute/clusters)).
+This guide covers a cluster that already exists. To set HA and the Resource Scheduler when you first create a cluster, use the **Create cluster** dialog instead (see [Clusters](/director/compute/clusters)).
 
 ## Open the cluster settings
 
-1. Go to **Compute** → **Host Clusters**.
+1. Go to **Compute** > **Host clusters**.
 2. Click the name of the cluster to open its detail page. The **Cluster settings** tile shows whether High Availability and the Resource Scheduler are enabled.
-3. In the upper-right corner, click **Actions** → **Edit Cluster**.
+3. In the upper-right corner, click **Actions** > **Edit cluster**.
 
-The **Edit Cluster** dialog opens with five tabs. This guide covers two of them:
+The **Edit cluster** dialog opens with five tabs. This guide covers two of them:
 
 | Tab | What it configures |
 | --- | --- |
 | **Resource Scheduler** | Automatic placement and load balancing. Covered below. |
-| **High Availability** | Failover restarts, admission control, Proactive HA, and storage heartbeat and fencing. Covered below. |
+| **High availability** | Failover restarts, admission control, Proactive HA, and storage heartbeat and fencing. Covered below. |
 
-Changes take effect only when you click **Save Changes**. **Cancel** discards everything you changed in the dialog, on every tab.
+Changes take effect only when you click **Save changes**. **Cancel** discards everything you changed in the dialog, on every tab.
 
 ## Configure the Resource Scheduler
 
 On the **Resource Scheduler** tab, turn on **Enable Resource Scheduler** to have Talos Director balance VM workloads across the cluster's hosts. A status badge (for example, **Healthy**) shows the scheduler's current state, and **Evaluate now** runs an evaluation pass immediately instead of waiting for the next scheduled one. **Evaluate now** appears once the cluster has been saved with the Resource Scheduler on.
 
-Defaults depend on how the cluster was made. A cluster created in the console starts with the Resource Scheduler in **Fully Automated** and High Availability on. The cluster created when Talos Director was installed starts with the Resource Scheduler in **Manual** and High Availability off.
+Defaults depend on how the cluster was made. A cluster created in the console starts with the Resource Scheduler in **Fully automated** and High Availability on. The cluster created when Talos Director was installed starts with the Resource Scheduler in **Manual** and High Availability off.
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| **Automation Level** | Fully Automated (Manual on the cluster created at install) | Which migration recommendations are applied without approval.<br />**Fully Automated** applies recommendations from priority 1 up to the **Migration Aggressiveness** value, and higher priorities stay pending for approval (priority 1 always applies).<br />**Partially Automated** applies moves off a host in trouble: a host over a critical CPU or memory threshold, a host under memory pressure, or a VM that needs NUMA relief. Load-balancing moves wait for approval.<br />**Manual** requires approval for all recommendations.<br />Initial placement of new VMs is automatic at every level. |
-| **Migration Aggressiveness** | 3 (Moderate) | How readily the scheduler migrates, from **Conservative (1)** to **Aggressive (5)**. At 3, a balancing move needs a load-score spread of at least 0.15 between the source and destination hosts, and an expected benefit greater than 1.2× the migration cost. |
-| **Imbalance Threshold** | 20% (50% on the cluster created at install) | The minimum imbalance before the scheduler considers migrating anything. |
-| **Max Concurrent Migrations** | 5 | The maximum number of live migrations that run at the same time across the cluster, from 1 to 32. |
-| **Let live migrations finish in post-copy** | On | A migration that can't keep up with a busy VM finishes by running the VM on the destination host while the rest of its memory follows. If the migration network fails during that phase, the VM stays paused until the transfer resumes. |
-| **Max Outbound Migrations per Host** | 5 | How many migrations one host can send at once, for example while it is emptied for maintenance, from 1 to 16. |
-| **Max Inbound Migrations per Host** | 2 | How many migrations one host can receive at once, from 1 to 8. |
+| **Automation level** | Fully automated (Manual on the cluster created at install) | Which migration recommendations are applied without approval.<br />**Fully automated** applies recommendations from priority 1 up to the **Migration aggressiveness** value. Higher priority numbers wait for approval. Priority 1 always applies, within the migration limits below.<br />**Partially automated** applies moves off a host in trouble, up to the same value: a host over a critical CPU or memory threshold, with heavy CPU contention, or under memory pressure. It also applies moves that give a VM NUMA relief or repair a broken mandatory anti-affinity rule. Load-balancing moves wait for approval.<br />**Manual** requires approval for all recommendations.<br />Initial placement of new VMs is automatic at every level. |
+| **Migration aggressiveness** | 3 (Moderate) | How readily the scheduler migrates, from **Conservative (1)** to **Aggressive (5)**. At 3, a balancing move needs a load-score spread of at least 0.15 between the source and destination hosts, and an expected benefit greater than 1.2× the migration cost. |
+| **Imbalance threshold** | 20% (50% on the cluster created at install) | The minimum imbalance before the scheduler looks for load-balancing moves, from 5% to 100%. |
+| **Max concurrent migrations** | 5 | The maximum number of live migrations that run at the same time across the cluster, from 1 to 32. |
+| **Let live migrations finish in post-copy** | On | A migration that can't keep up with a busy VM finishes by running the VM on the destination host while the rest of its memory follows. Used only between hosts that support it. If the migration network fails during that phase, the VM stays paused until the transfer resumes. |
+| **Max outbound migrations per host** | 5 | How many migrations one host can send at once, for example while it is emptied for maintenance, from 1 to 16. |
+| **Max inbound migrations per host** | 2 | How many migrations one host can receive at once, from 1 to 8. |
 | **Maintenance mode exit cool down** | 2 minutes | How long a host that just exited maintenance mode must stay healthy before the scheduler rebalances workloads back onto it. |
-| **Moves that copy VM disks** | Inherit platform setting | Whether scheduler moves and maintenance evacuations may copy a VM's disks.<br />**Inherit platform setting** uses the platform-wide setting, which is off by default. The option shows the current platform value.<br />**Allowed** means the Resource Scheduler may move a VM whose disks are on host-local storage by copying them, and maintenance evacuation may also move VMs to standalone hosts and other clusters.<br />**Not allowed** keeps those moves off for this cluster.<br />HA restarts never copy disks. |
+| **Moves that copy VM disks (Resource Scheduler and maintenance evacuation)** | Inherit platform setting | Whether scheduler moves and maintenance evacuations may copy a VM's disks.<br />**Inherit platform setting** uses the platform-wide setting, which is off by default. The option shows the current platform value.<br />**Allowed** means the Resource Scheduler may move a VM whose disks are on host-local storage by copying them, and maintenance evacuation may also move VMs to standalone hosts and other clusters.<br />**Not allowed** keeps those moves off for this cluster.<br />HA restarts never copy disks. |
 
 The migration limits and the post-copy setting also apply to manual moves and maintenance evacuations, and **Moves that copy VM disks** also applies to maintenance evacuations, even while the Resource Scheduler is off.
 
@@ -50,12 +50,17 @@ The migration limits and the post-copy setting also apply to manual moves and ma
 
 The scheduler evaluates the cluster in passes and only looks for moves when there is a reason to:
 
-- A pass looks for moves only when the imbalance score reaches the **Imbalance Threshold**, or when a host is at or above 85% actual CPU or memory use.
-- A source host under 30% actual CPU and memory use, and under 50% allocation, has minimal urgency.
+- The imbalance score reaches the **Imbalance threshold**.
+- A host is at or above 85% actual CPU or memory use, or its CPU contention reaches 10%.
+- A host has come back from maintenance mode and its cool down has ended.
+- A VM has had much of its memory on the wrong NUMA node for at least 10 minutes.
+- VMs that a mandatory anti-affinity rule keeps apart are running on the same host.
+
+A source host under 30% actual CPU and memory use, and under 50% allocation, has minimal urgency.
 
 ## Configure High Availability
 
-On the **High Availability** tab, turn on **Enable High Availability (HA)** to have Talos Director restart VMs on surviving hosts when a host fails. While HA is off, VM restart priorities have no effect.
+On the **High availability** tab, turn on **Enable high availability (HA)** to have Talos Director restart VMs on surviving hosts when a host fails. While HA is off, VM restart priorities have no effect.
 
 <Warning>
 HA acts on the cluster's current state as soon as you save. If a host is already down when you turn HA on, its VMs can be restarted on other hosts right away.
@@ -63,14 +68,16 @@ HA acts on the cluster's current state as soon as you save. If a host is already
 
 | Setting | Options | Description |
 | --- | --- | --- |
-| **Enable Admission Control** | On / Off | Checks that the cluster keeps enough spare capacity to restart VMs after the number of host failures set below. When it no longer does, Talos Director raises the **HA Admission Control Failure** alert. The setting doesn't stop you from creating or powering on VMs. Distributed Power Management won't power off a host if that would use up the reserve. |
-| **Host Failures to Tolerate** | 1 to 4 host failures | How many host failures the reserved capacity must cover. |
-| **VM Restart Priority** | Disabled, Low, Medium, High, Highest | The cluster default for the order in which VMs restart after a host failure. Higher-priority VMs restart first. A **Disabled** restart priority means HA does not restart that VM after a host failure; the VM stays down until someone starts it. |
-| **Host Isolation Response** | Leave VMs Running (default), Shutdown VMs, Power Off VMs | What a host does with its running VMs when it loses network contact with the cluster but keeps running. |
-| **Slot Size Policy** | Auto, Fixed, Disabled | Stored with the cluster but not used in this release. Admission control doesn't read it. |
+| **Enable admission control** | On (default), Off (default on the cluster created at install) | Checks that the cluster keeps enough spare capacity to restart VMs after the number of host failures set below. When it no longer does, Talos Director raises the **HA Admission Control Failure** alert. The setting doesn't stop you from creating or powering on VMs. |
+| **Host failures to tolerate** | 1 (default) to 4 host failures | How many host failures the spare capacity must cover. While HA is on, power management, which is part of Talos Director Plus, won't power off a host that this capacity needs, even if admission control is off. |
+| **VM restart priority** | Disabled, Low, Medium (default), High, Highest | The cluster default for the order in which VMs restart after a host failure. Higher-priority VMs restart first. A **Disabled** restart priority means HA does not restart that VM after a host failure; the VM stays down until someone starts it. |
+| **Host isolation response** | Leave VMs running (default), Shutdown VMs, Power off VMs | What happens to a host's running VMs when the host loses network contact with Talos Director but keeps running. **Shutdown VMs** and **Power off VMs** stop them, and Talos Director restarts them on other hosts once they are released. Both need the datastore heartbeat. Without one, Talos Director only raises an alert. Whatever this setting says, an isolated host can stop its replicated VMs itself while **Automatic failover for replicated VMs** is on. |
+| **Slot size policy** | Auto, Fixed, Disabled | Stored with the cluster but not used in this release. Admission control doesn't read it. |
 
 <Note>
-High Availability restarts a host's VMs only after a second source confirms that the host is down, besides the lost connection to its host agent. The sources are a missing datastore heartbeat, the host's BMC reporting it powered off, Talos Director failing to reach the host directly, and the peer verdict. The peer verdict counts only on a cluster of at least three hosts with **Automatic failover for replicated VMs** turned on, and a failure it confirms on its own restarts replicated VMs only.
+High Availability restarts a host's VMs only after a second source confirms that the host is down, besides the lost connection to its host agent. The sources are a missing datastore heartbeat, the host's BMC reporting it powered off, Talos Director failing to reach the host directly, and the peer verdict. The peer verdict counts only on a cluster of at least three hosts with **Automatic failover for replicated VMs** turned on, whose host agents support it and have a working watchdog, and a failure it confirms on its own restarts replicated VMs only. A host with none of these sources is never declared failed, and its VMs wait for it.
+
+If many hosts go silent at once, Talos Director treats it as a likely monitoring fault and holds off. See [What happens when a host fails](/director/overview/how-talos-director-works#what-happens-when-a-host-fails).
 
 Even after a failure is confirmed, Talos Director may hold the restarts if it couldn't fence the host through its BMC and the host's disk locks weren't released, because the VMs could still be running there. It raises an alert instead, and you confirm the host is down at its console or BMC, then start its VMs by hand. Set up BMC fencing on every host in a cluster that relies on High Availability.
 </Note>
@@ -94,7 +101,7 @@ With **Evacuate VMs automatically**, running VMs are not moved by this. When a f
 
 ### Platform-wide Proactive HA settings
 
-The platform default for Proactive HA, and the signals it acts on, are set under **Administration** → **Settings** → **Compute** → **High availability**. Clusters can override the response mode, but not the signals.
+The platform default for Proactive HA, and the signals it acts on, are set under **Administration** > **Settings** > **Compute** > **High availability**. Clusters can override the response mode, but not the signals.
 
 **Proactive HA** sets the platform default response, with the same options as the cluster setting: **Off**, **Alert only**, or **Evacuate VMs automatically**.
 
@@ -120,24 +127,24 @@ Only hosts that belong to a cluster, whose agent is connected, and whose compone
 - **Two hosts reporting the same signal cancel the evaluation.** Identical simultaneous signals are treated as a monitoring fault, not a hardware fault, and the whole evaluation is dropped, recommendations included. Hosts tripping different signals don't cancel each other.
 - **Evidence older than 10 minutes is ignored.** A stale reading cannot trigger an action.
 
-**Recent proactive actions** lists actions taken across every cluster, read from the audit trail. Entries name the host acted on but not its cluster. An empty list means nothing was detected or nothing was evaluated; it does not confirm that the evaluation loop is running.
+**Recent proactive actions** lists actions from the last 7 days across every cluster, read from the audit trail. Entries name the host acted on but not its cluster. An empty list means nothing was detected or nothing was evaluated in that time. It does not confirm that the evaluation loop is running.
 
 ## Configure storage heartbeat and fencing
 
-The **Storage Heartbeat & Fencing** section, at the bottom of the High Availability tab, controls how Talos Director confirms that a host has really failed before restarting its VMs elsewhere. A status banner at the top of the section flags hosts that need attention, for example a host whose fencing credentials are verified but whose fencing is disabled.
+The **Storage heartbeat & fencing** section, at the bottom of the **High availability** tab, controls how Talos Director confirms that a host has really failed before restarting its VMs elsewhere. While HA is on, a status banner at the top of the section flags hosts that need attention, for example a host whose fencing credentials are verified but whose fencing is disabled. **Enable datastore heartbeat** and **Automatic failover for replicated VMs** can be changed only while HA is on.
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| **Enable Datastore Heartbeat** | Off | Monitors host health through heartbeats written to shared storage. When on, you must also select a **Heartbeat Storage Pool**. |
-| **Heartbeat Storage Pool** | None | Required when Datastore Heartbeat is on. Select a shared NFS storage pool that every host in the cluster can access. |
+| **Enable datastore heartbeat** | Off | Monitors host health through heartbeats written to shared storage. When on, you must also select a **Heartbeat storage pool**. |
+| **Heartbeat storage pool** | None | Required when the datastore heartbeat is on. Select a shared NFS storage pool that every host in the cluster can access. |
 | **Automatic fencing enablement** | On | Hosts whose BMC credentials verify as ready on consecutive sweeps get fencing enabled automatically. The change is audited and never automatically reversed, and explicit per-host settings are not overridden. Turn this off to require manual per-host enablement. |
-| **Automatic failover for replicated VMs** | On (also on the cluster created at install, where HA itself starts off) | When a host fails, its replicated VMs are restarted from their replicas on another host. On a cluster with no datastore heartbeat, where not every host has verified fencing, turning this on also lets the other hosts confirm a failure (the peer verdict). An isolated host then stops its replicated VMs, and its watchdog may reset it. |
+| **Automatic failover for replicated VMs** | On (also on the cluster created at install, where HA itself starts off) | When a host fails, its replicated VMs are restarted from their replicas on another host. On a cluster with no datastore heartbeat, where not every host has verified fencing, turning this on also lets the other hosts confirm a failure (the peer verdict). An isolated host then stops its replicated VMs, and its watchdog may reset it, so the console asks you to confirm. **Advanced timing** sets how long a host must be isolated before it stops them (60 seconds by default) and how long a host must be silent before the peer verdict counts (150 seconds by default). |
 | **Host watchdog backstop** | On | Fencing-enabled hosts that have a hardware watchdog keep a countdown that the agent renews. If the agent hangs or crashes and can no longer renew its storage locks, the watchdog recovers the host before any other host may take over its VMs. Turning this off suppresses the backstop for the whole cluster. |
 | **Watchdog action** | Restart the host | What the watchdog does when it fires. **Restart the host** is self-healing: the host reboots and rejoins the cluster. **Power the host off** keeps the host down for inspection until an operator powers it back on. |
 | **Failover restart concurrency** | 32 | How many failover VM restarts each surviving host runs in parallel. Leave blank to use the default. |
 
 <Note>
-The heartbeat pool must be mounted on every host in the cluster. Check the pool's **Host Mounts** on its Overview tab before you select it (see [Storage Pools](/director/compute/storage-pools)). A host that can't reach the heartbeat pool can't take part in failure detection.
+The heartbeat pool must be mounted on every host in the cluster. Check the pool's **Host mounts** on its **Overview** tab before you select it (see [Storage Pools](/director/compute/storage-pools)). A host that can't reach the pool can't write its heartbeat, so the pool can't show whether that host is still running.
 </Note>
 
 <Note>
@@ -150,6 +157,6 @@ Lower **Failover restart concurrency** only if mass VM restarts after a failure 
 
 ## Save and verify
 
-1. Click **Save Changes**.
+1. Click **Save changes**.
 2. On the cluster detail page, check that the **Cluster settings** tile shows the new High Availability and Resource Scheduler state.
-3. To see the Resource Scheduler act on the new settings right away, click **Actions** → **Evaluate scheduler now** on the cluster detail page.
+3. To see the Resource Scheduler act on the new settings right away, click **Actions** > **Evaluate scheduler now** on the cluster detail page.
