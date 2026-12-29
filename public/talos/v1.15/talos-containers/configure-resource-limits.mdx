@@ -1,0 +1,120 @@
+---
+title: "Configure Resource Limits for a Talos Container"
+sidebarTitle: "Configure Resource Limits"
+description: "Limit the CPU, memory and swap that a Talos Container can use, and the memory that all containers on a machine use together."
+canonical: https://docs.siderolabs.com/talos/v1.15/talos-containers/configure-resource-limits
+---
+
+import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
+
+<VersionWarningBanner />
+
+Talos Containers share the machine's CPU and memory with Kubernetes workloads and system services.
+This page explains how to limit the CPU, memory and swap of one container, and the memory of all containers on a machine together.
+For more information, see the [`ContainerConfig` reference](../reference/configuration/container/containerconfig).
+
+## Limit CPU and memory
+
+The `resources.limits` field sets the most CPU and memory a container can use.
+Talos applies the limits to the container's cgroup.
+
+Each limit sets a cgroup v2 file:
+
+- **`cpu`**: Set in millicores, such as `1500m`. Talos writes it to `cpu.max` as a quota of CPU time per 100 ms period, where `1000m` is 100 ms of CPU time per period.
+- **`memory`**: Set as a size, such as `512MiB`. Talos writes it to `memory.max`.
+
+**Example:** The following document sets a CPU limit of `1500m` and a memory limit of 512 MiB:
+
+```yaml
+apiVersion: v1alpha1
+kind: ContainerConfig
+name: web
+image: registry.example.com/web:v1.0.0
+resources:
+  limits:
+    cpu: 1500m
+    memory: 512MiB
+```
+
+Both limits are optional, and a limit that is not set means no limit.
+
+When the whole machine runs low on memory, the [Talos OOM handler](../configure-your-talos-cluster/system-configuration/oom) can also kill a container.
+With the default ranking, the handler only picks containers that have no memory limit.
+It ranks them in the `Besteffort` class, with BestEffort Kubernetes pods, above Burstable pods and virtual machines.
+As with a kill for going over the memory limit, the restart policy decides whether Talos starts the container again, and under sustained memory pressure a restarted container can be killed again.
+A custom [`cgroupRankingExpression`](../reference/configuration/runtime/oomconfig) can use `path` to rank containers differently or to exempt them.
+
+## Limit swap
+
+On a machine with [swap](../configure-your-talos-cluster/storage-and-disk-management/swap) enabled, a container can use swap as well as memory.
+When such a container reaches its memory limit, the kernel moves some of its memory to swap instead of stopping it.
+
+The `resources.limits.swap` field sets the most swap a container can use:
+
+- **A size, such as `256MiB`**: The container can use up to that much swap.
+- **`0`**: The container cannot use swap, so when it goes over its memory limit, the kernel kills a process in it. If that process is the container's main process, the container stops.
+- **Not set**: The container can use all of the machine's swap.
+
+**Example:** The following document limits a container to 512 MiB of memory and no swap:
+
+```yaml
+apiVersion: v1alpha1
+kind: ContainerConfig
+name: web
+image: registry.example.com/web:v1.0.0
+resources:
+  limits:
+    memory: 512MiB
+    swap: "0"
+```
+
+The swap limit works without a memory limit too.
+
+## Limit all containers together
+
+The limits in a `ContainerConfig` document apply to one container.
+A [`WorkloadResourceConfig`](../reference/configuration/runtime/workloadresourceconfig) document sets a combined memory limit for all Talos Containers on a machine.
+When the containers use more than that together, the kernel reclaims their memory and, if that is not enough, kills processes in them.
+
+The limit is either a fixed size, such as `4GiB`, or a whole percentage of the machine's memory minus its reserved memory.
+Reserved memory is the memory kept for Talos itself, the container runtime, the kubelet, etcd, and the kernel.
+The `reserved.memory` field of the same document sets it, and it defaults to 512 MiB on control plane nodes and 384 MiB on workers.
+Without a limit, all Talos Containers together can use the machine's memory minus its reserved memory.
+
+**Example:** The following document limits all Talos Containers to 10% of the machine's memory minus its reserved memory:
+
+```yaml
+apiVersion: v1alpha1
+kind: WorkloadResourceConfig
+taloscontainers:
+  memory:
+    limit: 10%
+```
+
+Talos also limits the total number of processes and threads in all Talos Containers to 100 less than the machine's maximum, so that they can't use up every process ID on the machine.
+This limit needs no configuration.
+
+## Run containers on dedicated CPUs
+
+The `taloscontainers` field of a [`CPUPartitionConfig`](../reference/configuration/runtime/cpupartitionconfig) document sets the host CPUs that all Talos Containers run on.
+The value is a Linux CPU list, such as `2-3` or `0,2`.
+
+**Example:** The following document runs all Talos Containers on CPUs 2 and 3:
+
+```yaml
+apiVersion: v1alpha1
+kind: CPUPartitionConfig
+taloscontainers:
+  cpus: "2-3"
+```
+
+Talos applies the document only at boot.
+Any change to it, including adding or removing it, takes effect after the next reboot, and `talosctl` prints a warning that says so.
+If the document lists a CPU that is offline at boot, Talos starts no Talos Containers until the document is fixed and the machine reboots.
+The same document also assigns CPUs to Talos services, Kubernetes pods, and virtual machines.
+
+## Next steps
+
+The following pages cover related topics:
+
+- **[Inspect and Troubleshoot Talos Containers](./inspect-and-troubleshoot-talos-containers)**
