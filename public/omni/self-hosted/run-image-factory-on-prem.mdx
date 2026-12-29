@@ -11,6 +11,8 @@ The Image Factory is a critical component of Omni to generate installation media
 
 ## Prerequisites
 
+Running the Image Factory requires a container registry and an image cache signing key, which the sections below set up, and optionally an image cache storage location. It also requires the following tools on the host:
+
 * [`talosctl`](../../talos/latest/getting-started/talosctl)
 * [`crane`](https://github.com/google/go-containerregistry/blob/main/cmd/crane/README.md)
 * `docker` or `podman`
@@ -199,17 +201,20 @@ If you don't have direct access to an internal container registry (e.g. air gapp
 
 Download all images from `images.txt`. Create file names that don't contain special characters.
 
+Image Factory needs both `linux/amd64` and `linux/arm64` images, regardless of your machines' architecture. `cache-create` caches only `linux/amd64` by default, so pass `--platform all`. The `all` value requires `talosctl` v1.13.0 or later.
+
 ```bash
 cat images.txt \
   | talosctl images cache-create \
       --layout flat \
+      --platform all \
       --image-cache-path ./image-cache \
       --images=-
 ```
 
 Move to a network that has access to the `$REGISTRY_ENDPOINT` endpoint and push the local images to the registry.
 This serves the container layers on your local admin machine port `:5000` so you can push them with crane.
-Run this command command from your admin machine so you do not have port conflicts with the `$REGISTRY_ENDPOINT`.
+Run this command from your admin machine so you do not have port conflicts with the `$REGISTRY_ENDPOINT`.
 
 <Info>This method of copying containers is important because Talos releases pin to a container digest which needs to match in your internal registry</Info>
 
@@ -253,7 +258,7 @@ Generate a cosign key.
 
 ```bash
 docker run --rm -it \
-  -v $PWD:/keys:ro,Z -w /keys \
+  -v $PWD:/keys:Z -w /keys \
   -e COSIGN_PASSWORD="" \
   --user $(id -u):$(id -g) \
   ghcr.io/sigstore/cosign/cosign:v2.6.1 \
@@ -299,7 +304,7 @@ done
 
   <Tab title="Self-signed CA">
 
-Set a internal factory endpoint.
+Set an internal factory endpoint.
 ```bash
 FACTORY_URL=https://factory.internal:8080
 ```
@@ -318,7 +323,6 @@ artifacts:
       registry: $REGISTRY_ENDPOINT
     external:
       registry: $REGISTRY_ENDPOINT
-      repository: "talos"
       namespace: "siderolabs"
 containerSignature:
   publicKeyFile: /cosign.pub
@@ -347,7 +351,7 @@ You should now be able to browse to https://registry.internal:8080 and view the 
   </Tab>
   <Tab title="Insecure">
 
-Set a internal factory endpoint.
+Set an internal factory endpoint.
 ```bash
 FACTORY_URL=http://factory.internal:8080
 ```

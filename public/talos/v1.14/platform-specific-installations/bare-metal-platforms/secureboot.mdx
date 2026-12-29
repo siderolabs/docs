@@ -1,7 +1,7 @@
 ---
 title: "SecureBoot"
 description: "Booting Talos in SecureBoot mode on UEFI platforms."
-canonical: https://docs.siderolabs.com/talos/v1.14/platform-specific-installations/bare-metal-platforms/secureboot
+canonical: https://docs.siderolabs.com/talos/v1.15/platform-specific-installations/bare-metal-platforms/secureboot
 ---
 
 import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
@@ -121,8 +121,13 @@ On bare-metal, hit Esc to bring up the boot menu and select the `Enroll Secure B
 
 Once Talos is running in maintenance mode, verify that secure boot is enabled:
 
-```shell
-$ talosctl -n <IP> get securitystate --insecure
+```bash
+talosctl -n <IP> get securitystate --insecure
+```
+
+The output is similar to the following:
+
+```text
 NODE   NAMESPACE   TYPE            ID              VERSION   SECUREBOOT
        runtime     SecurityState   securitystate   1         true
 ```
@@ -180,6 +185,9 @@ Follow the steps above to generate new installer image updating the boot assets:
 Once the new `installer` image is pushed to the registry, [upgrade](../../configure-your-talos-cluster/lifecycle-management/upgrading-talos) the node using the new installer image.
 
 It is important to preserve the UKI signing key and the PCR signing key, otherwise the node will not be able to boot with the new UKI and unlock the encrypted partitions.
+
+With SecureBoot enabled, Talos Linux doesn't use `kexec` to reboot.
+Upgrades and reboots go through the UEFI firmware instead, so each one takes as long as a full boot of the machine, and Talos Linux logs `kexec skipped as secure boot is enabled`.
 
 ## Disk encryption with TPM
 
@@ -362,8 +370,13 @@ The same key might be used for both, but it is recommended to use separate keys 
 
 Talos provides a utility to generate the keys, but existing PKI  can be used as well:
 
-```shell
-$ talosctl gen secureboot uki --common-name "SecureBoot Key"
+```bash
+talosctl gen secureboot uki --common-name "SecureBoot Key"
+```
+
+The output is similar to the following:
+
+```text
 writing _out/uki-signing-cert.pem
 writing _out/uki-signing-cert.der
 writing _out/uki-signing-key.pem
@@ -374,8 +387,13 @@ The certificate is also written in DER format for the systems which expect the c
 
 PCR signing key can be generated with:
 
-```shell
-$ talosctl gen secureboot pcr
+```bash
+talosctl gen secureboot pcr
+```
+
+The output is similar to the following:
+
+```text
 writing _out/pcr-signing-key.pem
 ```
 
@@ -383,8 +401,13 @@ The file containing the private key is written to disk in PEM-encoded format (RS
 
 Optionally, UEFI automatic key enrollment database can be generated using the `_out/uki-signing-*` files as input:
 
-```shell
-$ talosctl gen secureboot database
+```bash
+talosctl gen secureboot database
+```
+
+The output is similar to the following:
+
+```text
 writing _out/db.auth
 writing _out/KEK.auth
 writing _out/PK.auth
@@ -402,50 +425,12 @@ In this guide we will generate a SecureBoot ISO image and an installer image.
 <CodeBlock lang="sh">
 {`
 $ docker run --rm -t -v $PWD/_out:/secureboot:ro -v $PWD/_out:/out ghcr.io/siderolabs/imager:${release_v1_14} secureboot-iso
+skipped pulling overlay (no overlay)
 profile ready:
 arch: amd64
 platform: metal
 secureboot: true
-version: ${release_v1_14}
-input:
-  kernel:
-    path: /usr/install/amd64/vmlinuz
-  initramfs:
-    path: /usr/install/amd64/initramfs.xz
-  sdStub:
-    path: /usr/install/amd64/systemd-stub.efi
-  sdBoot:
-    path: /usr/install/amd64/systemd-boot.efi
-  baseInstaller:
-    imageRef: ghcr.io/siderolabs/installer-base:v1.5.0-alpha.3-35-ge0f383598-dirty
-  secureboot:
-    signingKeyPath: /secureboot/uki-signing-key.pem
-    signingCertPath: /secureboot/uki-signing-cert.pem
-    pcrSigningKeyPath: /secureboot/pcr-signing-key.pem
-    pcrPublicKeyPath: /secureboot/pcr-signing-public-key.pem
-    platformKeyPath: /secureboot/PK.auth
-    keyExchangeKeyPath: /secureboot/KEK.auth
-    signatureKeyPath: /secureboot/db.auth
-output:
-  kind: iso
-  outFormat: raw
-skipped initramfs rebuild (no system extensions)
-kernel command line: talos.platform=metal console=tty0 init_on_alloc=1 slab_nomerge pti=on consoleblank=0 nvme_core.io_timeout=4294967295 printk.devkmsg=on lockdown=confidentiality
-UKI ready
-ISO ready
-output asset path: /out/metal-amd64-secureboot.iso
-`}
-</CodeBlock>
-
-Next, the installer image should be generated to install Talos to disk on a SecureBoot-enabled system:
-
-<CodeBlock lang="sh">
-{`
-$ docker run --rm -t -v $PWD/_out:/secureboot:ro -v $PWD/_out:/out ghcr.io/siderolabs/imager:${release_v1_14} secureboot-installer
-profile ready:
-arch: amd64
-platform: metal
-secureboot: true
+name: Talos
 version: ${release_v1_14}
 input:
   kernel:
@@ -459,10 +444,57 @@ input:
   baseInstaller:
     imageRef: ghcr.io/siderolabs/installer-base:${release_v1_14}
   secureboot:
-    signingKeyPath: /secureboot/uki-signing-key.pem
-    signingCertPath: /secureboot/uki-signing-cert.pem
-    pcrSigningKeyPath: /secureboot/pcr-signing-key.pem
-    pcrPublicKeyPath: /secureboot/pcr-signing-public-key.pem
+    secureBootSigner:
+      keyPath: /secureboot/uki-signing-key.pem
+      certPath: /secureboot/uki-signing-cert.pem
+    pcrSigner:
+      keyPath: /secureboot/pcr-signing-key.pem
+    platformKeyPath: /secureboot/PK.auth
+    keyExchangeKeyPath: /secureboot/KEK.auth
+    signatureKeyPath: /secureboot/db.auth
+output:
+  kind: iso
+  isoOptions:
+    sdBootEnrollKeys: if-safe
+    bootloader: sd-boot
+  outFormat: raw
+skipped initramfs rebuild (no system extensions)
+kernel command line: talos.platform=metal console=tty0 talos.halt_if_installed=1 slab_nomerge pti=on consoleblank=0 printk.devkmsg=on selinux=1 module.sig_enforce=1 proc_mem.force_override=never
+UKI ready
+ISO ready
+output asset path: /out/metal-amd64-secureboot.iso
+`}
+</CodeBlock>
+
+Next, the installer image should be generated to install Talos to disk on a SecureBoot-enabled system:
+
+<CodeBlock lang="sh">
+{`
+$ docker run --rm -t -v $PWD/_out:/secureboot:ro -v $PWD/_out:/out ghcr.io/siderolabs/imager:${release_v1_14} secureboot-installer
+skipped pulling overlay (no overlay)
+profile ready:
+arch: amd64
+platform: metal
+secureboot: true
+name: Talos
+version: ${release_v1_14}
+input:
+  kernel:
+    path: /usr/install/amd64/vmlinuz
+  initramfs:
+    path: /usr/install/amd64/initramfs.xz
+  sdStub:
+    path: /usr/install/amd64/systemd-stub.efi
+  sdBoot:
+    path: /usr/install/amd64/systemd-boot.efi
+  baseInstaller:
+    imageRef: ghcr.io/siderolabs/installer-base:${release_v1_14}
+  secureboot:
+    secureBootSigner:
+      keyPath: /secureboot/uki-signing-key.pem
+      certPath: /secureboot/uki-signing-cert.pem
+    pcrSigner:
+      keyPath: /secureboot/pcr-signing-key.pem
     platformKeyPath: /secureboot/PK.auth
     keyExchangeKeyPath: /secureboot/KEK.auth
     signatureKeyPath: /secureboot/db.auth
@@ -470,7 +502,7 @@ output:
   kind: installer
   outFormat: raw
 skipped initramfs rebuild (no system extensions)
-kernel command line: talos.platform=metal console=tty0 init_on_alloc=1 slab_nomerge pti=on consoleblank=0 nvme_core.io_timeout=4294967295 printk.devkmsg=on lockdown=confidentiality
+kernel command line: talos.platform=metal console=tty0 slab_nomerge pti=on consoleblank=0 printk.devkmsg=on selinux=1 module.sig_enforce=1 proc_mem.force_override=never
 UKI ready
 installer container image ready
 output asset path: /out/installer-amd64-secureboot.tar

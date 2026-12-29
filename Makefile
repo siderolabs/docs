@@ -8,7 +8,7 @@ DOCS_GEN_IMAGE := ghcr.io/siderolabs/docs-gen:latest
 DOCS_CONVERT_IMAGE := ghcr.io/siderolabs/docs-convert:latest
 CHANGELOG_GEN_IMAGE := ghcr.io/siderolabs/changelog-gen:latest
 VERSION_UPGRADE_IMAGE := ghcr.io/siderolabs/version-upgrade-gen:latest
-TALOSCTL_IMAGE := ghcr.io/siderolabs/talosctl:v1.15.0-alpha.2
+TALOSCTL_IMAGE := ghcr.io/siderolabs/talosctl:v1.15.0
 OMNI_CLI_GEN_IMAGE := ghcr.io/siderolabs/omni-cli-gen:latest
 OMNI_CONFIG_GEN_IMAGE := ghcr.io/siderolabs/omni-config-gen:latest
 OMNI_HELM_CHART_GEN_IMAGE := ghcr.io/siderolabs/omni-helm-chart-gen:latest
@@ -83,6 +83,7 @@ docs.json: common.yaml omni.yaml ## Generate and validate docs.json from multipl
 	docker pull $(DOCS_GEN_IMAGE)
 	docker run --rm -v $(PWD):/workspace -w /workspace $(DOCS_GEN_IMAGE) \
 		common.yaml \
+		talos-v1.15.yaml \
 		talos-v1.14.yaml \
 		talos-v1.13.yaml \
 		talos-v1.12.yaml \
@@ -94,6 +95,7 @@ docs.json: common.yaml omni.yaml ## Generate and validate docs.json from multipl
 		omni.yaml \
 		director.yaml \
 		hypervisor.yaml \
+		talos-containers.yaml \
 		kubernetes-guides.yaml \
 		changelog.yaml \
 		> public/docs.json
@@ -101,6 +103,7 @@ docs.json: common.yaml omni.yaml ## Generate and validate docs.json from multipl
 docs.json-local: common.yaml omni.yaml tools/docs-gen/main.go ## Generate docs.json using local Go build
 	cd tools/docs-gen && go run . \
 		../../common.yaml \
+		../../talos-v1.15.yaml \
 		../../talos-v1.14.yaml \
 		../../talos-v1.13.yaml \
 		../../talos-v1.12.yaml \
@@ -112,6 +115,7 @@ docs.json-local: common.yaml omni.yaml tools/docs-gen/main.go ## Generate docs.j
 		../../omni.yaml \
 		../../director.yaml \
 		../../hypervisor.yaml \
+		../../talos-containers.yaml \
 		../../kubernetes-guides.yaml \
 		../../changelog.yaml \
 		> ../../public/docs.json
@@ -120,6 +124,7 @@ docs.json-local: common.yaml omni.yaml tools/docs-gen/main.go ## Generate docs.j
 check-missing: ## Check for MDX files not included in config files
 	docker run --rm -v $(PWD):/workspace -w /workspace $(DOCS_GEN_IMAGE) --detect-missing \
 		common.yaml \
+		talos-v1.15.yaml \
 		talos-v1.14.yaml \
 		talos-v1.13.yaml \
 		talos-v1.12.yaml \
@@ -131,6 +136,7 @@ check-missing: ## Check for MDX files not included in config files
 		omni.yaml \
 		director.yaml \
 		hypervisor.yaml \
+		talos-containers.yaml \
 		kubernetes-guides.yaml \
 		changelog.yaml
 
@@ -138,6 +144,7 @@ check-missing: ## Check for MDX files not included in config files
 check-missing-local: ## Check for missing files using local Go build
 	cd tools/docs-gen && go run . --detect-missing \
 		../../common.yaml \
+		../../talos-v1.15.yaml \
 		../../talos-v1.14.yaml \
 		../../talos-v1.13.yaml \
 		../../talos-v1.12.yaml \
@@ -149,6 +156,7 @@ check-missing-local: ## Check for missing files using local Go build
 		../../omni.yaml \
 		../../director.yaml \
 		../../hypervisor.yaml \
+		../../talos-containers.yaml \
 		../../kubernetes-guides.yaml \
 		../../changelog.yaml
 
@@ -262,10 +270,12 @@ generate-talos-reference: ## Generate Talos reference docs and convert to MDX
 generate-talos-reference-local: ## Generate Talos reference docs using local Go build
 	@echo "Generating Talos reference documentation..."
 	docker pull --platform=$(TALOSCTL_PLATFORM) $(TALOSCTL_IMAGE)
+	rm -rf _out/docs
 	mkdir -p _out/docs
 	docker run --rm --platform=$(TALOSCTL_PLATFORM) -u $(shell id -u):$(shell id -g) -v $(PWD)/_out/docs:/docs $(TALOSCTL_IMAGE) docs /docs
 	@echo "Converting generated docs to MDX..."
 	cd tools/docs-convert && go run main.go ../../_out/docs ../../public/talos/$(TALOS_VERSION)/reference/configuration/
+	rm -rf _out/docs
 	@$(MAKE) --no-print-directory normalize-doc-local NORMALIZE_PATHS="$(TALOS_REF_OUTPUT)"
 	@echo "Adding canonical links to the regenerated pages..."
 	@$(MAKE) --no-print-directory canonical-changed-local
