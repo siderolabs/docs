@@ -101,7 +101,7 @@ The **⋮** menu in each template's **Actions** column has the following items:
   - **Hosts**: Which of the cluster's hosts have the template's file, shown as **Present**, **Missing**, or **Failed**. **Sync now** copies the file to the hosts that are missing it. Shown only when Talos Director tracks the template on each host.
   - **VM specifications**: The CPU cores, memory, disk size, network adapters, guest OS, and cloud-init support, when the template has them.
 - **Version history**: Opens **Sync history**, which lists each version that a subscribed library synced, with its checksum and sync time. It is empty for a template that was uploaded or created in this instance. The newest version is marked **current**. **Rollback** on an older version makes it the current version again.
-- **Delete**: Deletes the template. A template can't be deleted while VMs on a ZFS pool still use it as linked clones.
+- **Delete**: Deletes the template and removes its image files from the library's storage, except files that another template still uses. A template can't be deleted while VMs on a ZFS pool still use it as linked clones.
 
 ### Libraries tab
 
@@ -138,7 +138,7 @@ The **⋮** menu in each content library's **Actions** column has the following 
 - **Sync now**: For a subscribed content library, syncs templates from the source library without waiting for the schedule. For an owned library on S3-compatible storage, scans the bucket and adds images that aren't listed yet. It doesn't work for an owned library on NFS, SMB, or a local directory.
 - **Edit sync schedule**: For a subscribed content library, changes its sync policy and schedule.
 - **Unsubscribe**: For a subscribed content library, stops syncing and removes the library, so its templates no longer appear on the **Templates** screen. The images already synced stay in the library's storage.
-- **Delete library**: Deletes the content library. It must be empty, so delete its templates first. It can't be undone.
+- **Delete library**: Deletes the content library. It must be empty, so delete its templates first, which also removes their image files. It can't be undone.
 
 ### Activity tab
 
