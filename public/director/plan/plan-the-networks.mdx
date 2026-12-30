@@ -89,7 +89,7 @@ Plan IPv4 addresses for the appliance, the hosts, and your VM networks. VMs can 
 
 ### Keep storage and live migration on one subnet
 
-Each host has one default route, through the management network. Storage and live migration networks don't add routes of their own. So:
+Each host has one default route, through the management network. Storage and live migration networks don't add routes of their own, unless management has no default route and you set a gateway on one of them. So:
 
 - Give the storage server an address in the same subnet as the hosts' storage addresses. If it's in another subnet, storage traffic leaves through the management network.
 - Use one live migration subnet for all of the clusters you move VMs between. Each host's firewall admits live migration only from its own cluster's management and live migration subnets, so a cluster on another subnet also needs an exception.
