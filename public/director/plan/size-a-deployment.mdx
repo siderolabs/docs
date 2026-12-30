@@ -1,0 +1,121 @@
+---
+title: Size a Deployment
+description: How to size the Talos Director appliance, hosts, and compute clusters, with capacity worked out for a three-host and an eight-host build.
+---
+
+import DirectorLimitedAvailability from '/snippets/director-limited-availability.mdx';
+
+<DirectorLimitedAvailability />
+
+Use this page to work out how many hosts you need and how large they should be. It follows the design in [Reference Architecture](/director/plan/reference-architecture).
+
+## The appliance
+
+This section applies to self-hosted deployments.
+
+Give the appliance 8 vCPU, 32 GiB of memory, and a 200 GiB disk. This is a starting point that hasn't been measured under load. If you plan a large deployment, review the size with Sidero Labs first. For the minimums the installer accepts, see [The appliance](/director/overview/requirements#the-appliance).
+
+The disk holds the database, metrics, the container registry, Omni's data, and the built-in object store. That store holds content libraries and, unless you add another backup target, VM backups. Either can fill the disk, so keep backups on an object store outside the appliance.
+
+## Hosts
+
+Choose hosts that meet the [host requirements](/director/overview/requirements#hosts). For production, we also recommend:
+
+- Four or more 25 GbE ports, so that live migration doesn't share links with management.
+- A BMC that supports Redfish, so that Talos Director can power off a failed host.
+- The same CPU generation across a cluster. If they differ, set the cluster's default CPU profile to one that the oldest host supports.
+
+### Memory
+
+Memory usually runs out before CPU, so size for it first.
+
+**Set memory overcommit to 1.0.** Hosts have no swap by default, so a host that runs out of memory has nothing to fall back on. Clusters you create in the console start at 1.0, but the cluster created at install allows 1.5.
+
+**Plan to use no more than 90% of each host's memory for VMs.** Talos Linux, the host's own services, and the VMs' overhead need the rest. Treat this as your own planning rule, because Talos Director doesn't fully enforce it for VMs that have memory ballooning on, which is the default:
+
+- With the Resource Scheduler on, the overcommit ratio limits what you can power on. At 1.0, VMs can still take all of a host's memory.
+- With the Resource Scheduler off, the ratio isn't checked when you power on a VM, so VMs can be assigned more memory than the host has.
+- Live migration doesn't check the ratio in either case.
+
+**Set a memory reservation on VMs that need their memory guaranteed.** Talos Director counts reserved memory when it checks whether a host has room for a VM, even with the Resource Scheduler off. With the scheduler off, reservations are the main way to tell Talos Director how much memory you expect a VM to use.
+
+If you reserve hugepages or use ZFS pools on a host, subtract the hugepages and the ZFS cache limit as well.
+
+### CPU
+
+Plan on four vCPU for each physical core, and fewer for CPU-heavy VMs.
+
+Talos Director allows more than that. The cluster's CPU overcommit ratio, 4.0 by default, applies to hardware threads. On a server with two threads per core, that allows eight vCPU for each physical core.
+
+### Capacity for a host failure
+
+Size each cluster to run every VM with one host down, and keep that capacity free. Admission control raises an alert when a cluster is too full to absorb a failure. It doesn't stop you from adding VMs.
+
+To cover a failure while another host is in maintenance, size for two hosts down.
+
+### The Kubernetes management cluster
+
+If you plan to run Kubernetes, leave room for the management cluster. With the default sizes, it uses three VMs with 12 vCPU, 24 GiB of memory, and 600 GiB of disk in all.
+
+## Work out capacity
+
+1. Count the hosts in the cluster, less the number of host failures you want to cover.
+2. For memory, multiply that by 90% of one host's memory. For vCPU, multiply it by one host's physical cores, then by four.
+3. Subtract the management cluster from both, if you plan to run Kubernetes.
+4. Divide each by what your average VM uses. The lower result is the number of VMs the cluster can hold.
+
+The examples below cover one host failure, include the management cluster, and use an average VM with 4 vCPU, 16 GiB of memory, and a 100 GiB disk. They're worked examples, not tested limits. Replace the average VM with your own. The examples are self-hosted. In Sidero Cloud, leave out the appliance.
+
+## Example: three hosts
+
+This build suits a first production cluster, a branch site, or a pilot that will grow.
+
+| **Item** | **Quantity** | **Specification** |
+| --- | --- | --- |
+| Appliance | 1 VM | 8 vCPU, 32 GiB of memory, 200 GiB disk, on a hypervisor you already run |
+| Host | 3 | Two 16-core x86-64 CPUs (32 cores), 512 GiB of memory, one 480 GB boot SSD, four 25 GbE ports, Redfish BMC |
+| NFS storage | 1 | About 10 TiB usable |
+| S3-compatible object store | 1 | Outside the appliance, sized for how long you keep backups |
+| 25 GbE switch | 2 | With MLAG or vPC for LACP bonds, which we recommend. Active-backup bonds, the default, don't need it |
+| 1 GbE switch | 1 | For BMCs |
+
+| **Capacity** | **Calculation** | **Result** |
+| --- | --- | --- |
+| Hosts counted | 3 hosts, less 1 | 2 |
+| Memory for VMs | 2 × 512 GiB × 90%, less 24 GiB | 897 GiB |
+| vCPU for VMs | 2 × 32 cores × 4, less 12 | 244 |
+| Average VMs | The lower of 897 ÷ 16 and 244 ÷ 4 | About 55, because one of the two remaining hosts also runs two management cluster VMs |
+| Disk | 55 × 100 GiB, plus 600 GiB | About 6 TiB |
+
+With four ports, bond two for management and storage, and two for VM traffic and live migration. Give management a tagged VLAN: with untagged management, Talos Director doesn't accept storage or live migration addresses on these bonds. Declare the management, storage, and live migration networks in the cluster's config profile before you accept hosts. If you don't, Talos Director expects storage on a bond of its own, which this build doesn't have.
+
+## Example: eight hosts
+
+This build suits a data center cluster that replaces a vSphere cluster of a similar size.
+
+| **Item** | **Quantity** | **Specification** |
+| --- | --- | --- |
+| Appliance | 1 VM | 8 vCPU, 32 GiB of memory, 200 GiB disk, on a hypervisor you already run |
+| Host | 8 | Two 32-core x86-64 CPUs (64 cores), 1 TiB of memory, one 480 GB boot SSD, six 25 GbE ports, Redfish BMC |
+| NFS storage | 1 | About 60 TiB usable, with redundant controllers |
+| S3-compatible object store | 1 | Outside the appliance, at a second site or replicated to one |
+| 25 GbE switch | 2 | With MLAG or vPC for LACP bonds, which we recommend. Active-backup bonds, the default, don't need it |
+| 1 GbE switch | 1 | For BMCs |
+
+| **Capacity** | **Calculation** | **Result** |
+| --- | --- | --- |
+| Hosts counted | 8 hosts, less 1 | 7 |
+| Memory for VMs | 7 × 1,024 GiB × 90%, less 24 GiB | 6,427 GiB |
+| vCPU for VMs | 7 × 64 cores × 4, less 12 | 1,780 |
+| Average VMs | The lower of 6,427 ÷ 16 and 1,780 ÷ 4 | About 400 |
+| Disk | 400 × 100 GiB, plus 600 GiB | About 40 TiB |
+
+That's about 50 VMs on each host in normal running, and about 57 with one host down. With six ports, storage gets two of its own.
+
+Both examples leave storage room for snapshots and growth. Count each disk at its full size, because raw disks, the default, can use all of it.
+
+## Grow a deployment
+
+Add hosts to a cluster when they have the same class of hardware. Start a new cluster when you need different hardware, separate storage, or a separate failure domain. One control plane manages all of the clusters.
+
+Recalculate capacity each time you add hosts or your average VM changes. The **Host clusters** page shows how much of each cluster's CPU and memory is allocated. See [Clusters](/director/compute/clusters#the-host-clusters-view).
