@@ -47,15 +47,16 @@ You choose the format when you create a disk, and it decides which kinds of back
 
 | | **Raw** | **QCOW2** |
 | --- | --- | --- |
-| Backups | Reads all of the disk's data every time | After the first backup, usually reads only what changed |
+| Backups | Reads all of the disk's data every time | After the first backup, usually reads only what changed. If Talos Director can't tell what changed, it reads all of the data again |
 | Performance | Best | Some overhead |
-| Space on the pool | Grows as the guest writes | Grows as the guest writes |
+| Space on most pool types | Grows as the guest writes | Grows as the guest writes |
+| Space on Fibre Channel and shared iSCSI pools | The full size, from the start | The full size, from the start |
 
 Raw is the default. We recommend QCOW2 for VMs that you back up often, and raw for VMs that need the best disk performance. Both formats upload only data that the bucket doesn't already have, so frequent backups of a raw disk cost time and load on your storage more than space in the bucket.
 
 To change the default for new VMs, set **Default disk format** under **Virtual machine defaults** in the platform settings.
 
-Disks of either format can promise more space than the pool has. If the pool fills up, its VMs can't write. Compare **Allocated space** with the pool's capacity, and leave room for growth and snapshots.
+Except on Fibre Channel and shared iSCSI pools, disks of either format can promise more space than the pool has. If the pool fills up, its VMs can't write. Compare **Allocated space** with the pool's capacity, and leave room for growth and snapshots.
 
 Snapshots don't replace backups. They stay on the same storage as the VM, and they limit how the VM can move. See [Manage Virtual Machine Snapshots](/director/compute/manage-virtual-machine-snapshots).
 
@@ -73,7 +74,7 @@ VM backups and the appliance's own backup both need an S3-compatible object stor
 
 ### Network access
 
-Each host uploads the backups of its own VMs, so every host needs a route to the object store. The appliance needs one too, for its own backup and to use Object Lock.
+Each host uploads the backups of its own VMs, so every host needs a route to the object store. Hosts connect to it directly, so the appliance's proxy doesn't help them. The appliance needs a route too, for its own backup and to use Object Lock.
 
 Storage networks don't add routes. Unless the object store has an address in one of the hosts' own subnets, backup traffic leaves through the management network. If that could crowd out other traffic, set a **Bandwidth cap** on the backup target.
 
@@ -88,14 +89,14 @@ Start from these:
 
 Data that a target already holds isn't uploaded again, and new data is compressed. How much that saves depends on your VMs, so measure it with a few of them before you buy storage.
 
-You can set a **Capacity threshold** on the target. When backups reach it, scheduled backups to that target stop, so treat it as a safety limit and set an alert on the object store well below it.
+You can set a **Capacity threshold** on the target. When backups reach it, scheduled backups to that target stop, but backups you start yourself still run. Treat it as a safety limit, and set an alert on the object store well below it.
 
 ## Plan VM backups
 
 - **How often.** A VM can lose everything written since its last completed backup. Agree on that limit for each group of VMs, then create a backup policy for each group.
 - **Databases.** Backups made from the console are crash-consistent: they capture the disks as if the power had been cut. For databases, also run the database's own backup inside the guest.
 - **VMs that are powered off.** They can't be backed up, and a scheduled backup of one fails.
-- **Disks that aren't backed up.** Disks on Fibre Channel and shared iSCSI pools are left out. Protect them with a backup agent inside the guest, or with your array's tools.
+- **Disks that aren't backed up.** Disks on Fibre Channel and shared iSCSI pools are left out. If a VM has other disks too, its backup completes without these, and the console doesn't tell you. Protect them with a backup agent inside the guest, or with your array's tools.
 - **Deleted VMs.** Talos Director can't restore a backup after its source VM is deleted. Keep a VM for as long as you might need its backups.
 
 For the steps, see [Back Up and Restore a Virtual Machine](/director/compute/back-up-and-restore-a-virtual-machine).
@@ -106,10 +107,12 @@ The appliance's backup holds its database and settings, including the keys that 
 
 The backup doesn't run until you set it up. Once you do, it runs every 24 hours and before each upgrade step, and keeps the newest 14 backups by default. Before you install, prepare the following:
 
-- **A bucket outside the appliance**, with an access key that can write to it.
+- **A bucket outside the appliance**, with an access key that can write to it. Copies of OpenBao, the appliance's key store, go to the same bucket. Set up both when you install.
 - **An age key pair.** The appliance gets only the public key and encrypts its backups with it. Nobody can open them without the private key, so store that key somewhere that survives the loss of the appliance and the site.
 - **A safe place for the files created at install**, which give full access to the appliance. Keep an encrypted copy off the appliance.
-- **A reserved IP address.** The daily backup can be restored only to an appliance at the same address.
+- **A reserved IP address.** Hosts connect to the appliance by address unless you set them up to use its DNS name, so plan to restore the backup at the same address.
+- **A record of the install settings.** You restore the backup into a newly installed appliance, and the restore is refused if its host name, cluster name, guest network, key provider, or OpenBao unlock mode is different.
+- **The OpenBao pieces**, if you chose to unlock OpenBao with pieces held by several people. They aren't in the backup.
 
 The backup leaves out the following:
 
@@ -125,25 +128,34 @@ The backup leaves out the following:
 | **What you lose** | **What happens** | **How you recover** |
 | --- | --- | --- |
 | A host, with VMs on a shared pool | The VMs stop | High Availability restarts them on other hosts, if it's on and there's enough capacity |
-| A host, with VMs on its local pool | The VMs stop, and their disks are lost if the host's drives are | Repair the host, or restore the VMs from backup as new VMs in another cluster |
+| A host, with VMs on its local, ZFS, or single-host iSCSI pool | The VMs stop. Disks on the host's own drives are lost if the drives are. Replicated VMs can restart from their replicas on another host | Repair the host, or restore the VMs from backup as new VMs in another cluster |
 | A shared pool | Every VM on it stops working | Repair the storage. If the data is lost, restore the VMs from backup |
-| The appliance | Running VMs keep running, but you can't change anything, and VM backups stop | Restore the appliance's backup to a new appliance at the same IP address |
+| The appliance | Running VMs keep running, but you can't change anything, and no new VM backups start | Install a new appliance with the same settings and IP address, then restore the backup into it. See [Recover the appliance](#recover-the-appliance) |
 | The object store | VMs aren't affected, but new backups fail | Repair or replace it, then run new backups |
 | The whole site | Everything there stops | See [Prepare a second site](#prepare-a-second-site) |
 
-A restore within a VM's own cluster runs on the host that VM belongs to. If that host is gone, you need a second cluster to restore to. If you have only one cluster, keep important VMs on shared storage, so that you don't depend on a restore after losing a host.
+High Availability is off on the cluster created at install, so turn it on before you rely on it.
+
+A restore within a VM's own cluster runs on the host the VM is on now. If High Availability has restarted the VM elsewhere, that's the new host. If the VM is still on a lost host, you need a second cluster to restore it to. If you have only one cluster, keep important VMs on shared storage, so that you don't depend on a restore after losing a host.
+
+### Recover the appliance
+
+You need the latest appliance backup, the age private key, and the install settings. Install a new appliance, then restore the backup into it with `directorctl restore`. Try the restore with `--dry-run` first. If a restore fails partway, install the appliance again before you retry.
+
+The restored appliance has only what was there when its backup was made. Hosts, VMs, and VM backups added later are missing. The later VM backups are still in the bucket, but Talos Director has no way to add them back. To limit that gap, run an extra backup of the appliance with `directorctl backup now` after your nightly VM backups finish. The scheduled one runs every 24 hours, and you can't choose the time.
 
 ### Prepare a second site
 
 A copy of the VM backups isn't enough to recover at another site. Only the Talos Director installation that made a backup can restore it, so you need to recover the appliance there too. Prepare the following:
 
-1. **A cluster of hosts at the second site**, managed by the same Talos Director as the first and with enough capacity for the VMs you need to recover.
-2. **An object store that survives the loss of the first site**, with both the VM backups and the appliance's backup. Keep it at the second site, or replicate it there.
-3. **A hypervisor for the appliance** at the second site.
-4. **The appliance's IP address.** The second site's network must be able to use the same address once the first site is down, and the hosts there must be able to reach it.
-5. **The age private key and the files created at install**, stored where you can get them without the first site.
+1. **A cluster of hosts at the second site**, managed by the same Talos Director as the first and with enough capacity for the VMs you need to recover. Add it before you need it, so that it's in the appliance's backup.
+2. **A place for the VMs' disks.** Give the second cluster a storage pool at the same path as the first one's, or create a cluster mapping that translates the pools and VLANs. Without either, the restore fails.
+3. **An object store that survives the loss of the first site**, with both the VM backups and the appliance's backup. Keep it at the second site, or replicate it there.
+4. **A hypervisor for the appliance** at the second site.
+5. **The appliance's IP address.** The second site's network must be able to use the same address once the first site is down, and the hosts there must be able to reach it.
+6. **The age private key, the install settings, and the files created at install**, stored where you can get them without the first site.
 
-To recover, restore the appliance first, then restore the VMs as new VMs in the second site's cluster. The restored appliance knows only about VM backups made before its own backup. The appliance's backup runs every 24 hours, and you can't choose the time, so run an extra one with `directorctl backup now` after your nightly VM backups finish.
+To recover, [recover the appliance](#recover-the-appliance) first, then restore the VMs as new VMs in the second site's cluster.
 
 If you use ZFS pools, you can replicate VMs to another Talos Director installation instead. For applications that can't lose a day of data, use the application's own replication between sites.
 
@@ -152,6 +164,6 @@ If you use ZFS pools, you can replicate VMs to another Talos Director installati
 Do these before you go live, then repeat them on a schedule:
 
 - Restore a VM as a new VM, and check that its application works.
-- Restore the appliance's backup to a separate appliance on an isolated network, using the same IP address.
+- Restore the appliance's backup into a separate, newly installed appliance on an isolated network, using the same settings and IP address.
 - Open an appliance backup with your stored copy of the age private key.
 - Record how long each restore takes. Use those times in your recovery plan.
