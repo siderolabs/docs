@@ -7,9 +7,9 @@ import DirectorLimitedAvailability from '/snippets/director-limited-availability
 
 <DirectorLimitedAvailability />
 
-Talos Director is a management platform for the data center. It runs virtual machines, Kubernetes clusters, storage, and networking on Talos Linux and the Talos hypervisor, and you manage all of it through the Talos Director console and API.
+Talos Director is a management platform for the data center. It runs virtual machines, Kubernetes clusters, storage, and networking on Talos Linux hosts with the KVM hypervisor, and you manage all of it through the Talos Director console and API.
 
-The immutable, declarative configuration that keeps Talos Kubernetes clusters from drifting applies to virtual machine workloads as well. Talos Director is built for organizations moving off VMware and similar platforms: its migration engine converts existing VMware virtual machines and Kubernetes clusters without application changes.
+The immutable, declarative configuration that keeps Talos Kubernetes clusters from drifting applies to the hosts that run virtual machines as well. Talos Director is built for organizations moving off VMware and similar platforms: its migration engine converts existing VMware virtual machines without application changes.
 
 ## How the pieces fit together
 
@@ -57,16 +57,16 @@ Talos Director is the management layer. The work itself happens on the hosts.
 
 Each server runs Talos Linux with the KVM hypervisor, which executes the virtual machines placed on it. Talos Director sits above the hosts: it groups them into clusters, places and moves virtual machines, attaches storage and networking, and creates Kubernetes clusters on top. Kubernetes nodes created by Talos Director are virtual machines too, running Talos Linux on the same hosts, and Talos Director manages their lifecycle through Omni, Sidero's Kubernetes management platform.
 
-Registering a host with Talos Director brings that machine under management, so Talos Director can see its capacity and place workloads on it. Registering a host does not create any virtual machines or Kubernetes nodes by itself.
+Accepting a host into Talos Director brings that machine under management, so Talos Director can see its capacity and place workloads on it. Accepting a host does not create any virtual machines or Kubernetes nodes by itself.
 
 ## What Talos Director does
 
-- **Compute clusters.** Hosts are grouped into clusters that share storage. A resource scheduler places virtual machines and rebalances load across hosts using performance metrics, within the overcommit limits you set.
-- **Live migration and High Availability.** Virtual machines move between hosts without downtime, and when a host fails, its virtual machines restart on the surviving hosts.
+- **Compute clusters.** Hosts are grouped into clusters, usually attached to the same shared storage. In Talos Director Plus, a resource scheduler places virtual machines and rebalances load across hosts using performance metrics, within the overcommit limits you set.
+- **Live migration and High Availability.** Virtual machines move between hosts without downtime. When a host fails and Talos Director can confirm the failure, its virtual machines restart on the surviving hosts, provided their disks are on shared storage or they are replicated to another host.
 - **Rolling host upgrades.** Hosts are upgraded one at a time while their workloads keep running.
 - **Kubernetes clusters.** Talos Director creates and operates Talos Kubernetes clusters on virtual machines through Omni, including node pools, autoscaling, backups, add-ons, and guarded upgrades.
-- **Networking.** Micro-segmentation and live traffic analysis for virtual machine networks.
-- **VMware migration.** Converts existing VMware virtual machines and Kubernetes clusters to run on Talos Director.
+- **Networking.** VLAN-backed virtual networks, with packet capture for virtual machine traffic. Talos Director Plus adds micro-segmentation.
+- **VMware migration.** Converts existing VMware virtual machines, from vCenter or a standalone ESXi host, to run on Talos Director.
 
 ## Documentation in this section
 
