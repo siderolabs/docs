@@ -17,8 +17,8 @@ These limits apply when you run the control plane yourself, as the Talos Directo
 | --- | --- |
 | The appliance is one virtual machine and has no high-availability mode of its own. While it's down, running VMs keep running, but you can't change anything. | Run it on a hypervisor that can restart it on another server, set it to start automatically, and keep its backups current. |
 | The appliance is tested only on KVM with BIOS firmware and Secure Boot off. It comes as a disk image, not an OVA. | Run it on a KVM hypervisor you already operate. |
-| The appliance's backup doesn't run until you set it up. It leaves out Omni's data, content libraries, VM backups, and event and metrics history. | Set up the backup when you install. Keep VM backups and content libraries on object storage outside the appliance. |
-| The appliance's backup can be restored only to an appliance at the same IP address. | Reserve the appliance's address, and use it again for the restore. |
+| The appliance's backup doesn't run until you set it up. It leaves out Omni's data, content libraries, VM backups, and event and metrics history. | Set up the backup when you install. It needs a bucket outside the appliance and an age encryption key. Keep the private key somewhere else. Keep VM backups and content libraries on object storage outside the appliance. |
+| The appliance's daily backup can be restored only to an appliance at the same IP address. | Reserve the appliance's address, and use it again for the restore. |
 | The built-in object store keeps backups on the appliance's own disk, so losing the appliance loses them too. | Add a [backup target](/director/compute/back-up-and-restore-a-virtual-machine#step-1-add-a-backup-target) outside the appliance. |
 | There's no supported way to replace the console's TLS certificate after hosts enroll. A self-signed certificate lasts two years, and enrolled hosts don't trust the one that replaces it. | Install with a certificate from your own certificate authority, and a host name you'll keep. |
 | Prometheus can't be reached from outside the appliance, and its Alertmanager doesn't send alerts anywhere. | Set up Talos Director's own notifications when you install. |
@@ -28,10 +28,13 @@ These limits apply when you run the control plane yourself, as the Talos Directo
 
 | **Limitation** | **What to do** |
 | --- | --- |
-| Only VMs on shared storage and replicated VMs restart on another host. | Put VMs that need High Availability on a shared storage pool. |
-| Only an NFS pool can carry the datastore heartbeat, which helps confirm that a host has failed. | Give each cluster an NFS pool, or make sure every host has verified fencing. |
+| The cluster created at install starts with High Availability off. | Turn it on before you rely on it. |
+| Only VMs on shared storage and replicated VMs restart on another host. | Put VMs that need High Availability on a shared storage pool, or replicate them. |
+| Losing contact with a host isn't enough to restart its VMs. A second source has to confirm that the host is down. Restarts are also held if the host can't be fenced and its VMs' disk locks aren't released. | Set up the datastore heartbeat, register every host's BMC, and check that fencing works. |
+| Only an NFS pool can carry the datastore heartbeat, which helps confirm that a host has failed. It's off on new clusters. | Give each cluster an NFS pool, and turn the heartbeat on. |
 | Admission control raises an alert when a cluster is too full to absorb a host failure. It doesn't stop you from filling the cluster. | Leave enough free capacity to run every VM with one host down. |
 | If more than half of a cluster's hosts, or more than three, stop responding at once, Talos Director treats it as a possible network problem. It holds restarts until enough hosts respond again, or until a host's BMC confirms that the host is off. | Register every host's BMC. Spread hosts across power and network failure domains. |
+| If a third host is declared failed within five minutes of two others, Talos Director holds that host's restarts and raises an alert. | Check for a network or monitoring fault before you start its VMs yourself. |
 | Failure detection pauses for 90 seconds each time Talos Director restarts. If many hosts are unreachable at that point, it can pause for up to 10 minutes. | Don't upgrade Talos Director while hosts are under maintenance. |
 | Restarting VMs while Talos Director itself is down needs settings that aren't on by default. | Follow [Configure High Availability and the Resource Scheduler](/director/compute/configure-ha-resource-scheduler) for each cluster that needs it. |
 | A VM with a PCI device passed through restarts only on its own host, after that host recovers. | Don't rely on High Availability for these VMs. |
@@ -52,35 +55,36 @@ See [Live-Migrate a Virtual Machine](/director/compute/live-migrate-a-virtual-ma
 | **Limitation** | **What to do** |
 | --- | --- |
 | There's no integration with storage arrays for VM disks, such as array snapshots or copy offload. | Use the array's own tools where you need them. Talos Director doesn't coordinate with them. |
-| ZFS pools must be turned on for the whole site, and each ZFS pool belongs to one host. | Choose ZFS only if you plan to replicate VMs between hosts. |
+| ZFS pools must be turned on for the whole site, and each ZFS pool belongs to one host. | Choose ZFS only if you plan to replicate VMs. |
 | VM backups go only to S3-compatible object storage, and third-party backup products aren't integrated. | Provide an object store. Backup agents inside guests still work. |
 | Incremental backups need QCOW2 disks. New disks use the raw format by default, and every backup of a raw disk is a full one. | Choose QCOW2 when you create VMs that need incremental backups. |
 | VMs that are powered off can't be backed up, including by a schedule. | Back up a VM before you power it off for a long time. |
-| A VM can be restored only while the original VM still exists in Talos Director. | Don't delete a VM that you may need to restore. |
-| Subscribed content libraries don't sync on a schedule, and failed syncs aren't retried. | Select **Sync now** after you subscribe, and again whenever the source library changes. |
-| VMs can't be replicated between two Talos Director installations. | For a second site, keep backups on object storage at that site, or replicated to it. |
+| VMs with a disk on a hyperconverged (HCI) volume can't be backed up. | Back up the data from inside the guest, or keep these disks off VMs that need backups. |
+| A VM can be restored only while the original VM still exists in Talos Director, even as a new VM. | Don't delete a VM that you may need to restore. Its backups stay, but you can't restore them. |
+| Subscribed content libraries don't sync on a schedule, and failed syncs aren't retried. | Unless you chose the **Immediate** policy, select **Sync now** after you subscribe. Select it again whenever the source library changes. |
+| VMs can be replicated, between hosts or to another Talos Director installation, only if their disks are on ZFS pools. | For a second site without ZFS, keep backups on object storage at that site, or replicated to it. |
 
 ## Networking
 
 | **Limitation** | **What to do** |
 | --- | --- |
 | The appliance, host management, and virtual network definitions use IPv4 only. | Plan an IPv4 management network. Guests can use IPv6 that your own network provides. |
-| Traffic that matches no firewall policy is allowed by default. Enforcement is off on the network created at install, and on for networks you create. | To block traffic by default, turn on enforcement for every virtual network, write your policies, then set the default action to deny. |
-| Guest IPv6 traffic is allowed by default. | Set both the default action and the unclassified traffic action to deny. Both apply to the whole platform. |
-| Live migration traffic between hosts, including copied disks, should be treated as unencrypted. NFS traffic isn't encrypted. | Put each on its own network that only the hosts and storage can reach. |
+| Traffic that matches no firewall policy is allowed by default. Enforcement is off on the network created at install, and on for networks you create. | To block traffic by default, turn on enforcement for every virtual network and write policies for the traffic your VMs need. Then set the default action to deny. It applies to the whole platform, so a missing policy can cut off running VMs. |
+| Guest IPv6 traffic is allowed by default, and the default action doesn't cover it. | Set **Unclassified traffic (non-IP)** to **Observe**, check what it would block, then set it to **Deny**. It applies to the whole platform. |
+| Live migration traffic between hosts, including copied disks, should be treated as unencrypted. NFS traffic isn't encrypted unless the pool uses Kerberos privacy (`krb5p`). | Put each on its own network that only the hosts and storage can reach. |
 | Several of the appliance's services use plain HTTP and accept connections from any address. | Put a firewall in front of the appliance. See [Requirements](/director/overview/requirements) and [Security](/director/security/security). |
 
 ## Security and access
 
 | **Limitation** | **What to do** |
 | --- | --- |
-| Single sign-on works with Microsoft Entra ID only. SAML and other OIDC providers aren't supported. | Use Entra ID, or connect an LDAP directory. |
+| Single sign-on works with Microsoft Entra ID only. SAML and other OIDC providers aren't supported. | Use Entra ID, or connect an LDAP directory over LDAPS or StartTLS. |
 | Multi-factor authentication isn't required by default. | Require it for local and LDAP accounts. For Entra ID, require it in Entra Conditional Access. |
 | VMs that aren't in a project can be reached by every signed-in user, within what their role allows. | Put every VM in a project. |
 | Projects separate access, not hardware. VMs in different projects can share hosts and storage. | Give tenants that must be isolated from each other their own clusters. |
 | VM disks and the appliance's own disk aren't encrypted. | Encrypt them on the storage array, on the hypervisor that runs the appliance, or inside the guest. |
 | Audit entries can't be edited in Talos Director, but they aren't signed, so the log can't prove on its own that nothing was changed. | Forward audit events to a SIEM. See [Audit logs](/director/security/audit-logs#retention). |
-| A self-hosted appliance with internet access reports host names, health, and utilization to Sidero Labs every five minutes by default. It also sends Kubernetes cluster names and settings such as the backup schedule. It doesn't send VM names, guest data, or credentials. | Decide with your security team when you install. You can turn the report off in the platform settings. |
+| A self-hosted appliance with internet access reports to Sidero Labs every five minutes by default. The report has host and cluster names, status, size, and versions, the number of VMs on each host, and CPU and memory use. By default it also has configuration details: zone and IP pool names, free address counts, cluster defaults, and the backup schedule. It doesn't have VM names, guest data, credentials, or host IP addresses. | Decide with your security team when you install. To turn off the whole report, or only the configuration details, go to **Administration** > **Settings** > **Sidero Portal**. |
 
 ## Kubernetes
 
@@ -88,7 +92,8 @@ See [Live-Migrate a Virtual Machine](/director/compute/live-migrate-a-virtual-ma
 | --- | --- |
 | Each Talos Director release offers a small, fixed set of Talos Linux and Kubernetes versions. | Plan cluster upgrades around Talos Director releases. |
 | The management cluster needs internet access when you create it, and it can't be restored from a backup. | Allow the access while you create it. Limit who can reach it, and don't run anything else on it. |
-| No storage driver is installed unless you choose one, and the drivers download from the internet. | Choose a storage driver when you create the cluster, or add one afterward. |
+| A cluster has no storage driver unless one is selected when you create it, and the drivers download from the internet. | Check the selected add-ons when you create the cluster, or add a driver afterward. |
+| Control plane anti-affinity is off by default for the management cluster, so all of its VMs can run on one host. | Turn it on when you create the management cluster, if the zone has at least three hosts. |
 | Downloaded kubeconfig files give full control of the cluster, and clusters aren't set up for single sign-on. | Limit who can download them, and store them like passwords. |
 | Kubernetes nodes get the time from `time.cloudflare.com` by default, and creating a cluster stalls if they can't reach it. | Allow UDP port 123 to it from the nodes' network. |
 | Load balancer addresses are announced at layer 2 only. BGP isn't available. | Put load balancer addresses on the same network as the cluster's nodes. |
@@ -100,7 +105,8 @@ See [Live-Migrate a Virtual Machine](/director/compute/live-migrate-a-virtual-ma
 | --- | --- |
 | A VM with snapshots in VMware can't be converted. | Delete its snapshots first. |
 | VMs are converted from the console individually. Converting them in planned waves isn't available. | Schedule the order of your conversions yourself. |
+| Every VM needs the QEMU Guest Agent installed before it can be converted. | Install it in each guest ahead of time. |
 | Converting a VM while it runs needs a conversion proxy in the VMware environment. | Deploy the proxy first, or convert with the VM powered off. |
-| Each conversion connects the VM to one destination network. | After converting a VM with several network adapters, check each adapter's network. |
+| Each conversion connects the VM to one destination network. | After converting a VM with several network adapters, check that each adapter is there and on the right network. |
 
 See [Migrate from VMware](/director/compute/migrate-from-vmware) for the full requirements.
