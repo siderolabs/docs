@@ -94,7 +94,7 @@ The new content library appears on the **Libraries** tab. To understand what eac
 
 Sharing a content library makes the same templates available on more than one Talos Director instance, without uploading each template to every instance.
 
-Sharing works in two parts. The source instance publishes the content library, which generates a subscription URL and an authentication token. The destination instance uses them to subscribe, and then syncs the templates according to its sync policy.
+Sharing works in two parts. The source instance publishes the content library, which generates a subscription URL and an authentication token. The destination instance uses them to subscribe. In Talos Director 1.0, only the **Immediate** policy syncs by itself, once, when you subscribe. With the other policies, the library stays empty until you select **Sync now**.
 
 #### Step 1: Publish the content library
 
@@ -118,8 +118,8 @@ To subscribe to a content library:
 2. Under **Subscription details**, complete the following fields:
    - **Local library name**: Required. The name of the content library on this instance.
    - **Sync policy**: When to sync templates. Defaults to **Scheduled**. In Talos Director 1.0, no policy syncs again by itself after you subscribe. Choose one of the following:
-     - **Immediate**: Syncs every template once, right after you subscribe. Later changes sync only when you select **Sync now**.
-     - **On-demand**: Doesn't sync on its own. Templates appear after you select **Sync now**.
+     - **Immediate**: Syncs once, right after you subscribe. Later changes sync only when you select **Sync now**.
+     - **On-demand**: Doesn't sync on its own, even when you deploy a VM. Templates appear after you select **Sync now**.
      - **Scheduled**: Saves a schedule, but Talos Director 1.0 doesn't run it. The library stays empty until you select **Sync now**.
    - **Sync interval (hours)**: The interval to save for the **Scheduled** policy. Defaults to `24`.
    - **Advanced schedule (cron expression)**: Optional. A cron expression to use instead of the interval.
@@ -150,8 +150,8 @@ After you subscribe, manage the subscription from the **⋮** menu in the conten
 
 The menu has the following subscription items:
 
-- **Sync now**: Syncs every template from the source library. It does the same full sync under every policy.
-- **Edit sync schedule**: Changes the sync policy and the saved schedule. Talos Director 1.0 doesn't run the schedule.
+- **Sync now**: Syncs the templates that match the item name filter from the source library. It does the same sync under every policy.
+- **Edit sync schedule**: Changes the sync policy and the saved schedule. Talos Director 1.0 doesn't run the schedule, and changing the policy to **Immediate** doesn't start a sync.
 - **Unsubscribe**: Stops syncing and removes the content library, so its templates no longer appear on the **Templates** screen. The images already synced stay in the library's storage. To resume syncing, subscribe again.
 
 ## Manage templates

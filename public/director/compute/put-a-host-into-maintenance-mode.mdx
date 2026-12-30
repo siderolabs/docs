@@ -13,9 +13,9 @@ Maintenance mode takes a host out of service. Put a host into maintenance mode b
 
 Confirm that the other hosts in the same cluster have enough CPU and memory for this host's VMs.
 
-VMs migrate to other hosts in the same cluster. A running VM with disks on host-local storage moves too: Talos Director copies its disks to another host in the cluster, which can take a long time for large disks. The other host needs a host-local pool of the same type with enough free space. If no host has one, the VM keeps running where it is, and the host becomes `Quarantined` instead of entering maintenance mode. Powered-off VMs with host-local disks stay on the host. Kubernetes nodes are an exception, described in the table below.
+VMs migrate to other hosts in the same cluster. A running VM with disks on host-local storage moves too: Talos Director copies its disks to another host in the cluster, which can take a long time for large disks. The other host needs its own host-local pool with enough free space, and a VM on a ZFS pool needs a ZFS pool there. Talos Director doesn't check this before the evacuation starts, and it can pick a host without a suitable pool even if another host has one. The VM then keeps running where it is, and the host becomes `Quarantined` instead of entering maintenance mode. Powered-off VMs with host-local disks stay on the host, even with **Also migrate powered-off VMs** on. Kubernetes nodes are an exception, described in the table below.
 
-If the cluster allows **Moves that copy VM disks**, which is off by default, maintenance evacuation can also move VMs to standalone hosts and other clusters by copying their disks. The setting doesn't affect copies between hosts in the same cluster.
+If the cluster allows **Moves that copy VM disks**, which is off by default, maintenance evacuation can also move VMs to standalone hosts and other clusters by copying their disks. Evacuation then also skips hosts that have no suitable pool. With the setting off, copies between hosts in the same cluster still happen.
 
 Then look for running VMs that can't move, or that restart when they do:
 
@@ -26,7 +26,8 @@ Then look for running VMs that can't move, or that restart when they do:
 | Has an ISO attached from storage that no other host can reach | It can't live-migrate until you disconnect the ISO. Otherwise you make the same choice. |
 | Has [snapshots](/director/compute/manage-virtual-machine-snapshots) | It can live-migrate only on shared storage, and only when both hosts' agents can carry its snapshots over. If moving it means copying its disks, the move can fail after the evacuation has started. Delete the snapshots or power off the VM first. |
 | Has disks on a single-host iSCSI pool | It can't move, because no other host has the pool mounted. Power off the VM, or move its disks to a shared pool first. |
-| Is a Kubernetes node with disks on a host-local pool | Talos Director doesn't copy a node's disks during maintenance. [Migrate the node yourself](/director/compute/virtual-machines) first, one node at a time. |
+| Is a Kubernetes node with disks on a host-local pool | Talos Director doesn't copy a node's disks during maintenance. [Migrate the node yourself](/director/compute/live-migrate-a-virtual-machine) first, one node at a time. |
+| Has disks on more than one host-local pool | The move may copy the disks from only one of the pools. Power off the VM, or [move its disks](/director/compute/storage-pools) onto one pool first. |
 | Uses a passed-through PCI device, or another device tied to the host | Talos Director doesn't list it as a VM that can't live-migrate, but refuses to move it, and the host doesn't enter maintenance mode. Detach the device or power off the VM first. |
 | Held on the host by a mandatory affinity rule | The host doesn't enter maintenance mode until you power off the VM or change the rule. |
 | Replicated to another host | It moves live when it can. Otherwise Talos Director switches it over to its replica, which restarts the guest operating system. |
