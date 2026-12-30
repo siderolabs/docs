@@ -9,7 +9,7 @@ import DirectorLimitedAvailability from '/snippets/director-limited-availability
 
 The **Dashboard** is the landing page of the Talos Director console. It gives an at-a-glance view of infrastructure health, committed capacity, alerts, and VM count over time.
 
-The page is organized into three areas: **Physical Infrastructure** (what the hardware provides), **Virtual Resources** (what workloads consume and allocate), and a **VM Count Over Time** trend chart.
+The page is organized into three areas: **Physical infrastructure** (what the hardware provides), **Virtual resources** (what workloads consume and allocate), and a **VM count over time** trend chart. Until the site has its first host, the page shows a **Getting started** panel with the setup steps instead.
 
 ## Physical infrastructure
 
@@ -17,9 +17,9 @@ These cards describe the hardware Talos Director manages: its total capacity and
 
 | Card | Metrics | Description |
 | --- | --- | --- |
-| **Hosts** | Total, Online, Offline | Hypervisor hosts under management and their connection state. Click this tile to go to the **Compute** > **Hosts** > **All Hosts** screen. See [Hosts](/director/compute/hosts). |
-| **CPU Cores** | Physical, vCPUs Alloc, Ratio | Physical CPU cores across all hosts, vCPUs allocated to VMs, and the allocation ratio. See the vCPUs Allocated card below for how to read this percentage. |
-| **Memory** | Total, Used, Available | Physical memory across all hosts, memory actually in use, and memory remaining. |
+| **Hosts** | Total, Online, Maintenance, Offline | Hypervisor hosts under management and their connection state. **Online** counts connected hosts that are not in maintenance mode. **Maintenance** appears only when a host is in maintenance mode or failed to enter it. Click this tile to go to the **Compute** > **Hosts** > **All hosts** screen. See [Hosts](/director/compute/hosts). |
+| **CPU** | Cores, Used, Free | CPU cores across connected hosts, how many are in use, and how many are free, with a usage bar. This card shows measured usage, not allocation. |
+| **Memory** | Total, Used, Free | Physical memory across connected hosts, memory actually in use, and memory remaining. |
 | **Storage** | Total, Used, Free | Combined capacity of all storage pools, with a usage bar showing consumed space. |
 
 ## Virtual resources
@@ -28,17 +28,17 @@ These cards describe the workloads running on that infrastructure and the resour
 
 | Card | Metrics | Description |
 | --- | --- | --- |
-| **Virtual Machines** | Total, Running, Stopped | Every VM in scope, split by power state. |
-| **vCPUs Allocated** | Allocated, vs Physical | Total vCPUs assigned to VMs, and that total as a percentage of physical cores. A ratio percentage over 100% means vCPUs are overcommitted relative to physical cores. Overcommit is normal and by design, and is bounded per cluster by each cluster's CPU overcommit ratio. |
-| **VM Memory** | Allocated, vs Physical | Total memory assigned to VMs, and that total as a percentage of physical memory. |
-| **Alerts** | Firing, Critical, Warning | Alerts currently firing, broken down by severity. |
+| **Virtual machines** | Total, Running, Stopped | Every VM in scope, split by power state. **Suspended** also appears when any VM is suspended, and a line below the figures counts VMs in any other state, such as migrating. |
+| **vCPUs** | Allocated, of physical | Total vCPUs assigned to running VMs, and that total as a percentage of physical cores. Above 100% the label reads **of physical (overcommitted)**. Overcommit is normal and by design, and is bounded per cluster by each cluster's CPU overcommit ratio. That ratio applies to hardware threads, not cores, so on hosts with two threads per core this percentage can reach twice the ratio before placement stops. |
+| **VM memory** | Allocated, of physical | Total memory assigned to running VMs, and that total as a percentage of physical memory. |
+| **Alerts** | Active, Critical, Warning | Alerts that are not resolved (firing, pending, or silenced), broken down by severity. **Info** also appears when any info alert is active. |
 
 ### Allocation versus usage
 
 The Dashboard reports two different kinds of memory figures:
 
-- **Memory (Used)** is what all hosts are currently using.
-- **VM Memory (Allocated)** is what VMs have been assigned — the sum of every VM's allocated memory amount.
+- **Memory (Used)** is what connected hosts are currently using.
+- **VM memory (Allocated)** is what VMs have been assigned: the sum of every running VM's allocated memory. Stopped VMs aren't counted.
 
 Allocated memory is typically well above used memory, because guests rarely use their full assignment. A large gap indicates headroom; allocation exceeding physical memory indicates the cluster is relying on memory overcommit.
 
@@ -50,15 +50,10 @@ The chart header shows the **current** VM count and the change since the start o
 
 ### Trend chart controls
 
-Use the controls above the chart to change the time range, zoom and pan through the data, refresh it, or download it.
+Use the controls above the chart to change the time range or refresh the data.
 
 | Control | Description |
 | --- | --- |
 | **7d / 30d / 90d / 365d** | Sets the time range shown. |
 | **Refresh** | Reloads the chart data. |
-| **Zoom in / Zoom out** | Narrows or widens the visible time window. |
-| **Selection zoom** | Drag across the chart to zoom into a specific period. |
-| **Pan** | Drag to move the visible window along the time axis. |
-| **Reset** (home icon) | Returns to the full selected range. |
-| **Download** (☰) | Download the chart in SVG, PNG, or CSV format. |
 
