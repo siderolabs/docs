@@ -47,6 +47,8 @@ A progress window shows the state of the move and of each disk. You can close it
 
 To cancel an online move while it runs, select the cancel icon (an octagon with an X) in its row on the **Migrations** page, then select **Yes, cancel migration**. An offline move can't be cancelled. The console shows the cancel icon for it, but Talos Director refuses the request.
 
+You can cancel an online move only while its disks are copying. The VM then stays on its original disks, and the row usually changes from **Cancelled** to **Rolled back**. If Talos Director has already started to switch the VM to the new disks, it finishes the move, and deletes the original disks if you selected **Delete source disks after migration**. **Cancelled** can appear before the host has stopped, so don't remove any files until the row stops changing and you know which pool each disk is on.
+
 ## Verify the move
 
 The following instructions explain how to verify that the VM's disks have been properly moved.
@@ -57,15 +59,21 @@ The following instructions explain how to verify that the VM's disks have been p
 4. On the **Storage pools** page, open the source pool, select the **Virtual machines** tab, and confirm that the VM is no longer listed. The VM stays listed if it still has a disk on that pool.
 5. If you moved the VM while it was running, check that it's still `Running`. If you moved it while it was stopped, power it on and check that it boots.
 
+After an online move of an entire VM that uses UEFI or a TPM, the running VM keeps its firmware and TPM state on the source pool until you power it off. Before you retire the source pool, power the VM off, and then power it on again. A restart from inside the guest isn't enough. A **Disks only** move, or a move to a Fibre Channel or iSCSI shared LUN pool, leaves these files on the source pool, so don't retire that pool while the VM uses them.
+
 ## If the move doesn't complete
 
 If the move shows **Failed**, **Rolled back**, or **Cancelled**, select its row to see the details. Before you try again or remove any files, check under **Hardware** > **Drives** which pool each disk is on.
 
 <Warning>
-**Failed** doesn't always mean that the disks stayed where they were. A failed move onto a ZFS pool, or a failed online move whose error says the VM is running on the target storage, can leave the VM running from the destination pool. After a failed move onto a ZFS pool, the original disks may already be deleted. Don't delete disk files from either pool until you know which ones the VM uses.
+**Failed** doesn't always mean that the disks stayed where they were. A failed move onto a ZFS pool, or a failed online move whose error says the VM is running on the target storage, can leave the VM running from the destination pool. If the move was onto a ZFS pool, or the error says that there was no progress, the original disks may already be deleted. After a failed move, the **Drives** tab can take up to an hour to show the pool each disk is really on. Don't delete disk files from either pool until you know which ones the VM uses.
+
+If the error says that the VM is running on the target storage, don't power off or restart the VM, and don't delete its files on the destination pool, even if the **Drives** tab still shows the source pool. Contact support first, because the VM could start from the original disks, which are out of date.
 </Warning>
 
-If an online move shows **Partially pivoted**, at least one disk now runs from the destination pool while others are still on the source pool. The VM keeps running. The copies of the moved disks on the source pool are out of date, so don't use them. If the destination isn't a ZFS pool, run **Migrate storage** again with **Disks only** for the disks still on the source pool. If it is a ZFS pool, contact support, because a move onto ZFS can't be **Disks only**. Talos Director may refuse the second move until its records match where the disks are, which can take up to an hour. Don't delete disk files from either pool until every disk is on the destination pool.
+If an online move shows **Partially pivoted**, at least one disk now runs from the destination pool while others are still on the source pool. The VM keeps running. The copies of the moved disks on the source pool are out of date, so don't use them. If the destination isn't a ZFS pool, run **Migrate storage** again with **Disks only**, and select only the disks still on the source pool. The dialog selects every disk by default. If it is a ZFS pool, contact support, because a move onto ZFS can't be **Disks only**. Talos Director may refuse the second move until its records match where the disks are, which can take up to an hour. Don't delete disk files from either pool until every disk is on the destination pool.
+
+If the host or its agent restarts during a move, or the host can't reach Talos Director when the move ends, the move can stay **In progress** for about a day before it changes to **Failed**. During that time, you can't cancel it, power on, reboot, or reset the VM from the console, or start another move for it. Contact support if you can't wait.
 
 ## Related pages
 
