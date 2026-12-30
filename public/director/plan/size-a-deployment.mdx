@@ -85,7 +85,7 @@ This build suits a first production cluster, a branch site, or a pilot that will
 | Average VMs | The lower of 897 ÷ 16 and 244 ÷ 4 | About 55, because one of the two remaining hosts also runs two management cluster VMs |
 | Disk | 55 × 100 GiB, plus 600 GiB | About 6 TiB |
 
-With four ports, bond two for management and storage, and two for VM traffic and live migration. Declare the storage and live migration networks in the cluster's config profile before you accept hosts. If you don't, Talos Director expects storage on a bond of its own, which this build doesn't have.
+With four ports, bond two for management and storage, and two for VM traffic and live migration. Give management a tagged VLAN: with untagged management, Talos Director doesn't accept storage or live migration addresses on these bonds. Declare the management, storage, and live migration networks in the cluster's config profile before you accept hosts. If you don't, Talos Director expects storage on a bond of its own, which this build doesn't have.
 
 ## Example: eight hosts
 
