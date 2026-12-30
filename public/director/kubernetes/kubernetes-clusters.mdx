@@ -80,11 +80,11 @@ The management cluster needs more than the appliance while it is created:
 - Outbound internet access from the appliance and from the management cluster's VM network to `github.com`, `registry.k8s.io`, and `quay.io`. Its nodes also pull their Kubernetes images from the public registries.
 - The appliance on TCP port 5005, from the management cluster's VM network.
 - The console host name, resolvable from the management cluster's VM network.
-- `time.cloudflare.com` on UDP port 123, or the servers you enter in **NTP servers** when you create the management cluster. You can't change them afterward.
+- `time.cloudflare.com` on TCP port 4460 and UDP port 123, or the servers you enter in **NTP servers** when you create the management cluster, on UDP port 123. You can't change them afterward.
 
 ### Network requirements for workload clusters
 
-Every workload cluster's VM network must reach `time.cloudflare.com` on UDP port 123. Talos Director can't set a different time server for cluster nodes in this release, and without one a cluster stays in its first provisioning phase without reporting an error.
+Every workload cluster's VM network must reach `time.cloudflare.com` on TCP port 4460 and UDP port 123. The create form has no field for other time servers, and without the time a cluster stays in its first provisioning phase without reporting an error.
 
 On an appliance without internet access, workload clusters get their images from the appliance's registry, so the cluster's VM network must reach the appliance on TCP port 5005, and the cluster needs **Registry mirrors** set when it is created. Of the CNIs and add-ons, only Flannel, MetalLB v0.15.3, and Metrics Server are in the appliance's registry. The others download their images or charts from the internet. The create form selects a newer MetalLB version by default, so change the MetalLB version to v0.15.3 on the **Options** step.
 
@@ -100,8 +100,8 @@ Name the cluster and choose the operating system and Kubernetes versions.
 | --- | --- |
 | **Cluster name / Description** | The workload cluster's name as it appears in inventory, plus an optional description. |
 | **Operating system** | The node operating system. Clusters run Talos Linux, the immutable, API-managed OS. |
-| **OS version** | The Talos Linux version to deploy on all nodes, for example 1.15.0. The list shows only versions whose control-plane and worker VM templates are selected under **Kubernetes** > **Setup** > **Versions**. On the appliance, these are `talos-v1-15-0-cp` and `talos-v1-15-0-worker`. |
-| **Kubernetes version** | The Kubernetes version the cluster runs, for example v1.36.6. On the appliance, choose Talos Linux 1.15.0 and Kubernetes 1.36.6, the versions it carries images for. You can upgrade a cluster later with the cluster's **Upgrade** action, to a version in the catalog. See [Upgrades](#upgrades). |
+| **OS version** | The Talos Linux version to deploy on all nodes, for example 1.14.7. The list shows only versions whose control-plane and worker VM templates are selected under **Kubernetes** > **Setup** > **Versions**. On the appliance, these are `talos-v1-14-7-cp` and `talos-v1-14-7-worker` for 1.14.7, the default, and `talos-v1-15-0-cp` and `talos-v1-15-0-worker` for 1.15.0. |
+| **Kubernetes version** | The Kubernetes version the cluster runs, for example v1.36.6. On the appliance, choose Kubernetes 1.36.6 with Talos Linux 1.14.7 or 1.15.0, the versions it carries images for. You can upgrade a cluster later with the cluster's **Upgrade** action, to a version in the catalog. See [Upgrades](#upgrades). |
 
 #### Infrastructure
 
@@ -194,7 +194,7 @@ Set backup, protection, and registry behavior for the cluster.
 | --- | --- |
 | **Automatic backups** | Takes scheduled etcd snapshots of the cluster through Omni, and is on by default. On the appliance, the snapshots are kept on the appliance's own disk, so include that disk in your backup plan. Backup status, retention, and time since last success appear on the cluster's Backups tab. |
 | **Deletion protection** | Prevents the cluster from being deleted until protection is explicitly removed. The cluster list's **Protected** column shows which clusters have it. |
-| **Registry mirrors** | Configures the container registry mirrors nodes pull images through, as rows or as JSON. Leave it blank to pull from the public registries. On an appliance without internet access, it's required: point `registry.k8s.io`, `ghcr.io`, `quay.io`, and `docker.io` at the appliance's registry (`http://<appliance-address>:5005`), plus an entry for `<appliance-address>:5005` itself. A cluster created without them can't pull its images. You can change mirrors later from the cluster's **Configuration** tab, but a change only reaches a node the next time it is created, replaced, or rolled by an upgrade. |
+| **Registry mirrors** | Configures the container registry mirrors nodes pull images through, as rows or as JSON. Leave it blank to pull from the public registries. On an appliance without internet access, it's required: point `registry.k8s.io`, `ghcr.io`, `quay.io`, and `docker.io` at the appliance's registry (`http://<appliance-address>:5005`), plus an entry for `<appliance-address>:5005` itself. A cluster created without them can't pull its images. You can change mirrors later from the cluster's **Configuration** tab. |
 | **Trusted root CAs** | Extra CA certificates added to every node's trust store, for registries and endpoints signed by a private CA. You can set them only when you create the cluster. |
 
 #### Review and create
@@ -240,7 +240,7 @@ A pool with equal minimum and maximum (for example, `min: 3, max: 3`) is effecti
 
 Scheduled and on-demand cluster backups, headed by a **Backup health** indicator showing time since the last success. Each backup lists its status, size, type (scheduled or manual), creation time, expiration, and restore history. Click **Create backup** for an on-demand backup.
 
-Restoring a backup creates a new cluster from the snapshot (**Restore to new cluster**). The original cluster isn't changed and keeps running.
+Restoring a backup creates a new cluster from the snapshot (**Restore to new cluster**). The snapshot holds the cluster's etcd data, not the contents of its persistent volumes. The console puts the new cluster on the original cluster's network, so Talos Director refuses the restore while the original cluster's status is `Ready` or `Degraded`, because both clusters would use the same load balancer addresses. It allows the restore when the status is `Failed` or `Error`. In that case, first make sure that the original cluster no longer serves traffic. To restore next to a running cluster, use the API and set a different network and a node IP pool on that network. Don't delete the original cluster before you restore: its backups can't be restored after it is deleted. The new cluster doesn't keep the original's registry mirrors or trusted root CAs.
 
 ### Monitoring
 
@@ -256,7 +256,7 @@ The installed add-on inventory and a catalog of curated add-ons (for example, Me
 
 ### Upgrades
 
-Select **Upgrade** in the cluster header to start an upgrade. Talos Director doesn't take a separate backup before the upgrade. The cluster's scheduled etcd backups are the restore point, so check that the latest one is recent before you start. Kubernetes upgrades go one minor version at a time.
+Select **Upgrade** in the cluster header to start an upgrade. Talos Director doesn't take a separate backup before the upgrade. The cluster's scheduled etcd backups are the restore point, so check that the latest one is recent before you start. A backup restores as a new cluster, not in place. Kubernetes upgrades go one minor version at a time.
 
 Upgrades run in place and don't replace any machines, so they need no spare capacity. The upgrade won't start if the cluster isn't ready or another upgrade is already running, the new version would skip a Kubernetes minor version or downgrade Kubernetes, the Kubernetes version isn't compatible with the Talos version or the cluster's network plugin, a node is locked, the cluster is frozen or moving to another management cluster, or the management cluster or Omni is unavailable.
 
