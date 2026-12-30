@@ -77,6 +77,8 @@ Choose the tab for your storage type.
        - If the LUN holds an existing Talos Director pool, its **Contents** shows **Hypervisor pool** and the pool's name. Select **Import**.
        - If the LUN is new, select **Format…**. In the **Format LUN** dialog, enter a **Pool name**, type the LUN's WWID in **Type the WWID to confirm**, select the checkbox that confirms the LUN's current contents will be destroyed, then select **Format LUN**.
 
+         Talos Director refuses to format a LUN that a storage pool or another host is using. It checks every host it manages, including hosts in other clusters, so the format also fails while any of them is disconnected or can't report its LUNs. The error names those hosts. Fix them, then format the LUN again.
+
        The LUN appears under **Selected LUN**.
 
     4. Check the **Pool name**, and optionally enter a **Description**.
@@ -101,7 +103,7 @@ Choose the tab for your storage type.
 
        Each host in the cluster logs in to the target, and the dialog lists each host's status and initiator name. If the hosts see no LUN, map the LUN to those initiator names on the storage array, then select **Connect hosts** again.
 
-    4. Select the LUN from the list, as for a Fibre Channel pool: **Import** a LUN whose **Contents** shows **Hypervisor pool**, or select **Format…** for a new one.
+    4. Select the LUN from the list, as for a Fibre Channel pool: **Import** a LUN whose **Contents** shows **Hypervisor pool**, or select **Format…** for a new one. Formatting has the same checks as for a Fibre Channel pool, so every host that Talos Director manages must be connected.
     5. Check the **Pool name**, and optionally enter a **Description**.
     6. Select **Create storage pool**.
 
