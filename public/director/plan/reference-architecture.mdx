@@ -26,15 +26,15 @@ It covers a self-hosted deployment, where you run the control plane as the Talos
 
 Run the appliance on a separate hypervisor so that it doesn't depend on the hosts it manages. A host failure then can't take the control plane down, and you can repair or upgrade any host without moving the appliance.
 
-The appliance has no high-availability mode of its own. Protect it with the high-availability features of the hypervisor it runs on, and set it to start automatically. While it's down, running VMs keep running, but you can't change anything.
+The appliance has no high-availability mode of its own. Protect it with the high-availability features of the hypervisor it runs on, and set it to start automatically. While it's down, running VMs keep running, but you can't change anything. If a host restarts in that time, its VMs stay off until the appliance is back, unless other hosts have already restarted them.
 
 Set up the appliance's own backup when you install it. The backup doesn't run until you do.
 
 ## Compute clusters
 
-A compute cluster is the group of hosts that High Availability and the Resource Scheduler work within. Use at least three hosts in each:
+A compute cluster is the group of hosts that High Availability works within. On Talos Director Plus, the Resource Scheduler works within it too. Use at least three hosts in each:
 
-- The three VMs of the Kubernetes management cluster can each run on a different host.
+- The three VMs of the Kubernetes management cluster can each run on a different host. Turn on control plane anti-affinity when you create it, because it's off by default.
 - The state that the hosts share survives the loss of one host.
 - When a host goes silent, two other hosts can check whether it has failed.
 - One host's VMs can restart across the two that remain.
@@ -49,7 +49,7 @@ For the other pool types, see [Storage Pools](/director/compute/storage-pools).
 
 ## Object storage
 
-Use an S3-compatible object store outside the appliance, with Object Lock turned on for the backup bucket. The appliance has an object store built in, but backups kept there are lost if you lose the appliance.
+Use an S3-compatible object store outside the appliance, and create the backup bucket with Object Lock enabled. You can't turn it on for an existing bucket. The appliance has an object store built in, but backups kept there are lost if you lose the appliance.
 
 Hosts upload VM backups themselves, so every host needs a network path to the object store.
 
@@ -60,19 +60,20 @@ Hosts upload VM backups themselves, so every host needs a network path to the ob
 | DNS | The appliance's host name must resolve from your browsers, from every host, and from the management cluster's VMs. Add a record for each host too, because hosts use each other's names during live migration. |
 | Time | The appliance and hosts use `time.cloudflare.com` unless you set your own time servers. We recommend your own. Kubernetes nodes use `time.cloudflare.com`, and you can change that only for the management cluster. |
 | DHCP | Optional. Talos Director doesn't run a DHCP server for VM networks. VMs get addresses from your DHCP server, or you set static addresses. |
-| Identity | Microsoft Entra ID, or an LDAP directory such as Active Directory, for sign-in. |
-| SIEM | Optional. Receives audit events and firewall events. |
+| Identity | Microsoft Entra ID, or an LDAP directory such as Active Directory, for sign-in. Use a TLS connection to the directory. |
+| SIEM | Optional. Receives audit events and, on Talos Director Plus, firewall events. |
 
 ## Main decisions
 
 | **Decision** | **Why** | **What it means for you** |
 | --- | --- | --- |
 | Run one appliance on a separate hypervisor that has high availability | The control plane doesn't depend on the hosts it manages | You need a hypervisor outside the deployment. The appliance is only as available as that hypervisor. See [The appliance](/director/overview/requirements#the-appliance) |
+| Turn on High Availability for every production cluster | It restarts a failed host's VMs on other hosts | The cluster created at install starts with it off. See [Configure High Availability](/director/compute/configure-ha-resource-scheduler#configure-high-availability) |
 | Use at least three hosts in each compute cluster | The cluster can lose a host and restart its VMs on the others | One host's worth of capacity stays free. See [Size a Deployment](/director/plan/size-a-deployment) |
 | Give each cluster shared NFS storage, and turn on the datastore heartbeat | High Availability restarts only VMs on shared storage and replicated VMs, and only NFS carries the heartbeat | You need an NFS server that every host can reach. See [Add Shared Storage](/director/compute/add-shared-storage) |
 | Register every host's BMC, and check that fencing works | Talos Director can confirm that a host is off, and power it off before restarting its VMs elsewhere | The appliance needs a route to the BMC network. See [Configure High Availability](/director/compute/configure-ha-resource-scheduler#configure-storage-heartbeat-and-fencing) |
 | Keep backups on an object store outside the appliance | Backups survive the loss of the appliance | Every host needs a route to the object store. See [Back Up and Restore a Virtual Machine](/director/compute/back-up-and-restore-a-virtual-machine) |
-| Set memory overcommit to 1.0 on production clusters | Hosts have no swap to fall back on | The cluster created at install allows 1.5, so change it. See [Memory](/director/plan/size-a-deployment#memory) |
+| Set memory overcommit to 1.0 on production clusters | Hosts have no swap by default | The cluster created at install allows 1.5, so change it. See [Memory](/director/plan/size-a-deployment#memory) |
 | Put a firewall in front of the appliance | The appliance accepts connections to its ports from any address, and some of them don't use TLS | You allow only the sources that need each port. See [Network exposure](/director/security/security#network-exposure) |
 
 ## Before you approve this design
@@ -80,7 +81,7 @@ Hosts upload VM backups themselves, so every host needs a network path to the ob
 Check that these fit your requirements:
 
 - **The appliance is a single VM.** If changes must stay possible during a hypervisor outage, plan how quickly you can bring it back.
-- **Restarting VMs while the appliance is down takes extra setup.** It covers only VMs on the NFS pool that carries the datastore heartbeat. See [What happens when a host fails](/director/overview/how-talos-director-works#what-happens-when-a-host-fails).
+- **Restarting VMs while the appliance is down takes extra setup.** It covers only VMs on the NFS pool that carries the datastore heartbeat, and each host has to restart once after you turn the heartbeat on. For all the conditions, see [What happens when a host fails](/director/overview/how-talos-director-works#what-happens-when-a-host-fails).
 - **Nothing stops you from filling a cluster.** Talos Director raises an alert when a cluster is too full to absorb a host failure, but it still lets you add VMs.
 
 ## Support
