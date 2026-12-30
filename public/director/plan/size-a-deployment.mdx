@@ -37,6 +37,8 @@ Memory usually runs out before CPU, so size for it first.
 - With the Resource Scheduler off, the ratio isn't checked when you power on a VM, so VMs can be assigned more memory than the host has.
 - Live migration doesn't check the ratio in either case.
 
+**Set a memory reservation on VMs that need their memory guaranteed.** Talos Director counts reserved memory when it checks whether a host has room for a VM, even with the Resource Scheduler off. With the scheduler off, reservations are the main way to tell Talos Director how much memory you expect a VM to use.
+
 If you reserve hugepages or use ZFS pools on a host, subtract the hugepages and the ZFS cache limit as well.
 
 ### CPU
@@ -74,7 +76,7 @@ This build suits a first production cluster, a branch site, or a pilot that will
 | Host | 3 | Two 16-core x86-64 CPUs (32 cores), 512 GiB of memory, one 480 GB boot SSD, four 25 GbE ports, Redfish BMC |
 | NFS storage | 1 | About 10 TiB usable |
 | S3-compatible object store | 1 | Outside the appliance, sized for how long you keep backups |
-| 25 GbE switch | 2 | With MLAG or vPC if you use LACP bonds. Active-backup bonds, the default, don't need it |
+| 25 GbE switch | 2 | With MLAG or vPC for LACP bonds, which we recommend. Active-backup bonds, the default, don't need it |
 | 1 GbE switch | 1 | For BMCs |
 
 | **Capacity** | **Calculation** | **Result** |
@@ -97,7 +99,7 @@ This build suits a data center cluster that replaces a vSphere cluster of a simi
 | Host | 8 | Two 32-core x86-64 CPUs (64 cores), 1 TiB of memory, one 480 GB boot SSD, six 25 GbE ports, Redfish BMC |
 | NFS storage | 1 | About 60 TiB usable, with redundant controllers |
 | S3-compatible object store | 1 | Outside the appliance, at a second site or replicated to one |
-| 25 GbE switch | 2 | With MLAG or vPC if you use LACP bonds. Active-backup bonds, the default, don't need it |
+| 25 GbE switch | 2 | With MLAG or vPC for LACP bonds, which we recommend. Active-backup bonds, the default, don't need it |
 | 1 GbE switch | 1 | For BMCs |
 
 | **Capacity** | **Calculation** | **Result** |
