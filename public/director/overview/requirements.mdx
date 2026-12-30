@@ -57,30 +57,13 @@ Shared storage pools (NFS, and iSCSI or Fibre Channel shared LUNs) are attached 
 
 ## Network ports
 
-The ports below are for self-hosted deployments. Connections run in both directions between the appliance and its hosts, and between hosts. Allow these through any firewall between the appliance, the hosts, and the VMs of Kubernetes clusters. All ports are TCP unless marked UDP.
+A self-hosted deployment needs connections in both directions between the appliance and its hosts, and between hosts. The VMs of Kubernetes clusters, VMware conversion proxies, and operators also connect to the appliance.
 
-| **From** | **To** | **Ports** |
-| --- | --- | --- |
-| Hosts | Appliance | 443, 4180, 5005 (registry), 8092 (Image Factory), 9000 (object store), 9443; UDP 51821. 8094 (iPXE builder) for network boot |
-| Appliance | Hosts | 9091 (host agent), 50000 (Talos Linux API), 9101 (scheduler metrics), 9100 (node exporter, if you turn it on) |
-| Hosts | Other hosts in the same compute cluster | 9091 (host agent), 50000 (Talos Linux API), 49152 to 49215 (live migration and disk copies), 9099 (ZFS replication, when ZFS is turned on), 2379 and 2380 (the hosts' shared state); UDP 4789 (VM overlay networks) |
-| Appliance | Host BMCs | 443 (Redfish); UDP 623 (IPMI) |
-| Appliance | Time server | UDP 123, and TCP 4460 for the default server, `time.cloudflare.com` |
-| Appliance | Mail server, if you set one | The port you set, such as 465 or 587 |
-| Kubernetes node VMs | Appliance | 5005 (registry), 8090; UDP 50180 |
-| Management cluster VMs | Appliance | 443 (console), 5005 (registry), 8099 (Omni) |
-| VMware conversion proxies | Appliance | 443 |
-| VMware conversion proxies | Hosts | 9091 (host agent). If this port is blocked, disk data goes through the appliance, which is slower |
-| VMware conversion proxies | vCenter or standalone ESXi host | 443 |
-| Operators | Appliance | 443 (console and API; 80 redirects to it), 3000 (Grafana), 8099 (Omni), 5556 (Omni sign-in), 8100 (Kubernetes access through Omni), 9500 (`directorctl`), 50000 (`talosctl`) |
-
-Ports 5005, 8092, 8094, 9000, and 3000 are plain HTTP, and the appliance accepts its ports from any address. See [Network exposure](/director/security/security#network-exposure).
-
-Hosts have a firewall of their own. It is on by default for a new cluster unless the management network uses DHCP, and it admits the host ports above only from the hosts' own networks. If the appliance is on a different network from the hosts, add its address to **Admin sources** under **Host firewall** in the cluster's config profile before you accept hosts. Add conversion proxies as an extra source for the host agent port.
+For the ports to allow, the hosts' own firewall, and the internet access each feature needs, see [Ports and Firewall Rules](/director/reference/ports-and-firewall-rules).
 
 ## Kubernetes clusters
 
-Every Kubernetes cluster is created through a management cluster, which an administrator creates once. With the form's default sizes it takes three VMs on your hosts, with 12 vCPU, 24 GiB of memory, and 600 GiB of disk in all. Creating it needs internet access from the appliance and from the management cluster's VM network. Its VMs must reach the appliance's registry on port 5005 and resolve the console's host name. Every Kubernetes node, the management cluster's included, needs to reach `time.cloudflare.com` on UDP port 123.
+Every Kubernetes cluster is created through a management cluster, which an administrator creates once. With the form's default sizes it takes three VMs on your hosts, with 12 vCPU, 24 GiB of memory, and 600 GiB of disk in all. Creating it needs internet access from the appliance and from the management cluster's VM network. Its VMs must reach the appliance's registry on port 5005 and resolve the console's host name. Every Kubernetes node, the management cluster's included, needs to reach `time.cloudflare.com` on UDP port 123 and TCP port 4460.
 
 ## Migrating from VMware
 
