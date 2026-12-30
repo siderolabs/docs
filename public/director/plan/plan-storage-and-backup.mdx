@@ -1,0 +1,157 @@
+---
+title: Plan Storage and Backup
+description: Which storage pools and disk formats to choose for a Talos Director deployment, how to set up the object store for backups, and how to plan for losing a host, the appliance, or a site.
+---
+
+import DirectorLimitedAvailability from '/snippets/director-limited-availability.mdx';
+
+<DirectorLimitedAvailability />
+
+Use this page to agree on storage and backup with your storage team before you install. It follows the design in [Reference Architecture](/director/plan/reference-architecture). In Sidero Cloud, Sidero Labs runs the control plane for you, so skip the parts about the appliance.
+
+## Choose a pool type
+
+We recommend a shared NFS pool for each cluster. Choose another type only if you need something that NFS can't give you.
+
+| **Pool type** | **Shared by the cluster's hosts** | **When to choose it** |
+| --- | --- | --- |
+| NFS | Yes | The default choice. It's the only type that can carry the datastore heartbeat. Validated with NetApp storage |
+| Fibre Channel or iSCSI shared LUN | Yes | You already have a block storage array. Contact Sidero Labs before you plan on it, because hosts need a setting that you can't change in the console. Talos Director doesn't back up disks on these pools |
+| Single-host iSCSI | No | Rarely. The pool is attached to one host at a time, and its VMs can't be live-migrated or restarted on another host |
+| ZFS | No, each pool belongs to one host | You want to replicate VMs between hosts or to another Talos Director installation. ZFS must be turned on for your site |
+| A host's local pool | No | Test VMs, or applications that keep their own copies of their data on several VMs |
+
+The pool type decides what happens when a host fails. High Availability restarts a VM on another host only if its disks are on a shared pool, or if the VM is replicated. VMs on local pools can still be live-migrated, but their disks are copied over the network, so each move takes longer.
+
+For details of each type, see [Pool types](/director/compute/storage-pools#pool-types).
+
+## Plan the NFS pool
+
+Ask your storage team for the following:
+
+- **An export that every host in the cluster can mount.** Give the storage server an address in the same subnet as the hosts' storage addresses. See [Keep storage and live migration on one subnet](/director/plan/plan-the-networks#keep-storage-and-live-migration-on-one-subnet).
+- **NFS version 3 over TCP.** This is the default and the version we recommend. Hosts use hard mounts, and Talos Director refuses soft mounts.
+- **Fixed ports for the NFS services**, if there's a firewall between the hosts and the storage server.
+- **A way to clear a failed host's file locks.** With version 3, the storage server can keep a host's locks after the host fails, and those locks can stop its VMs from starting elsewhere. Write down how to clear them on your storage server before you need to.
+- **An alert when the export is nearly full.** Talos Director's default alerts for pool usage cover ZFS pools only, so set this alert on the storage server.
+
+If you use High Availability, turn on the datastore heartbeat and point it at this pool. The heartbeat is off by default. While Talos Director is down, hosts can restart a failed host's VMs only if the VMs' disks are on the heartbeat pool, so keep your most important VMs there. See [Configure storage heartbeat and fencing](/director/compute/configure-ha-resource-scheduler#configure-storage-heartbeat-and-fencing).
+
+### Storage arrays
+
+Talos Director doesn't manage snapshots or replication on your storage array. A pool's **Replication settings** only record that the array replicates the pool, so that storage policies can place disks on it. Set up and monitor the replication on the array.
+
+## Choose a disk format
+
+You choose the format when you create a disk, and it decides which kinds of backup the disk can have.
+
+| | **Raw** | **QCOW2** |
+| --- | --- | --- |
+| Backups | Reads all of the disk's data every time | After the first backup, usually reads only what changed |
+| Performance | Best | Some overhead |
+| Space on the pool | Grows as the guest writes | Grows as the guest writes |
+
+Raw is the default. We recommend QCOW2 for VMs that you back up often, and raw for VMs that need the best disk performance. Both formats upload only data that the bucket doesn't already have, so frequent backups of a raw disk cost time and load on your storage more than space in the bucket.
+
+To change the default for new VMs, set **Default disk format** under **Virtual machine defaults** in the platform settings.
+
+Disks of either format can promise more space than the pool has. If the pool fills up, its VMs can't write. Compare **Allocated space** with the pool's capacity, and leave room for growth and snapshots.
+
+Snapshots don't replace backups. They stay on the same storage as the VM, and they limit how the VM can move. See [Manage Virtual Machine Snapshots](/director/compute/manage-virtual-machine-snapshots).
+
+## Plan the object store
+
+![Where backups go: hosts upload VM backups and the appliance uploads its own backup to an object store outside the appliance. The age private key and the install files are kept somewhere else.](./images/data-protection.svg)
+
+VM backups and the appliance's own backup both need an S3-compatible object store. Talos Director can't write backups to an NFS share, an SMB share, or tape.
+
+- **Keep it outside the appliance.** The appliance creates a backup target named `director-backups` on its own disk, over plain HTTP. Backups there are lost with the appliance, so use that target only for testing.
+- **Keep it off the storage that holds your VM disks.** Otherwise, one failure can take both the VMs and their backups.
+- **Use an `https://` endpoint.**
+- **Use separate buckets** for VM backups and for the appliance's backup, each with its own access key.
+- **Decide on Object Lock before you create the bucket for VM backups.** Object Lock protects backups from being deleted early, including by someone who steals the access key. You can't turn it on for an existing bucket. **Governance** lets privileged users override the lock, and **Compliance** lets nobody shorten it.
+
+### Network access
+
+Each host uploads the backups of its own VMs, so every host needs a route to the object store. The appliance needs one too, for its own backup and to use Object Lock.
+
+Storage networks don't add routes. Unless the object store has an address in one of the hosts' own subnets, backup traffic leaves through the management network. If that could crowd out other traffic, set a **Bandwidth cap** on the backup target.
+
+### Size the bucket
+
+Start from these:
+
+- **The first backup of each VM** is about the size of the data on its disks, before compression.
+- **Each later backup** adds roughly the data that changed since the one before.
+- **How many backups you keep.** By default, Talos Director keeps every backup, so set a retention policy.
+- **Object Lock.** Locked data stays in the bucket until its lock ends, even if your retention policy would delete it sooner.
+
+Data that a target already holds isn't uploaded again, and new data is compressed. How much that saves depends on your VMs, so measure it with a few of them before you buy storage.
+
+You can set a **Capacity threshold** on the target. When backups reach it, scheduled backups to that target stop, so treat it as a safety limit and set an alert on the object store well below it.
+
+## Plan VM backups
+
+- **How often.** A VM can lose everything written since its last completed backup. Agree on that limit for each group of VMs, then create a backup policy for each group.
+- **Databases.** Backups made from the console are crash-consistent: they capture the disks as if the power had been cut. For databases, also run the database's own backup inside the guest.
+- **VMs that are powered off.** They can't be backed up, and a scheduled backup of one fails.
+- **Disks that aren't backed up.** Disks on Fibre Channel and shared iSCSI pools are left out. Protect them with a backup agent inside the guest, or with your array's tools.
+- **Deleted VMs.** Talos Director can't restore a backup after its source VM is deleted. Keep a VM for as long as you might need its backups.
+
+For the steps, see [Back Up and Restore a Virtual Machine](/director/compute/back-up-and-restore-a-virtual-machine).
+
+## Plan the appliance's backup
+
+The appliance's backup holds its database and settings, including the keys that decrypt your VM backups. Without it, you can't restore VM backups after you lose the appliance, even if the bucket is intact.
+
+The backup doesn't run until you set it up. Once you do, it runs every 24 hours and before each upgrade step, and keeps the newest 14 backups by default. Before you install, prepare the following:
+
+- **A bucket outside the appliance**, with an access key that can write to it.
+- **An age key pair.** The appliance gets only the public key and encrypts its backups with it. Nobody can open them without the private key, so store that key somewhere that survives the loss of the appliance and the site.
+- **A safe place for the files created at install**, which give full access to the appliance. Keep an encrypted copy off the appliance.
+- **A reserved IP address.** The daily backup can be restored only to an appliance at the same address.
+
+The backup leaves out the following:
+
+| **Not included** | **What to do** |
+| --- | --- |
+| Omni's data | Restoring the backup doesn't bring your Kubernetes clusters back under management. Keep each cluster's configuration in Git, and back up the data in your clusters separately |
+| Content libraries | Keep the original images and templates somewhere else |
+| VM backups | Keep them on an object store outside the appliance |
+| Event and metrics history | Send audit events to your SIEM if you need to keep them |
+
+## Plan for failures
+
+| **What you lose** | **What happens** | **How you recover** |
+| --- | --- | --- |
+| A host, with VMs on a shared pool | The VMs stop | High Availability restarts them on other hosts, if it's on and there's enough capacity |
+| A host, with VMs on its local pool | The VMs stop, and their disks are lost if the host's drives are | Repair the host, or restore the VMs from backup as new VMs in another cluster |
+| A shared pool | Every VM on it stops working | Repair the storage. If the data is lost, restore the VMs from backup |
+| The appliance | Running VMs keep running, but you can't change anything, and VM backups stop | Restore the appliance's backup to a new appliance at the same IP address |
+| The object store | VMs aren't affected, but new backups fail | Repair or replace it, then run new backups |
+| The whole site | Everything there stops | See [Prepare a second site](#prepare-a-second-site) |
+
+A restore within a VM's own cluster runs on the host that VM belongs to. If that host is gone, you need a second cluster to restore to. If you have only one cluster, keep important VMs on shared storage, so that you don't depend on a restore after losing a host.
+
+### Prepare a second site
+
+A copy of the VM backups isn't enough to recover at another site. Only the Talos Director installation that made a backup can restore it, so you need to recover the appliance there too. Prepare the following:
+
+1. **A cluster of hosts at the second site**, managed by the same Talos Director as the first and with enough capacity for the VMs you need to recover.
+2. **An object store that survives the loss of the first site**, with both the VM backups and the appliance's backup. Keep it at the second site, or replicate it there.
+3. **A hypervisor for the appliance** at the second site.
+4. **The appliance's IP address.** The second site's network must be able to use the same address once the first site is down, and the hosts there must be able to reach it.
+5. **The age private key and the files created at install**, stored where you can get them without the first site.
+
+To recover, restore the appliance first, then restore the VMs as new VMs in the second site's cluster. The restored appliance knows only about VM backups made before its own backup. The appliance's backup runs every 24 hours, and you can't choose the time, so run an extra one with `directorctl backup now` after your nightly VM backups finish.
+
+If you use ZFS pools, you can replicate VMs to another Talos Director installation instead. For applications that can't lose a day of data, use the application's own replication between sites.
+
+## Test your recovery
+
+Do these before you go live, then repeat them on a schedule:
+
+- Restore a VM as a new VM, and check that its application works.
+- Restore the appliance's backup to a separate appliance on an isolated network, using the same IP address.
+- Open an appliance backup with your stored copy of the age private key.
+- Record how long each restore takes. Use those times in your recovery plan.
