@@ -52,7 +52,7 @@ To create a content library:
        - **Use SSL/TLS (HTTPS)**: On by default. Turn it off if the endpoint doesn't use HTTPS.
        - **Skip SSL certificate verification**: Off by default. Turn it on if the endpoint uses a self-signed certificate.
 
-       Then select **Test S3 connection**. **Next** becomes available once the test succeeds.
+       Then select **Test S3 connection** to unlock **Next**. In Talos Director 1.0, the console can say that the connection works even when the storage refused it. Talos Director checks the connection again when you select **Create library**, and shows an error if it fails. Neither check tests that the keys can write to the bucket, so make sure that they can.
      </Tab>
      <Tab title="NFS export">
        Talos Director mounts the export on a host and stores templates as files beneath it. It checks the mount when you create the content library.
@@ -131,7 +131,7 @@ To subscribe to a content library:
    - **Item name filter**: Optional. A glob pattern, for example `linux-*`. Only templates whose names match are synced. Leave it empty to sync every template.
 4. Under **Local S3 storage**, enter where this instance stores the synced templates:
    - **S3 endpoint URL**: Required. The local S3-compatible storage endpoint.
-   - **Bucket name**: Required. The local bucket.
+   - **Bucket name**: Required. The local bucket. Use a different bucket from the source library's. If both use the same bucket, they share the same image files, and deleting a template on this instance also deletes the source's image.
    - **Access key**: Required. The local storage's access key ID.
    - **Secret key**: Required. The local storage's secret access key.
    - **Use SSL/TLS (HTTPS)**: On by default.
@@ -139,7 +139,7 @@ To subscribe to a content library:
 5. Select **Subscribe**.
 
 <Note>
-Unless you chose **Immediate**, select **Sync now** from the content library's **⋮** menu to get its templates. Select it again whenever the source library changes, or if a sync fails. Talos Director 1.0 doesn't retry failed syncs, even if the console shows a time for the next retry.
+Unless you chose **Immediate**, select **Sync now** from the content library's **⋮** menu to get its templates. Select it again whenever the source library changes, or if a sync fails. Talos Director 1.0 doesn't retry failed syncs.
 </Note>
 
 The subscribed content library appears on the **Libraries** tab with the kind **Subscribed**. To follow its syncs, open the [Activity tab](/director/compute/templates-and-content-libraries#activity-tab).
@@ -152,7 +152,7 @@ The menu has the following subscription items:
 
 - **Sync now**: Syncs the templates that match the item name filter from the source library. It does the same sync under every policy.
 - **Edit sync schedule**: Changes the sync policy and the saved schedule. Talos Director 1.0 doesn't run the schedule, and changing the policy to **Immediate** doesn't start a sync.
-- **Unsubscribe**: Stops syncing and removes the content library, so its templates no longer appear on the **Templates** screen. The images already synced stay in the library's storage. To resume syncing, subscribe again.
+- **Unsubscribe**: Stops syncing and removes the content library. In Talos Director 1.0, this works only when the library has no templates, so delete its templates first. Deleting a template also deletes its image from the library's storage. If the library uses the same bucket as the source library, don't delete its templates, because that also deletes the source's images. To resume syncing, subscribe again.
 
 ## Manage templates
 
