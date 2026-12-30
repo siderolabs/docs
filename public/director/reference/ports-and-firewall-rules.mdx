@@ -7,7 +7,7 @@ import DirectorLimitedAvailability from '/snippets/director-limited-availability
 
 <DirectorLimitedAvailability />
 
-Use these tables to write the firewall rules for a self-hosted Talos Director deployment. Each row is a connection that the **From** side opens. Where a table has no **To** column, its heading names the destination. A stateful firewall needs a rule in that direction only. All ports are TCP unless marked UDP.
+Use these tables to write the firewall rules for a self-hosted Talos Director deployment. For Sidero Cloud, see [Sidero Cloud](#sidero-cloud). Each row is a connection that the **From** side opens. Where a table has no **To** column, its heading names the destination. A stateful firewall needs a rule in that direction only. All ports are TCP unless marked UDP.
 
 In the tables, "appliance" means the virtual machine that runs the Talos Director control plane. The appliance and the management connections to hosts use IPv4.
 
@@ -25,7 +25,7 @@ The appliance accepts connections to these ports from any address and drops ever
 | Hosts | 5005, 8092 | Container registry and Image Factory, for installing and upgrading hosts |
 | Hosts | 9000 | Built-in object store, for content libraries and VM backups |
 | Hosts | 8094 | Network boot, which is not validated yet |
-| Kubernetes node VMs | 5005 | Container registry |
+| Kubernetes node VMs | 5005, 8092 | Container registry, and Image Factory for Talos Linux upgrades |
 | Kubernetes node VMs | 8090; UDP 50180 | Omni's connections to the nodes |
 | Management cluster VMs | 443, 8099 | Console and Omni, in addition to the ports for Kubernetes node VMs |
 | VMware conversion proxies | 443 | Conversion jobs |
@@ -34,7 +34,7 @@ The appliance accepts connections to these ports from any address and drops ever
 
 | **From** | **Ports** | **Used for** |
 | --- | --- | --- |
-| Appliance | 9091 | Host agent, when the host's own connection to the appliance is down |
+| Appliance | 9091 | Host agent, when the host's own connection to the appliance is down, and to check whether a silent host is really down |
 | Appliance | 50000 | Talos Linux API |
 | Other hosts in the same compute cluster | 9091, 50000 | Health checks between hosts |
 | Other hosts in the same compute cluster, and in any cluster you move VMs to or from | 9091, 49152 to 49215 | Live migration and disk copies |
@@ -45,6 +45,10 @@ The appliance accepts connections to these ports from any address and drops ever
 | VMware conversion proxies | 9091 | Disk data. If this port is blocked, the data goes through the appliance, which is slower |
 
 Live migration uses the hosts' migration network if you set one up, and the management network otherwise. Allow ports 9091 and 49152 to 49215 on both.
+
+### Sidero Cloud
+
+In Sidero Cloud, the control plane also needs a network route to each host's BMC (TCP 443 for Redfish, UDP 623 for IPMI) to read its power state and power off a failed host. Without that route, turn on the datastore heartbeat for each cluster. Otherwise High Availability can't confirm that a host has failed, and VMs on shared storage aren't restarted on another host. The control plane doesn't need TCP ports 9091 and 50000 on the hosts, because hosts open the management connections themselves.
 
 ### The hosts' own firewall
 
@@ -66,7 +70,6 @@ You need only the rows for the services you use.
 | DNS servers | 53, UDP 53 | Name resolution |
 | Time server | UDP 123 | Time |
 | Kubernetes node VMs | 50000, 6443 | Talos Linux and Kubernetes APIs |
-| vCenter or standalone ESXi host | 443 | Listing VMs and running conversions |
 | LDAP or Active Directory servers | 636 or 389 | Sign-in. Use the port in the server address you enter |
 | Mail server | The port you set, such as 465 or 587 | Alerts by email |
 | SNMP receiver | UDP 162, or the port you set | Alerts |
@@ -86,10 +89,10 @@ You need only the rows for the services you use.
 | NFS server | 2049, and for NFS version 3 the server's portmapper, mount, lock, and status ports | NFS storage pools, and cold conversions that read a VMware NFS datastore directly. Version 3 is the default for storage pools. Set fixed ports for these services on the NFS server before you write the rules |
 | iSCSI portal | 3260, or the port you set | iSCSI storage |
 | Backup target | 443, or the port in its endpoint | VM backup data, which each host uploads itself |
-| vCenter and ESXi hosts | 443 | Cold conversions that read disks through vCenter's export service |
+| vCenter and ESXi hosts | 443 | Listing VMs, checking certificates, deploying the conversion proxy, and cold conversions that read disks through vCenter's export service |
 | SIEM | The port you set, for syslog over TLS | Firewall events, if you send them **From each host** |
 
-A conversion proxy also connects to vCenter, or to its standalone ESXi host, on port 443.
+Any connected host can be picked for the vCenter and ESXi connections, so allow them from every host, and make sure the hosts can resolve the ESXi host names. A conversion proxy also connects to vCenter, or to its standalone ESXi host, on port 443.
 
 ## Outbound internet access
 
@@ -98,7 +101,7 @@ The appliance and the hosts it installs don't need the internet for their own co
 | **From** | **To** | **Used for** |
 | --- | --- | --- |
 | Appliance | `oci.director.siderolabs.io` on 443 | The first download when you install. An offline appliance doesn't use it |
-| Appliance | `portal.siderolabs.io` and `registry.portal.siderolabs.io` on 443 | Registration, and the images of each release, including the ones VMware conversions need. An offline appliance doesn't use them |
+| Appliance | `portal.siderolabs.io` on 443 | Registration, and the images of each release, including the ones VMware conversions need. An offline appliance doesn't use it |
 | Appliance and hosts | `time.cloudflare.com` on UDP 123 and TCP 4460 | Time, unless you set your own time servers |
 | Hosts and Kubernetes node VMs | `discovery.talos.dev` on 443 | Talos Linux cluster discovery, which is on by default |
 | Kubernetes node VMs | `time.cloudflare.com` on UDP 123 and TCP 4460 | Time. Only a management cluster can use other time servers, which you set in **NTP servers** when you create it |
@@ -106,7 +109,7 @@ The appliance and the hosts it installs don't need the internet for their own co
 | Kubernetes node VMs | Public container registries on 443 | Kubernetes images and most add-ons. The management cluster always needs them. Other clusters can pull their Kubernetes images from the appliance instead, if you set registry mirrors when you create them |
 | Appliance | `login.microsoftonline.com` and `graph.microsoft.com` on 443 | Sign-in with Microsoft Entra ID. Operators' browsers also need `login.microsoftonline.com` |
 
-The appliance can use an HTTPS proxy, which you set with `directorctl` when you install it. The proxy carries the appliance's connections to the Sidero Portal and its registry, and its own backup. The other connections on this page don't use it, and hosts have no proxy setting.
+The appliance can use an HTTPS proxy, which you set with `directorctl` when you install it. The proxy carries the appliance's registration, its own updates, and its own backup. Other connections don't use it. The appliance still needs a direct connection to `portal.siderolabs.io` on 443 for the status report, the list of releases, and some of each release's images. Hosts have no proxy setting.
 
 ## Check the connections
 
