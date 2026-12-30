@@ -74,7 +74,7 @@ The **Conversion jobs** page shows one status per job. Each status corresponds t
 | **Cutting over** | Scheduled and automatic cutover: the source VM is being shut down and the final delta copied. |
 | **Converting** | The copied disks are converted to the format you chose. Raw needs no conversion, so this stage is immediate. QCOW2 needs a full `qemu-img` pass over every disk, which takes time in proportion to disk size. This is the **Direct (qemu-img)** conversion method, the only one in this release. |
 | **Customizing** | The guest is prepared to boot on KVM without anyone logging in. The engine works on the converted disks, not the source VM. It rebuilds the Linux initramfs with VirtIO drivers, removes open-vm-tools from Linux guests, repairs the UEFI boot path (fresh firmware variables, and on Windows a rebuilt boot configuration), removes devices that only existed on VMware, and writes the network configuration you chose through cloud-init (Linux) or the guest agent (Linux or Windows), or writes nothing if you left the guest on DHCP. On Windows, the guest agent applies the network identity after first boot. If the source had a virtual TPM, the destination gets one too. |
-| **Creating VM** | A VM is defined on the destination host with the same CPU, memory, firmware, and Secure Boot settings, its converted disks, and its network interfaces, all attached to the one virtual network you chose. |
+| **Creating VM** | A VM is defined on the destination host with the same CPU, memory, firmware, and Secure Boot settings, its converted disks, and one network interface, attached to the virtual network you chose. |
 | **Starting** | The VM boots. Once the guest agent reports in, the engine applies any remaining post-boot configuration, such as a network address it could not write to the disk, and removes VMware Tools from a Windows guest if it is still installed. |
 | **Completed** | The VM is running on Talos Director. The source VM remains in vCenter, powered off. |
 
@@ -85,6 +85,10 @@ The cutover mode decides when the source VM stops and how much of the copy happe
 ### Cold
 
 The source VM is powered off before the copy starts and stays off. The engine reads its disks whole, using the fastest path available: directly from the NFS datastore when the host can mount it, through a conversion proxy, or through vCenter's export service. Downtime lasts the entire job. The source's data does not change during the copy, so this is the simplest and most predictable mode, suited to workloads that tolerate a maintenance window.
+
+Talos Director asks the guest to shut down and waits about one minute. If the guest is still running after that, or VMware Tools isn't running to receive the request, Talos Director cuts its power. For databases and other workloads that need a clean shutdown, shut down the guest yourself before you start a cold conversion.
+
+If you clear **Shutdown source VM before conversion**, power off the source VM yourself before you start. If it's still running, the converted VM can be missing everything the source wrote after the copy began, and both VMs can run at the same time.
 
 ### Scheduled cutover
 
