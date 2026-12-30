@@ -1,13 +1,13 @@
 ---
 title: Create a Storage Pool
-description: Declare a storage pool on a Talos volume, check its status, and change or remove it.
+description: Declare a storage pool on a Talos volume, check its status, delete files that are no longer used, and change or remove the pool.
 ---
 
 import { version } from '/snippets/custom-variables.mdx';
 
 A storage pool holds a host's virtual machine disks, copies of CD-ROM images, and cloud-init ISOs. The pool is declared in the machine configuration with a [`StoragePoolConfig`](../../talos/v1.15/reference/configuration/storage/storagepoolconfig) document, and Talos creates it in libvirt as a directory on a Talos volume.
 
-This page shows how to create a storage pool, check its status, and change or remove it.
+This page shows how to create a storage pool, check its status, delete files that are no longer used, and change or remove the pool.
 
 The host needs the `libvirtd` system extension, whose `ext-virtstoraged` service manages storage pools. To install it, see [Install a hypervisor host](../getting-started/install-a-hypervisor-host).
 
@@ -91,13 +91,49 @@ The output has the following columns:
 - `COPY` is the state of an image copy, such as `queued`, `running`, `succeeded`, or `failed`. It is `sourceRequired` while the image is missing from the library, and empty for a file created empty.
 - `ERROR` explains why a file is not ready.
 
-Talos never deletes a disk file or an image copy from a pool. When a disk or virtual machine is removed, these files stay in the pool's directory, but no longer appear in the output. Cloud-init ISOs are the exception, and Talos deletes them when they are no longer used.
+Talos never deletes a disk file or an image copy from a pool. When a disk or virtual machine is removed, these files stay in the pool's directory, but no longer appear in the output. To find and delete them, see [Delete unused files](#delete-unused-files). Cloud-init ISOs are the exception, and Talos deletes them when they are no longer used.
+
+## Delete unused files
+
+The `talosctl hypervisor storage-pool` commands list and delete the files in a pool, including files that no virtual machine uses anymore. The pool must be declared in the host's machine configuration and its `PHASE` must be `ready`. Listing files works with the Admin, Operator, or Reader role, and deleting them requires the Admin role.
+
+<Warning>
+A deleted file can't be recovered. Deleting a disk file permanently deletes the data on that disk.
+</Warning>
+
+The following steps delete an unused file from the `pool1` storage pool.
+
+1. List the files in the pool:
+
+   ```bash
+   talosctl hypervisor storage-pool list pool1 --nodes <host-ip>
+   ```
+
+   The `NAME` column shows each file's name, and the `SIZE` column shows its size. The names of disk files and image copies start with `<vm-name>__<disk-name>`. Cloud-init ISOs are named `cloud-init-<hash>.iso`.
+
+2. List the disk files and image copies that virtual machines use:
+
+   ```bash
+   talosctl get storagepoolvolumestatuses --nodes <host-ip>
+   ```
+
+   This list covers every pool, so look at the rows with `pool1` in the `POOL` column. A disk file or image copy that is in the first list but not in these rows is unused. Cloud-init ISOs never appear in this list, even when a virtual machine uses them. Leave them in place, because Talos deletes them when they are no longer used.
+
+3. Delete the file, replacing `<file-name>` with its name from the first list:
+
+   ```bash
+   talosctl hypervisor storage-pool delete pool1 <file-name> --nodes <host-ip>
+   ```
+
+   Talos refuses to delete a file that a virtual machine in the machine configuration uses, even if the virtual machine is stopped. It does not check for virtual machines that were created in libvirt without Talos.
+
+   Right after a disk or virtual machine is removed, the command can fail with an error that the file is `still in use`. Wait a moment, then run it again.
 
 ## Change a storage pool's volume
 
 To point a pool at a different volume, change its `volume.name` and apply the change to the host. Talos then uses a directory on the new volume for the pool.
 
-Disk files in the old directory are not moved, and their data stays on the old volume. On the new volume, a blank disk gets a new, empty file, and a disk created from an image or a CD-ROM is copied again from the content library.
+Disk files in the old directory are not moved, and their data stays on the old volume. The `talosctl hypervisor storage-pool` commands work only on the pool's current volume, so [delete any unused files](#delete-unused-files) before the change. Files that virtual machines still use can't be deleted first, and the commands can't reach them on the old volume afterward. On the new volume, a blank disk gets a new, empty file, and a disk created from an image or a CD-ROM is copied again from the content library.
 
 If the new directory already has a file with the name of a blank disk, for example from an earlier move, Talos uses that file and never overwrites it:
 
@@ -142,7 +178,7 @@ The following steps point `pool1` at a new directory volume named `vm-disks-2`.
 
 ## Remove a storage pool
 
-Removing a pool stops it and removes it from libvirt. The pool's files and its volume are not deleted, so its data stays on the volume.
+Removing a pool stops it and removes it from libvirt. The pool's files and its volume are not deleted, so its data stays on the volume. The `talosctl hypervisor storage-pool` commands can't reach those files once the pool is removed. To delete the files too, first remove the virtual machines that use the pool or move their disks to a different pool, then [delete the unused files](#delete-unused-files), and remove the pool last.
 
 A pool cannot be removed while a virtual machine disk uses it. The patch that removes the pool must also remove those virtual machines, or change their disks to use a different pool.
 

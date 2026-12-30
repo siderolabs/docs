@@ -144,7 +144,7 @@ For example, the following setting gives a guest the host's CPU as it is:
 profile: passthrough
 ```
 
-A change of profile, or a change to the profile a virtual machine uses, does not affect a running guest, and a reboot from inside the guest or a graceful `talosctl hypervisor reboot` does not apply it either. It applies the next time the virtual machine is stopped and started, or rebooted with `--graceful=false`, as described in [Start, stop, and reboot a virtual machine](#start-stop-and-reboot-a-virtual-machine).
+A change of profile, or a change to the profile a virtual machine uses, does not affect a running guest, and a reboot from inside the guest or a graceful `talosctl hypervisor reboot` does not apply it either. It applies the next time the virtual machine is stopped and started, or rebooted with `--graceful=false`, as described in [Start, stop, and reboot a virtual machine](#start-stop-and-reboot-a-virtual-machine). Until then, the `RESTART PENDING` column of its [status](#virtual-machine-status) shows `true`.
 
 A virtual machine that names a profile that does not exist stays at the `pending` stage until the profile is defined. If a running virtual machine's profile is removed, or the virtual machine is switched to a profile that does not exist, Talos turns it off immediately.
 
@@ -203,7 +203,7 @@ Every disk has the following fields:
 
 To install an operating system, attach the installer ISO as a CD-ROM and a writable disk to install it to. Any ISO built for the host's processor architecture works, because a virtual machine runs on the same architecture as its host.
 
-Removing a disk or a virtual machine doesn't delete its disk files. The files stay in the storage pool. If a disk with the same virtual machine name and disk name is added to the same pool later, it uses the existing file. To see the files in a pool, see [Check the files in a storage pool](../storage/create-a-storage-pool#check-the-files-in-a-storage-pool).
+Removing a disk or a virtual machine doesn't delete its disk files. The files stay in the storage pool. If a disk with the same virtual machine name and disk name is added to the same pool later, it uses the existing file. To delete files that are no longer used, see [Delete unused files](../storage/create-a-storage-pool#delete-unused-files).
 
 #### Writable disks
 
@@ -275,7 +275,7 @@ The fields work as follows:
 
 Talos copies the image into the pool before the virtual machine starts, and the virtual machine uses the copy. Once the copy is complete, deleting the file from the library doesn't affect it.
 
-Talos makes a new copy when `file` or `digest` changes, or, for a disk without a `digest`, when the name points at a different file in the library. A running virtual machine is turned off while Talos makes the copy, then started again. Old copies stay in the pool.
+Talos makes a new copy when `file` or `digest` changes, or, for a disk without a `digest`, when the name points at a different file in the library. A running virtual machine is turned off while Talos makes the copy, then started again. Old copies stay in the pool until you [delete them](../storage/create-a-storage-pool#delete-unused-files).
 
 A CD-ROM drive can also be left empty:
 
@@ -319,7 +319,7 @@ video:
 
 On arm64 hosts, the `video` section has no effect, and the display is always `virtio`.
 
-{/* TODO: Document video.enabled once it is backported to 1.15.0: https://github.com/siderolabs/talos/pull/15113 (commit 34c919e8e). As of 2026-12-17 it is on main only, not in release-1.15 or v1.15.0-rc.0. Behavior: defaults to true; false removes the display, is invalid with VNC, and also works on arm64, so the arm64 statement above would then apply only to model and vramMiB. Sources: talos/pkg/machinery/config/types/hypervisor/virtual_machine_config.go:130-153,672-674; talos/internal/app/machined/pkg/controllers/hypervisor/virtual_machine_spec.go:135-139; talos/internal/app/machined/pkg/controllers/hypervisor/internal/domain/domain.go:148-152. */}
+{/* TODO: Document video.enabled once it is in a 1.15 patch release, or when these docs move to 1.16: https://github.com/siderolabs/talos/pull/15113 (commit 34c919e8e). As of 2026-12-30 it is in v1.16.0-alpha.0, but not in v1.15.0 or release-1.15. Behavior: defaults to true; false removes the display, is invalid with VNC, and also works on arm64, so the arm64 statement above would then apply only to model and vramMiB. Sources: talos/pkg/machinery/config/types/hypervisor/virtual_machine_config.go:130-153,672-674; talos/internal/app/machined/pkg/controllers/hypervisor/virtual_machine_spec.go:135-139; talos/internal/app/machined/pkg/controllers/hypervisor/internal/domain/domain.go:148-152. */}
 
 To use the consoles, see [Access the virtual machine console](./access-the-virtual-machine-console).
 
@@ -458,6 +458,8 @@ The `STAGE` column shows the progress:
 - `ready` means the virtual machine is in its declared state.
 - `error` means something stops the virtual machine from reaching its declared state. For example, the host link isn't an Ethernet link or doesn't match the interface's `attachment`, the power state isn't supported, or a libvirt domain that Talos didn't create already uses the name.
 
+The `RESTART PENDING` column shows `true` when a running virtual machine is waiting to be stopped and started to apply a [hardware profile](#hardware-profile) change. Its stage stays `ready`.
+
 The `ADDRESSES` column shows the guest's IP addresses. Talos reads them from the QEMU guest agent, so the column stays empty for a guest that does not run it.
 
 When Talos knows what it is waiting for or what went wrong, the `ERROR` column says so.
@@ -540,7 +542,7 @@ The `reboot` command does not change the power state. A graceful reboot does not
 
 ## Remove a virtual machine
 
-To remove a virtual machine, delete its document with a patch. Talos turns the virtual machine off immediately and removes it from libvirt. Its most recent console output stays readable with `talosctl logs --kind=vm`. Its disks and the copies of its CD-ROM images stay in their storage pools, and its cloud-init ISO is deleted.
+To remove a virtual machine, delete its document with a patch. Talos turns the virtual machine off immediately and removes it from libvirt. Its most recent console output stays readable with `talosctl logs --kind=vm`. Its disks and the copies of its CD-ROM images stay in their storage pools, and its cloud-init ISO is deleted. To delete the files that stay, see [Delete unused files](../storage/create-a-storage-pool#delete-unused-files).
 
 Run the following command to create `vm1-delete.yaml`, a patch that deletes the `vm1` document:
 
