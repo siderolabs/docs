@@ -26,6 +26,10 @@ Ensure you have the following:
 - A VM that is powered on. A backup copies the disks of a running VM, so a backup of a powered-off VM fails with an error about an inactive domain. This applies to scheduled backups too.
 - An S3-compatible bucket, with an access key and a secret key that can write to it. To use Object Lock, create the bucket with Object Lock enabled. You can't turn on Object Lock for an existing bucket.
 
+Disks on a Fibre Channel or shared iSCSI pool aren't backed up. A backup of a VM that has all its disks on such a pool fails. If only some of its disks are on one, the backup completes without them, and nothing in the console says so. Protect these disks with a backup agent inside the guest or with your storage array's own tools.
+
+Only the Talos Director installation that made a backup can restore it, and only while the source VM still exists in the console. Back up the appliance too, and keep that backup outside the site.
+
 ## Step 1: Add a backup target
 
 A backup target is the S3-compatible bucket that receives the backups. If the **Targets** tab already lists a target you can use, skip to [Step 2](#step-2-back-up-the-vm).
@@ -48,7 +52,7 @@ To add a backup target:
    - **Bandwidth cap (Mbps)** (optional): The most bandwidth that backups to this target use. Leave it empty for no limit.
    - **Concurrent job cap** (optional): The most backups that run against this target at once. Leave it empty for no limit.
    - **Capacity threshold** (optional): The amount of backup data at which scheduled backups to this target stop. On-demand backups still run. Leave it empty for no limit.
-   - **Object Lock** (optional): Writes every backup with a retention period, so that no one with the keys can delete it early. This protects backups from ransomware. Choose **Governance** to let privileged users override the lock, or **Compliance** to stop anyone from shortening it. Set **Retention (days)** to how long the lock lasts.
+   - **Object Lock** (optional): Writes backup data to the target with a retention period, which protects it from early deletion. Choose **Governance** to let privileged users override the lock, or **Compliance** to stop anyone from shortening it. Set **Retention (days)** to how long the lock lasts.
 
 3. Select **Add target**.
 
@@ -75,7 +79,7 @@ A VM with **QCOW2** disks supports incremental backups, which copy only the bloc
 
     You can also start an on-demand backup from the **Backups** tab of **Storage** > **Backups**, with **Create backup**. In that case, select the VM from the **Virtual machine** list.
 
-    An on-demand backup from the console is crash-consistent. For an application-consistent backup, use a schedule or a policy with **App consistent (quiesce guest)**.
+    In this release, every backup you create from the console is crash-consistent, including a schedule or a policy set to **App consistent (quiesce guest)**. For a database, also run the database's own backup inside the guest.
   </Tab>
   <Tab title="One VM on a schedule">
     A backup schedule backs up a single VM on a cron schedule, without a policy.
@@ -89,7 +93,7 @@ A VM with **QCOW2** disks supports incremental backups, which copy only the bloc
        - **Backup target**: The target that receives the backups.
        - **Schedule (cron, UTC)**: When the backup runs, as a five-field cron expression in UTC. For example, `0 2 * * *` runs every day at 02:00 UTC.
        - **Retention** (optional): How many backups to keep, as for a policy. The default, **Keep every backup**, deletes nothing.
-       - **Consistency level**: **Crash consistent** or **App consistent (quiesce guest)**, as for a policy.
+       - **Consistency level**: **Crash consistent** or **App consistent (quiesce guest)**. In this release, the backup is crash-consistent with either one.
        - **Enable immediately**: Starts the schedule as soon as you create it. It's selected by default.
 
     4. Select **Create schedule**.
@@ -109,7 +113,7 @@ A VM with **QCOW2** disks supports incremental backups, which copy only the bloc
        - **Backup target**: The target that receives the backups.
        - **Retention policy** (optional): How many backups to keep. The default, **Keep every backup**, deletes nothing. To delete old backups, select **Create**. In the **Create retention policy** dialog, enter a **Name** and how many daily, weekly, and monthly backups to keep, then select **Create**.
        - **Schedule (cron, UTC)**: When the policy runs, as a five-field cron expression in UTC. The default, `0 2 * * *`, runs every day at 02:00 UTC.
-       - **Consistency level**: **Crash consistent** copies the disks as they are, like a power cut. **App consistent (quiesce guest)** asks the guest to flush its writes first, so databases and other applications restore cleanly. App consistency needs the guest agent in the VM.
+       - **Consistency level**: **Crash consistent** or **App consistent (quiesce guest)**. In this release, backups are crash-consistent with either one: they copy the disks as they are, like a power cut. For a database, also run the database's own backup inside the guest.
        - **Max concurrent per host** and **Max concurrent per target**: The most backups that run at once on one host, or against one target. `0` means no limit.
        - **Catch-up mode**: What happens when the policy misses a run, for example because a host was down. **Skip missed windows** waits for the next run when more than one run was missed. A single missed run still starts late. **Run once for the missed window** runs one backup when the policy resumes. **Replay all missed windows** runs one backup for each missed run, up to 10.
        - **Enable immediately**: Starts the schedule as soon as you create the policy. It's selected by default.
@@ -138,7 +142,7 @@ To check the backup:
 To cancel or delete a backup, select **⋮** in its **Actions** column, then select one of the following options and confirm it. To confirm a delete, enter the VM's name.
 
 - **Cancel backup**: Stops a backup that's pending, running, or paused. A cancelled backup keeps no restore point.
-- **Delete**: Removes a backup that isn't running from the target. You can't restore from it afterwards.
+- **Delete**: Removes a backup that isn't running from the target. You can't restore from it afterwards. When you delete a VM's older backups, keep its newest completed backup. New backups reuse data that earlier backups already stored.
 
 To keep a backup from being deleted or pruned, open its details and select **Place hold**. Talos Director refuses to delete a backup under a hold until the hold is released. Releasing a hold with **Release hold** needs a role that manages backups, such as **Backup Admin** or **Administrator**. A backup that Object Lock still retains can't be deleted either, even after the hold is released.
 
@@ -168,7 +172,11 @@ To restore the VM:
      <Tab title="In place">
        An in-place restore writes the backup over the source VM's disks, in its original cluster. Every change made to the VM after the backup is lost.
 
-       Shut down the VM first, because the **Pre-flight** step blocks an in-place restore of a running VM.
+       Restore in place only if the VM has no snapshots now, had none when the backup was taken, and its disks haven't moved to another storage pool since. Otherwise, restore the backup as a new VM.
+
+       Shut down the VM first, because the **Pre-flight** step blocks an in-place restore of a running VM. Keep the VM powered off until the restore finishes. Talos Director doesn't stop you from powering it on during the restore, and doing so can corrupt its disks.
+
+       If you cancel an in-place restore, or it fails, the original VM's disks can be partly overwritten. Don't power on the VM: run the restore again, and let it finish first.
 
        To restore the VM in place, select **Overwrite original VM** under **Restore mode**.
      </Tab>
@@ -182,7 +190,9 @@ To restore the VM:
        1. Select **Restore as new VM** under **Restore mode**.
        2. Select the **Target cluster**. It can be the source VM's own cluster.
        3. Enter a **New VM name** for the copy, using up to 63 letters, numbers, hyphens, and underscores. It can't start or end with a hyphen. The default is the source VM's name followed by `-restored`.
-       4. Optionally, select a **Cross-cluster mapping**. A mapping translates the VM's VLANs and storage pools to ones in the target cluster. Without a mapping, the restore still works, and you assign the networks and storage yourself. To create a mapping, go to the **Cluster mappings** tab.
+       4. Optionally, select a **Cross-cluster mapping**. A mapping translates the VM's VLANs and storage pools to ones in the target cluster. Select a mapping when the target cluster's storage pools differ from the source cluster's. Without a mapping, the restore fails if the target host has no storage pool at the same path as the source pool. You can assign networks after the restore, but not storage. To create a mapping, go to the **Cluster mappings** tab.
+
+       A VM that was renamed after its disks were created can't be restored as a new VM in this release. Use an in-place restore for it.
 
        After a restore into another cluster, open the new VM's **Hardware** > **Network** tab and check that each interface has a network in that cluster. Assign one where it's missing.
      </Tab>

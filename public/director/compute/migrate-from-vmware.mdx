@@ -47,7 +47,7 @@ Scheduled and automatic cutover read the running VM through a **conversion proxy
 | **VM name** | The name of the converted VM in Talos Director. |
 | **Cluster** | The cluster the converted VM joins. |
 | **Storage pool** | The [storage pool](/director/compute/storage-pools) that receives the converted disks. |
-| **Network** | The virtual network the converted VM's interfaces attach to, matched automatically from the VMware network where possible. All of the VM's interfaces attach to this one network. |
+| **Network** | The virtual network the converted VM's network interface attaches to, matched automatically from the VMware network where possible. The converted VM gets one network interface, even if the source has several. |
 | **Host** | The host that runs the conversion and owns the VM. **Auto-select host** is on by default; turn it off to choose a host, with its free space shown. |
 | **Cutover mode** | How much downtime the conversion takes, as chosen on the Requirements step. See [Cutover modes](#cutover-modes). |
 | **Conversion method** | **Direct (qemu-img)**, the only method in this release. |
@@ -73,8 +73,14 @@ The conversion runs in the background, so you can leave the wizard. Progress, tr
 | **Scheduled cutover** | The VM is copied while it stays online, then cut over at a time you set, or when you trigger it. Downtime runs from the source's shutdown to the converted VM's first boot. |
 | **Automatic cutover** | The VM is copied online, and changed blocks are synced until the copies converge, then it cuts over automatically. The smallest downtime, with no one watching. |
 
+For a cold cutover, Talos Director asks the guest to shut down and waits about one minute. If the guest is still running after that, or VMware Tools isn't running to receive the request, Talos Director cuts its power. For databases and other workloads that need a clean shutdown, shut down the guest yourself before you start a cold conversion.
+
+<Warning>
+If you clear **Shutdown source VM before conversion**, power off the source VM yourself before you start. If it's still running, the converted VM can be missing everything the source wrote after the copy began, and both VMs can run at the same time.
+</Warning>
+
 ## Known limitations
 
-- **One network per VM.** All of a VM's network interfaces attach to the one destination network you choose.
+- **One network interface per VM.** A VM with several network interfaces is converted with only one, on the destination network you choose, with a new MAC address. Note the settings of the other interfaces before you convert, and add them afterward from **Hardware** > **Network**. Update DHCP reservations, and any switch rule or license tied to the old address, before the cutover.
 - **Interrupted conversions.** A conversion that fails during the copy can't pick up where it stopped. Select **Retry** on the **Conversion jobs** page to start a new job with the same source, destination, and options, which copies the VM again from the start. **Edit and retry** opens the wizard with those settings filled in, so you can change them first.
 - **VMs with several disks.** A cold conversion of a VM with several disks can fail when it reads through vCenter's export service and the export lease expires partway through. Include a multi-disk VM in your pilot.
