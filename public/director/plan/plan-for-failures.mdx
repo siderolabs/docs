@@ -1,0 +1,175 @@
+---
+title: Plan for Failures
+description: How to lay out a Talos Director deployment so that VMs survive the loss of a host, a rack, a network, or storage, and what to test before you go live.
+---
+
+import DirectorLimitedAvailability from '/snippets/director-limited-availability.mdx';
+
+<DirectorLimitedAvailability />
+
+Use this page to decide which failures your deployment has to survive, and what each one needs you to set up. For a short list of what stops and how you recover, see the table in [Plan Storage and Backup](/director/plan/plan-storage-and-backup#plan-for-failures). For how Talos Director decides that a host has failed, see [What happens when a host fails](/director/overview/how-talos-director-works#what-happens-when-a-host-fails).
+
+In Sidero Cloud, Sidero Labs runs the control plane for you, so skip the parts about the appliance.
+
+## What to decide
+
+| **Decision** | **Why** | **What it means for you** |
+| --- | --- | --- |
+| Turn on High Availability for every production cluster | Without it, a failed host's VMs stay off until the host returns or you act | It's on for clusters you create in the console, and off for the cluster created at install |
+| Turn on the datastore heartbeat for each cluster | It helps Talos Director tell a failed host from one that's only cut off. Restarts while Talos Director is down depend on it | Each cluster needs an NFS pool that all of its hosts mount |
+| Register every host's BMC, and check that fencing works | Talos Director can power off a failed host before it restarts the VMs elsewhere | The appliance needs a route to the BMC network |
+| Keep one host's worth of capacity free, or two if you need to survive a failure during maintenance | VMs restart only where there's enough memory for them | See [Capacity for a host failure](/director/plan/size-a-deployment#capacity-for-a-host-failure) |
+| Spread each cluster's hosts across racks | Talos Director holds back restarts when many hosts fail together | See [Spread hosts across racks](#spread-hosts-across-racks) |
+| Use NFS storage that fails over in less than 45 seconds | A longer outage can stop every VM on the hosts that use it | See [Losing NFS storage](#losing-nfs-storage) |
+| Send alerts to people | Some failures wait for you to act | Add a notification channel. See [Alerts to act on](#alerts-to-act-on) |
+
+For the settings, see [Configure High Availability and the Resource Scheduler](/director/compute/configure-ha-resource-scheduler).
+
+## Losing a host
+
+High Availability restarts a failed host's VMs on the cluster's other hosts, if their disks are on shared storage or they're replicated. A VM on a host's local pool waits for that host to come back.
+
+- **Restarted VMs start from a power-off.** Anything held only in memory is lost. For an application that can't stop, run several copies of it on different hosts, and keep them apart with a mandatory anti-affinity rule.
+- **If there's no room, VMs stay off.** Talos Director keeps trying, up to 30 minutes apart, until a host has enough memory.
+- **Restarting comes before placement rules.** If no host can satisfy a mandatory rule, the VM starts anyway and Talos Director raises an alert. Check where your VMs are after a failure.
+
+### Set the restart order
+
+**Restart priority** sets the order in which VMs start. It doesn't wait for one VM to be ready before starting the next.
+
+If an application needs its database first, use **Start after** on the application's VM. You'll find it in the VM's **Availability & scheduling** settings.
+
+| **Setting** | **What to choose** |
+| --- | --- |
+| **Start after** | Up to eight VMs in the same cluster that must be ready first |
+| **Ready when** | Set this on the VM that others wait for: **Running**, or **Guest agent answers** if the operating system has to be up |
+| **When the timeout passes** | Start anyway and raise an alert, or stay down until the other VMs are ready. The default timeout is five minutes |
+| **Start delay (seconds)** | Extra time to wait before the VM starts, up to an hour |
+
+These settings apply when High Availability restarts VMs after a host failure. Don't rely on them for VMs that restart from a replica, or when a host starts its own VMs after a reboot.
+
+### Spread hosts across racks
+
+Talos Director treats many failures at once as a possible fault in its own view of the hosts. It holds back restarts in two cases:
+
+- **More than half of a cluster's hosts, or more than three, stop answering together.** Nothing restarts until enough of them answer again, or a host's BMC confirms that it's off.
+- **A third host is declared failed within five minutes of two others.** That host's restarts wait.
+
+So plan each cluster so that losing one rack takes out only a few of its hosts:
+
+- With three hosts, put each one in its own rack. Two of three is already more than half.
+- With four or more hosts, put no more than two in one rack or on one power feed.
+- Give each host two power supplies on separate feeds. A host that loses all of its power loses its BMC too, so the BMC can't confirm that the host is off.
+- Keep enough capacity free for all of a rack's hosts, if you need their VMs to restart after you lose the rack.
+
+## Losing a network
+
+| **What you lose** | **What happens** | **What to plan** |
+| --- | --- | --- |
+| One port or one switch | The bond's other port carries the traffic | Connect each bond's two ports to different switches, and monitor the ports on the switches |
+| A host's management network | The host keeps its VMs running, but you can't manage it. By default, Talos Director raises an alert and doesn't restart the VMs elsewhere. Replicated VMs can be an exception | Turn on the datastore heartbeat, so that Talos Director can see that the host is still running |
+| A host's storage network | The same as [losing NFS storage](#losing-nfs-storage), for that host only | Redundant ports and switches. With four ports, management and storage share a bond, so a host can lose both together |
+| The live migration network | VMs keep running, but can't move between hosts. If a migration was in its last phase, that VM can stay paused until the network is back | Don't start host maintenance until it's fixed |
+| A VM network | VMs keep running, but nothing can reach them on that network. High Availability doesn't restart them, because their host is healthy | Monitor your applications from outside the hosts |
+| The BMC network | Nothing changes until a host fails. Then Talos Director can't power it off, and may hold its restarts until you confirm that it's down | Monitor the BMCs, and fix this before you start any maintenance |
+
+## Losing NFS storage
+
+High Availability can't help when every host loses the same storage, so make the storage itself redundant.
+
+During a short interruption, VMs wait for their disks and then carry on. After about 45 seconds, a host can no longer prove that it owns its VMs' disks, and it protects them from being written to by two hosts:
+
+- If the host has fencing turned on and a hardware watchdog, the watchdog restarts the host about a minute later.
+- If the storage returns errors instead of not answering, the host stops its VMs itself, and this can happen sooner.
+
+<Warning>
+In both cases, **every** VM on the host stops, including VMs whose disks are on other storage. If the whole NFS server is down, this can happen on every host that runs a VM from it.
+</Warning>
+
+Plan for this with your storage team:
+
+- **Use redundant controllers**, and check that a failover finishes in well under 45 seconds. Include planned failovers, such as controller upgrades.
+- **Connect the storage server to both switches.**
+- **Keep VMs that must survive an NFS outage in another cluster**, on different storage. Moving their disks to a local pool isn't enough, because their host can still stop them.
+
+When the storage is back, hosts start accepting VMs again on their own. Check that every VM is running, and start any that aren't.
+
+## Losing the appliance
+
+This section applies to self-hosted deployments.
+
+VMs keep running while the appliance is down, but you can't change anything, and no new VM backups start.
+
+- **Protect the appliance with its own hypervisor.** Turn on that hypervisor's high availability for the appliance's VM, and set the VM to start automatically. The installer doesn't set this for you.
+- **Keep console access to the appliance's VM.** You need it if an operating system upgrade of the appliance fails.
+- **Monitor the appliance from outside.** It can't send an alert about itself while it's down.
+- **Upgrade or restart it only when every host is connected.** Failure detection pauses for 90 seconds each time Talos Director starts, and for up to 10 minutes if many hosts are unreachable at that point.
+
+If the appliance is lost for good, see [Recover the appliance](/director/plan/plan-storage-and-backup#recover-the-appliance).
+
+### If a host fails while the appliance is down
+
+The hosts can restart a failed host's VMs without Talos Director. This works only if all of these are true:
+
+- High Availability and the datastore heartbeat are both on for the cluster.
+- Each host has been restarted once since you turned on the datastore heartbeat.
+- The VMs' disks are on the NFS pool that carries the heartbeat, and their restart priority isn't **Disabled**.
+- Every host runs host agent v0.26.7 or later. Hosts installed from the current release do.
+
+Three things are different from a restart that Talos Director runs. Nothing powers off the failed host through its BMC. The hosts don't check affinity rules or CPU compatibility, so give each VM a CPU profile that works on every host in the cluster, and check where your VMs are once Talos Director is back. The hosts can't see inside a guest either, so a VM set to be ready when its guest agent answers counts as ready as soon as it runs.
+
+A host that restarts while Talos Director is down leaves its own VMs off until Talos Director is back, unless the other hosts have already restarted them.
+
+## Losing power to the whole site
+
+Write down the order for bringing the site back:
+
+1. Network switches, DNS, and time servers.
+2. The storage server. Wait until its exports are available.
+3. The appliance, if you host it yourself. Wait until you can sign in to the console.
+4. The hosts.
+
+Each host then starts the VMs that were running on it, a few at a time. Don't rely on **Restart priority** and **Start after** here. If your applications need to start in order, plan to start or restart them yourself.
+
+If a host doesn't come back, High Availability restarts its VMs on the others. This can take more than 10 minutes, because failure detection pauses while hosts reconnect.
+
+## Reaching a host that Talos Director can't
+
+Hosts have no SSH or shell. If Talos Director is running but can't reach a host, an administrator can select **Emergency access export…** in the **Actions** menu of the host or its cluster. The download has the host's configuration and a certificate for `talosctl`, which lets you read the host's logs, change its configuration, and restart it.
+
+- **You can't prepare an export ahead of time.** The certificate lasts four hours by default, and you can't create a new one while Talos Director is down. Make sure your team can always reach the hosts' BMCs.
+- **It doesn't manage VMs.** You can't use `talosctl` to start or stop the VMs that Talos Director runs.
+- **Protect the file.** It contains the cluster's secrets, and the certificate can't be revoked before it expires. Delete the file when the host is fixed. Every export is recorded in the audit log.
+
+## Kubernetes clusters
+
+Kubernetes nodes are VMs, so the rest of this page applies to them too.
+
+- **Keep control plane nodes on separate hosts.** **Control plane anti-affinity** is on by default for the clusters you create, but off for the management cluster. Turn it on there if you have at least three hosts.
+- **Put the nodes' disks on shared storage**, so that High Availability can restart them.
+
+## Alerts to act on
+
+Talos Director shows alerts in the console, but it doesn't send them to anyone until you add a channel. Go to **Administration** > **Settings** > **Notifications**.
+
+| **Alert** | **What it means** | **What to do** |
+| --- | --- | --- |
+| **HA cannot confirm host failure** | If a host in this cluster fails, its VMs won't restart | Turn on the datastore heartbeat, and register the hosts' BMCs |
+| **HA admission control failure** | The cluster no longer has room to absorb a host failure | Add capacity, or move VMs to another cluster |
+| **Host fence credentials broken** | Talos Director can't sign in to a host's BMC, so it can't power the host off | Correct the BMC credentials |
+| **Host storage access problem** | A host has stopped writing its datastore heartbeat, but its network is up | Check the host's storage network and the NFS server right away |
+| **Fencing failure, manual intervention required** | A host failed, but Talos Director couldn't make sure that it's off, so its VMs may be waiting | Confirm at the host or its BMC that it's off, then start its VMs |
+| **HA mass-failure circuit breaker** | Several hosts were declared failed close together, so restarts are on hold | Check for a network, power, or storage fault before you start any VMs yourself |
+
+## Test before you go live
+
+Use test VMs on the real hardware, and record how long each test takes. Use those times in your recovery plan.
+
+- **Cut the power to a host.** Pull the cables instead of shutting it down, because a clean shutdown tests something else. Check that its VMs restart in the order you want.
+- **Do it again with the appliance turned off**, if you rely on the hosts to restart VMs without it.
+- **Fail over the storage controllers** while VMs are writing to their disks. Check that no host restarts and no VM stops.
+- **Turn off one switch**, then the other. Check that VMs stay reachable and keep their storage.
+- **Run every VM with one host in maintenance mode**, and check that performance is acceptable.
+- **Check that each alert reaches the right person.**
+
+To test your backups, see [Test your recovery](/director/plan/plan-storage-and-backup#test-your-recovery).
