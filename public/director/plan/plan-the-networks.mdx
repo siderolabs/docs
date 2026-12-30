@@ -36,9 +36,12 @@ Give storage and live migration a VLAN each, separate from management:
 
 Connect the two ports of each bond to different switches.
 
-Live migration has to be a tagged VLAN on `bond2`. That bond carries the VM bridge, so it can't have an untagged address of its own.
+Use a tagged VLAN for management, storage, and live migration in both layouts:
 
-The profile created at install sets up `bond0`, `bond2`, and `br0`. It has no storage or live migration network, so add those yourself. See [Set up the host networks](#set-up-the-host-networks).
+- **Management:** if management is untagged on its bond, Talos Director accepts storage addresses only on `bond3` and live migration addresses only on `bond1`. Neither layout works that way.
+- **Live migration:** `bond2` carries the VM bridge, so it can't have an untagged address of its own.
+
+The profile created at install sets up `bond0`, `bond2`, and `br0`. It lists no networks, so add management, storage, and live migration yourself. Until you do, Talos Director expects storage on `bond3`, which that profile doesn't have. See [Set up the host networks](#set-up-the-host-networks).
 
 ### Choose the bond mode
 
@@ -51,9 +54,11 @@ Choose the mode before you accept hosts. If you change it on a running host, tha
 
 | **Ports** | **Switch port** |
 | --- | --- |
-| Management | An access port on the management VLAN, or a trunk if management is tagged or shares the bond with storage |
+| Management | A trunk that carries the management VLAN tagged, and the storage VLAN if they share the bond |
 | VM networks and live migration | A trunk that carries the VLAN of every VM network and of live migration |
 | Storage on its own bond | A trunk that carries the storage VLAN |
+
+The installer asks for a guest network and creates it as a VM network named `default`. If you don't give it a VLAN, it's untagged, so it uses the native VLAN of the VM trunk ports.
 
 A new VM network is set up on every host in every cluster. Add its VLAN to the trunk ports of all of them, unless you stretch the network across hosts with an overlay. See [Virtual Networks](/director/networking/virtual-networks).
 
@@ -67,19 +72,19 @@ To use 9000 for storage or live migration, set it on all of these:
 - the switch ports
 - the storage server, for the storage network
 
-An untagged network always uses its bond's MTU. If storage shares `bond0` with management and you raise that bond to 9000, put management on a tagged VLAN and set that network's MTU to 1500. Otherwise management runs at 9000 too.
+If storage shares `bond0` with management and you raise that bond to 9000, set the management network's MTU to 1500. A network with no MTU of its own uses its bond's, so management would run at 9000 too.
 
 VM networks have their own MTU setting, 1500 or 9000. To use 9000 for a VM network, raise the MTU of `bond2` and `br0` as well.
 
 ## Plan VLANs and addresses
 
-Management, hosts, and VM network definitions use IPv4 only. VMs can still use IPv6 that your own network provides.
+Plan IPv4 addresses for the appliance, the hosts, and your VM networks. VMs can still use IPv6 that your own network provides.
 
 | **For** | **Plan** |
 | --- | --- |
 | The appliance | One fixed IPv4 address on the management network. By default, hosts reach the appliance at this address, so it must not change |
 | Each host | One address on each of the management, storage, and live migration networks, and one for its BMC |
-| VM networks | A VLAN ID for each. IDs must be unique across the whole installation, not only within a cluster. Don't reuse the VLANs of the host networks |
+| VM networks | A VLAN ID for each. IDs must be unique across the whole installation, not only within a cluster. Don't reuse the management, storage, or live migration VLANs. Talos Director doesn't check for that |
 | VM addresses | Your own DHCP server, or static addresses. Talos Director doesn't run DHCP on VM networks |
 
 ### Keep storage and live migration on one subnet
@@ -87,7 +92,7 @@ Management, hosts, and VM network definitions use IPv4 only. VMs can still use I
 Each host has one default route, through the management network. Storage and live migration networks don't add routes of their own. So:
 
 - Give the storage server an address in the same subnet as the hosts' storage addresses. If it's in another subnet, storage traffic leaves through the management network.
-- Use one live migration subnet for all of the clusters you move VMs between. The hosts' firewall admits live migration only from the host's own networks, so a cluster on another subnet also needs an exception.
+- Use one live migration subnet for all of the clusters you move VMs between. Each host's firewall admits live migration only from its own cluster's management and live migration subnets, so a cluster on another subnet also needs an exception.
 
 ### Kubernetes clusters
 
@@ -96,7 +101,7 @@ Each Kubernetes cluster uses a VM network with two pools of addresses:
 - **Node IP pool:** one address for each node. Leave room to add nodes.
 - **VIP IP pool:** one address for the cluster's API, plus one for each load balancer service. Use a separate pool for each cluster, because a cluster's load balancer can use every address in its pool. Load balancer addresses are announced at layer 2 only, so keep them on the same network as the nodes.
 
-Each cluster also has a pod range and a service range that exist only inside the cluster. The defaults are `100.96.0.0/16` for pods and `100.64.0.0/16` for services. If your network uses addresses in `100.64.0.0/10`, choose other ranges. They must not overlap each other, the node network, or anything the pods need to reach.
+Each cluster also has a pod range and a service range that exist only inside the cluster. The defaults are `100.96.0.0/16` for pods and `100.64.0.0/16` for services. If your network uses addresses in `100.64.0.0/10`, choose other ranges. They must be private ranges, and must not overlap each other, the node and VIP pools, or anything the pods need to reach.
 
 The nodes must be able to reach the appliance.
 
@@ -108,18 +113,30 @@ The nodes must be able to reach the appliance.
 
 ## Plan outbound access
 
-- **DNS and time servers.** Name your own in the cluster's config profile. The profile created at install names none, so hosts use only the DNS servers their network gives them, and get the time from `time.cloudflare.com`.
-- **Proxy.** You can give the appliance an HTTPS proxy when you install it. The proxy covers only part of what the appliance connects to, and hosts can't use one.
-- **Discovery.** By default, each host sends its name and internal addresses, encrypted, to a public service at `discovery.talos.dev`, so that hosts in a cluster can find each other. You can turn this off in the platform settings with **Talos cluster member discovery (public discovery service)**. Do it before you add hosts.
+- **DNS and time servers.** Name your own in the cluster's config profile. The profile created at install names none. Hosts with fixed addresses need DNS servers there, because only DHCP can supply them otherwise. Without time servers, hosts use `time.cloudflare.com`.
+- **Proxy.** You can give the appliance an HTTPS proxy when you install it. It covers the appliance's registration, its updates, and its own backup. The appliance's other connections, and all of the hosts' connections, go out directly.
+- **Discovery.** By default, each host sends its name and internal addresses, encrypted, to a public service at `discovery.talos.dev`, so that hosts in a cluster can find each other. You can turn this off in the platform settings with **Talos cluster member discovery (public discovery service)**. Do it before you add hosts. Hosts you already have keep using the service until you apply their configuration again.
 
 ## Set up the host networks
 
-Before you accept hosts:
+Before you accept hosts, set up the cluster's config profile:
 
-1. Navigate to **Compute** > **Hosts** > **Config profiles** and edit the cluster's profile.
+1. Navigate to **Compute** > **Hosts** > **Config profiles**, select the cluster's profile, then select **Edit profile**.
 2. Under **Links (bonds & bridges)**, check each bond's mode and MTU. For six ports, add `bond3`.
-3. Under **Networks**, add a network for storage and one for live migration. For each, choose its **Role**, its **Link**, and its VLAN, and set the MTU if you changed it. Add the management network there too.
+3. Under **Networks**, add management, storage, and live migration. For each, choose its **Role** and **Link**, enter its VLAN, and set the MTU if you changed it. For management, also enter the **Gateway**.
 4. Enter your DNS servers under **Nameservers** and your time servers under **NTP servers**.
 5. Under **Host firewall**, add the appliance to **Admin sources** if it's on a different network.
 
-When you accept each host, choose the ports in each bond and give the host its address on each network. See [Add a Host](/director/compute/add-a-host).
+<Warning>
+Always include management under **Networks**. If you list other networks without it, a host can lose its management address when you save its addresses and apply them.
+</Warning>
+
+Then, for each host:
+
+1. Start the server from boot media made for a tagged port: under **Boot network**, choose **Static address**, and enter the management VLAN. The media that uses DHCP starts the server untagged, so it can't reach Talos Director on a tagged VLAN. See [Add a Host](/director/compute/add-a-host).
+2. Accept the host with its management address and VLAN, and choose the ports in each bond.
+3. On the config profile's page, under **Hosts**, open the host's menu and select **Edit host overrides**.
+4. Enter the host's address on every network, including management, then save.
+5. Open the host's menu again and select **Apply**.
+
+Accepting a host sets only its management address. Its storage and live migration networks don't work until you finish these steps.
