@@ -41,6 +41,8 @@ Check the following before you start an OS upgrade:
   - VMs with an ISO attached from storage that other hosts can't reach. You can disconnect the ISO yourself, or have the rolling upgrade do it.
   - VMs with [snapshots](/director/compute/manage-virtual-machine-snapshots), unless their disks are on shared storage and both hosts' agents can carry the snapshots over.
   - VMs with disks on a single-host iSCSI pool.
+  - VMs with disks on more than one host-local pool.
+  - VMs with disks on a host-local pool, unless every other host in the cluster has its own host-local pool with enough free space. If the cluster allows **Moves that copy VM disks**, one such host is enough. A VM on a ZFS pool needs a ZFS pool there.
   - Kubernetes nodes with disks on a host-local pool. Migrate these yourself, one node at a time.
   - VMs that use a passed-through PCI device, or another device tied to the host.
   - VMs held on a host by a mandatory affinity rule.
@@ -147,7 +149,7 @@ Hosts already on the target version are skipped. When a rolling upgrade complete
 For each host, Talos Director:
 
 1. Runs a preflight check that reads the host's OS status through the agent tunnel, or through the Talos API if the agent doesn't answer.
-2. Puts the host into maintenance mode and evacuates its running VMs to other hosts. If this takes longer than 15 minutes, the run stops at this host, although the evacuation carries on.
+2. Puts the host into maintenance mode and evacuates its running VMs to other hosts. If this takes longer than 15 minutes, the run stops at this host, although the evacuation carries on. VMs with large disks on host-local storage can take longer than that, because their disks are copied.
 3. Stages the new install image and hard power-cycles the host into it.
 4. Waits for the host to boot and the host agent to register again.
 5. Health-checks the host and takes it out of maintenance mode.
