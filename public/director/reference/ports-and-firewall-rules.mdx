@@ -1,0 +1,113 @@
+---
+title: Ports and Firewall Rules
+description: The network connections a self-hosted Talos Director deployment uses, by source and destination, including outbound internet access.
+---
+
+import DirectorLimitedAvailability from '/snippets/director-limited-availability.mdx';
+
+<DirectorLimitedAvailability />
+
+Use these tables to write the firewall rules for a self-hosted Talos Director deployment. Each row is a connection that the **From** side opens to the **To** side, so you need a rule in that direction only. All ports are TCP unless marked UDP.
+
+In the tables, "appliance" means the virtual machine that runs the Talos Director control plane. The appliance and the management connections to hosts use IPv4.
+
+## Connections to the appliance
+
+The appliance accepts connections to these ports from any address and drops everything else. Put a network firewall in front of it that admits only the sources below. Some of the services don't use TLS. See [Network exposure](/director/security/security#network-exposure).
+
+| **From** | **Ports** | **Used for** |
+| --- | --- | --- |
+| Operators | 443, 80 | Console and API. Port 80 redirects to 443 |
+| Operators | 8099, 5556, 8100 | Omni, Omni sign-in, and access to Kubernetes clusters through Omni |
+| Operators | 3000 | Grafana |
+| Operators | 9500, 50000 | Appliance administration with `directorctl` and `talosctl` |
+| Hosts | 443, 4180, 9443; UDP 51821 | Joining Talos Director, and the management connections each host keeps open |
+| Hosts | 5005, 8092 | Container registry and Image Factory, for installing and upgrading hosts |
+| Hosts | 9000 | Built-in object store, for content libraries and VM backups |
+| Hosts | 8094 | Network boot, which is not validated yet |
+| Kubernetes node VMs | 5005 | Container registry |
+| Kubernetes node VMs | 8090; UDP 50180 | Omni's connections to the nodes |
+| Management cluster VMs | 443, 8099 | Console and Omni, in addition to the ports for Kubernetes node VMs |
+| VMware conversion proxies | 443 | Conversion jobs |
+
+## Connections to hosts
+
+| **From** | **Ports** | **Used for** |
+| --- | --- | --- |
+| Appliance | 9091 | Host agent, when the host's own connection to the appliance is down |
+| Appliance | 50000 | Talos Linux API |
+| Other hosts in the same compute cluster | 9091, 50000 | Health checks between hosts, and control of live migrations |
+| Other hosts in the same compute cluster | 49152 to 49215 | Live migration and disk copies |
+| Other hosts in the same compute cluster | 2379, 2380 | The state that hosts share |
+| Other hosts in the same compute cluster | 9099 | ZFS replication, if you use ZFS |
+| Other hosts in the same compute cluster | UDP 4789 | VM networks that are stretched across hosts |
+| Your metrics collector, if you use one | 9101 | Resource Scheduler metrics |
+| VMware conversion proxies | 9091 | Disk data. If this port is blocked, the data goes through the appliance, which is slower |
+
+Live migration uses the hosts' migration network if you set one up, and the management network otherwise. Allow ports 9091 and 49152 to 49215 on both.
+
+### The hosts' own firewall
+
+Each host also has a firewall of its own. It's on by default for a new cluster unless the management network uses DHCP. By default it admits the ports above only from the hosts' own networks, except 9101, which it admits from nowhere. Traffic to and from VMs isn't affected. Change it under **Host firewall** in the cluster's config profile:
+
+- **The appliance is on a different network from the hosts.** Add its address to **Admin sources** before you accept hosts.
+- **You convert VMs from VMware.** Add the conversion proxies as an extra source for the host agent port.
+- **You collect Resource Scheduler metrics.** Port 9101 has no authentication. Add only the collector's address, as an extra source for that port.
+- **You replicate ZFS storage from hosts at another site.** Add those hosts as an extra source for the replication port.
+
+## Connections from the appliance to your network
+
+You need only the rows for the services you use.
+
+| **To** | **Ports** | **Used for** |
+| --- | --- | --- |
+| Host BMCs | 443; UDP 623 | Power control and fencing, over Redfish or IPMI |
+| DNS servers | 53, UDP 53 | Name resolution |
+| Time server | UDP 123 | Time |
+| Kubernetes node VMs | 50000, 6443 | Talos Linux and Kubernetes APIs |
+| vCenter or standalone ESXi host | 443 | Listing VMs and running conversions |
+| LDAP or Active Directory servers | 636 or 389 | Sign-in. Use the port in the server address you enter |
+| Mail server | The port you set, such as 465 or 587 | Alerts by email |
+| Webhooks and chat services | 443, or the port in the address you enter | Alerts |
+| Backup target | 443, or the port in its endpoint | VM backups and the appliance's own backup |
+| SIEM | The port you set, such as 6514 for syslog over TLS | Audit events and firewall events |
+
+## Connections from hosts to your network
+
+| **To** | **Ports** | **Used for** |
+| --- | --- | --- |
+| DNS servers | 53, UDP 53 | Name resolution |
+| Time server | UDP 123 | Time |
+| NFS server | 2049, and for NFS version 3 the server's portmapper, mount, lock, and status ports | NFS storage pools. Version 3 is the default. Set fixed ports for these services on the NFS server before you write the rules |
+| iSCSI portal | 3260, or the port you set | iSCSI storage |
+| Backup target | 443, or the port in its endpoint | VM backup data, which each host uploads itself |
+| vCenter and ESXi hosts | 443 | Cold conversions that read disks through vCenter's export service |
+| SIEM | The port you set | Firewall events, if you send them **From each host** |
+
+A conversion proxy also connects to vCenter, or to its standalone ESXi host, on port 443.
+
+## Outbound internet access
+
+The appliance and the hosts it installs don't need the internet for their own container images, which come with the appliance. These features do use it:
+
+| **From** | **To** | **Used for** |
+| --- | --- | --- |
+| Appliance | `portal.siderolabs.io`, `registry.portal.siderolabs.io`, and `oci.director.siderolabs.io` on 443 | Registration, new releases, and VMware conversion images. An offline appliance doesn't use them |
+| Appliance and hosts | `time.cloudflare.com` on UDP 123, and on TCP 4460 for the appliance | Time, unless you set your own time servers |
+| Hosts and Kubernetes node VMs | `discovery.talos.dev` on 443 | Talos Linux cluster discovery, which is on by default |
+| Kubernetes node VMs | `time.cloudflare.com` on UDP 123 | Time. Only a management cluster can use other time servers, which you set in **NTP servers** when you create it |
+| Appliance and management cluster VMs | `github.com`, `registry.k8s.io`, and `quay.io` on 443, and the hosts they redirect downloads to | Creating the management cluster |
+| Kubernetes node VMs | Public container registries on 443 | Kubernetes images, unless you set registry mirrors that point to the appliance, and most add-ons |
+| Appliance | `login.microsoftonline.com` and `graph.microsoft.com` on 443 | Sign-in with Microsoft Entra ID |
+
+The appliance can reach the Sidero Portal and its registry through an HTTPS proxy, which you set with `directorctl` when you install it. Hosts have no proxy setting.
+
+## Check the connections
+
+Before you install, run `directorctl preflight` from the appliance's network. It checks DNS, the connection to the Sidero Portal, the time servers, and that the installer image can be downloaded. It doesn't change anything.
+
+## Next steps
+
+- [Requirements and Supported Platforms](/director/overview/requirements)
+- [Add a Host](/director/compute/add-a-host)
+- [Network exposure](/director/security/security#network-exposure)
