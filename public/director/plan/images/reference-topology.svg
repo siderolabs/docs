@@ -1,0 +1,146 @@
+<svg role="img" aria-label="Recommended Talos Director deployment" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 712" width="960" height="712" font-family="Avenir Next, Helvetica Neue, Helvetica, Arial, sans-serif">
+  <style>
+    .box { fill: #ffffff; stroke: #9ca3af; stroke-width: 1.2; }
+    .group { fill: #f9fafb; stroke: #d1d5db; stroke-width: 1.2; stroke-dasharray: 5 4; }
+    .appliance { fill: #fff7ed; stroke: #f97316; stroke-width: 1.6; }
+    .host { fill: #ffffff; stroke: #6b7280; stroke-width: 1.2; }
+    .vm { fill: #f3f4f6; stroke: #9ca3af; stroke-width: 1; }
+    .mgmtvm { fill: #ede9fe; stroke: #7c3aed; stroke-width: 1; }
+    .t { font-size: 12px; fill: #1f2937; }
+    .ts { font-size: 11px; fill: #4b5563; }
+    .tb { font-size: 13px; font-weight: 600; fill: #111827; }
+    .tg { font-size: 12px; font-weight: 600; fill: #6b7280; }
+    .bus { stroke-width: 3; fill: none; }
+    .drop { stroke-width: 1.6; fill: none; }
+    .mgmt { stroke: #2563eb; } .mgmtf { fill: #2563eb; }
+    .oob { stroke: #6b7280; } .oobf { fill: #6b7280; }
+    .vmn { stroke: #059669; } .vmnf { fill: #059669; }
+    .mig { stroke: #d97706; } .migf { fill: #d97706; }
+    .sto { stroke: #7c3aed; } .stof { fill: #7c3aed; }
+    .lbl { font-size: 11.5px; font-weight: 600; }
+  </style>
+
+  <rect x="0" y="0" width="960" height="712" fill="#ffffff"/>
+
+  <!-- Existing hypervisor and the appliance -->
+  <rect class="group" x="20" y="16" width="380" height="196" rx="8"/>
+  <text class="tg" x="34" y="38">A hypervisor you already run, with HA</text>
+  <rect class="appliance" x="38" y="52" width="344" height="144" rx="6"/>
+  <text class="tb" x="54" y="76">Talos Director appliance (one VM)</text>
+  <text class="t" x="54" y="100">Console and API</text>
+  <text class="t" x="54" y="119">Scheduling, High Availability, and backup</text>
+  <text class="t" x="54" y="138">Omni, which manages Kubernetes clusters</text>
+  <text class="t" x="54" y="157">Registry and Image Factory for hosts and VMs</text>
+  <text class="t" x="54" y="176">Database and monitoring</text>
+
+  <!-- Firewall in front of the appliance -->
+  <rect class="box" x="150" y="226" width="120" height="26" rx="4" style="fill:#fef2f2;stroke:#dc2626"/>
+  <text class="t" x="210" y="243" text-anchor="middle">Firewall</text>
+  <line class="drop mgmt" x1="210" y1="196" x2="210" y2="226"/>
+  <line class="drop mgmt" x1="210" y1="252" x2="210" y2="290"/>
+  <circle class="mgmtf" cx="210" cy="290" r="4"/>
+  <line class="drop oob" x1="368" y1="196" x2="368" y2="320"/>
+  <circle class="oobf" cx="368" cy="320" r="4"/>
+
+  <!-- External services -->
+  <rect class="box" x="610" y="16" width="330" height="38" rx="6"/>
+  <text class="t" x="626" y="40">Identity: Microsoft Entra ID or LDAP</text>
+  <rect class="box" x="610" y="64" width="330" height="38" rx="6"/>
+  <text class="t" x="626" y="88">Your SIEM: audit and firewall events</text>
+  <rect class="box" x="610" y="112" width="330" height="38" rx="6"/>
+  <text class="t" x="626" y="136">Your DNS and time servers</text>
+  <rect class="box" x="610" y="160" width="330" height="52" rx="6"/>
+  <text class="t" x="626" y="182">S3 object store with Object Lock</text>
+  <text class="ts" x="626" y="200">Outside the appliance, for VM and appliance backups</text>
+  <line class="drop mgmt" x1="590" y1="35" x2="590" y2="290"/>
+  <line class="drop mgmt" x1="590" y1="35" x2="610" y2="35"/>
+  <line class="drop mgmt" x1="590" y1="83" x2="610" y2="83"/>
+  <line class="drop mgmt" x1="590" y1="131" x2="610" y2="131"/>
+  <line class="drop mgmt" x1="590" y1="186" x2="610" y2="186"/>
+  <circle class="mgmtf" cx="590" cy="290" r="4"/>
+  <text class="ts" x="582" y="250" text-anchor="end">routed</text>
+
+  <!-- Networks -->
+  <line class="bus mgmt" x1="20" y1="290" x2="940" y2="290"/>
+  <text class="lbl" x="940" y="283" text-anchor="end" fill="#2563eb">Management</text>
+  <line class="bus oob" x1="20" y1="320" x2="940" y2="320"/>
+  <text class="lbl" x="940" y="313" text-anchor="end" fill="#6b7280">Server management (BMCs)</text>
+  <line class="bus vmn" x1="20" y1="350" x2="940" y2="350"/>
+  <text class="lbl" x="940" y="343" text-anchor="end" fill="#059669">VM networks</text>
+  <line class="bus mig" x1="20" y1="380" x2="940" y2="380"/>
+  <text class="lbl" x="940" y="373" text-anchor="end" fill="#d97706">Live migration</text>
+  <line class="bus sto" x1="20" y1="410" x2="940" y2="410"/>
+  <text class="lbl" x="940" y="403" text-anchor="end" fill="#7c3aed">Storage (NFS)</text>
+
+  <!-- Compute cluster -->
+  <rect class="group" x="20" y="440" width="740" height="262" rx="8"/>
+  <text class="tg" x="34" y="692">Compute cluster: three or more hosts</text>
+
+  <!-- Host 1 -->
+  <g>
+    <rect class="host" x="36" y="476" width="226" height="196" rx="6"/>
+    <text class="tb" x="50" y="498">Host 1</text>
+    <text class="ts" x="50" y="516">Talos Linux, host agent</text>
+    <rect class="mgmtvm" x="50" y="528" width="198" height="30" rx="4"/>
+    <text class="t" x="60" y="548">Management cluster VM</text>
+    <rect class="vm" x="50" y="566" width="198" height="54" rx="4"/>
+    <text class="t" x="60" y="588">VMs and</text>
+    <text class="t" x="60" y="606">Kubernetes node VMs</text>
+    <rect class="box" x="50" y="632" width="98" height="28" rx="4"/>
+    <text class="ts" x="99" y="650" text-anchor="middle">BMC (Redfish)</text>
+  </g>
+  <!-- Host 2 -->
+  <g>
+    <rect class="host" x="277" y="476" width="226" height="196" rx="6"/>
+    <text class="tb" x="291" y="498">Host 2</text>
+    <text class="ts" x="291" y="516">Talos Linux, host agent</text>
+    <rect class="mgmtvm" x="291" y="528" width="198" height="30" rx="4"/>
+    <text class="t" x="301" y="548">Management cluster VM</text>
+    <rect class="vm" x="291" y="566" width="198" height="54" rx="4"/>
+    <text class="t" x="301" y="588">VMs and</text>
+    <text class="t" x="301" y="606">Kubernetes node VMs</text>
+    <rect class="box" x="291" y="632" width="98" height="28" rx="4"/>
+    <text class="ts" x="340" y="650" text-anchor="middle">BMC (Redfish)</text>
+  </g>
+  <!-- Host 3 -->
+  <g>
+    <rect class="host" x="518" y="476" width="226" height="196" rx="6"/>
+    <text class="tb" x="532" y="498">Host 3</text>
+    <text class="ts" x="532" y="516">Talos Linux, host agent</text>
+    <rect class="mgmtvm" x="532" y="528" width="198" height="30" rx="4"/>
+    <text class="t" x="542" y="548">Management cluster VM</text>
+    <rect class="vm" x="532" y="566" width="198" height="54" rx="4"/>
+    <text class="t" x="542" y="588">VMs and</text>
+    <text class="t" x="542" y="606">Kubernetes node VMs</text>
+    <rect class="box" x="532" y="632" width="98" height="28" rx="4"/>
+    <text class="ts" x="581" y="650" text-anchor="middle">BMC (Redfish)</text>
+  </g>
+
+  <!-- Host connections to each network -->
+  <g>
+    <line class="drop mgmt" x1="150" y1="290" x2="150" y2="476"/><circle class="mgmtf" cx="150" cy="290" r="3.5"/>
+    <line class="drop vmn" x1="180" y1="350" x2="180" y2="476"/><circle class="vmnf" cx="180" cy="350" r="3.5"/>
+    <line class="drop mig" x1="205" y1="380" x2="205" y2="476"/><circle class="migf" cx="205" cy="380" r="3.5"/>
+    <line class="drop sto" x1="230" y1="410" x2="230" y2="476"/><circle class="stof" cx="230" cy="410" r="3.5"/>
+    <line class="drop oob" x1="99" y1="320" x2="99" y2="476"/><circle class="oobf" cx="99" cy="320" r="3.5"/>
+
+    <line class="drop mgmt" x1="391" y1="290" x2="391" y2="476"/><circle class="mgmtf" cx="391" cy="290" r="3.5"/>
+    <line class="drop vmn" x1="421" y1="350" x2="421" y2="476"/><circle class="vmnf" cx="421" cy="350" r="3.5"/>
+    <line class="drop mig" x1="446" y1="380" x2="446" y2="476"/><circle class="migf" cx="446" cy="380" r="3.5"/>
+    <line class="drop sto" x1="471" y1="410" x2="471" y2="476"/><circle class="stof" cx="471" cy="410" r="3.5"/>
+    <line class="drop oob" x1="340" y1="320" x2="340" y2="476"/><circle class="oobf" cx="340" cy="320" r="3.5"/>
+
+    <line class="drop mgmt" x1="632" y1="290" x2="632" y2="476"/><circle class="mgmtf" cx="632" cy="290" r="3.5"/>
+    <line class="drop vmn" x1="662" y1="350" x2="662" y2="476"/><circle class="vmnf" cx="662" cy="350" r="3.5"/>
+    <line class="drop mig" x1="687" y1="380" x2="687" y2="476"/><circle class="migf" cx="687" cy="380" r="3.5"/>
+    <line class="drop sto" x1="712" y1="410" x2="712" y2="476"/><circle class="stof" cx="712" cy="410" r="3.5"/>
+    <line class="drop oob" x1="581" y1="320" x2="581" y2="476"/><circle class="oobf" cx="581" cy="320" r="3.5"/>
+  </g>
+
+  <!-- NFS server -->
+  <rect class="box" x="782" y="476" width="158" height="78" rx="6" style="stroke:#7c3aed"/>
+  <text class="tb" x="796" y="500">NFS server</text>
+  <text class="ts" x="796" y="520">VM disks</text>
+  <text class="ts" x="796" y="538">Datastore heartbeat</text>
+  <line class="drop sto" x1="861" y1="410" x2="861" y2="476"/><circle class="stof" cx="861" cy="410" r="4"/>
+</svg>
