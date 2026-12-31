@@ -1,0 +1,287 @@
+---
+title: Install Talos Director
+description: Install a self-hosted Talos Director appliance on a network with internet access, claim it, connect its first hosts, and sign in.
+---
+
+import DirectorLimitedAvailability from '/snippets/director-limited-availability.mdx';
+
+<DirectorLimitedAvailability />
+
+A self-hosted Talos Director runs as one virtual machine, called the appliance. You install it with `directorctl setup`, which writes the appliance's first-boot configuration, waits for the appliance to start, and can connect your first hosts. On a KVM hypervisor that uses libvirt, it also creates the virtual machine.
+
+This page is for an appliance that can reach the internet. If yours can't, contact Sidero Labs for the offline package and its instructions. In Sidero Cloud, Sidero Labs runs the appliance for you, so there's nothing to install.
+
+## Before you begin
+
+Have the following ready:
+
+- **A hypervisor for the appliance**, separate from the hosts that Talos Director will manage. See [The appliance](/director/overview/requirements#the-appliance) for its size and requirements.
+- **A fixed IPv4 address and a DNS name** for the appliance.
+- **A TLS certificate** for that name and address, as PEM files: one with the certificate chain and one with the private key.
+- **Open ports and outbound access**, as listed in [Ports and Firewall Rules](/director/reference/ports-and-firewall-rules).
+- **A subnet, gateway, and VLAN** for the first VM network. See [Plan the Networks](/director/plan/plan-the-networks).
+- **A bucket for the appliance's own backup**, on S3-compatible storage outside the appliance, with an access key that can write, list, and delete.
+- **An age key pair**, which you can create with `age-keygen`. The appliance gets only the public key. Store the private key somewhere that survives the loss of the appliance, because you can't open its backups without it.
+- **A Linux or macOS workstation** that can reach the appliance on TCP ports 443, 9500, and 50000. It needs `directorctl`, `xz`, and `qemu-img`.
+- **Two things from Sidero Labs:** the `directorctl` download for your workstation, and the address of the updater image for your release. The address looks like `oci.director.siderolabs.io/director-updater@sha256:...`.
+
+Sidero Labs also has to claim the appliance for your company during the install, so agree on a time with them first.
+
+### Choices you can't easily change later
+
+Decide these before you install:
+
+| **Choice** | **Why it matters** |
+| --- | --- |
+| TLS certificate | Hosts trust this exact certificate, so you can't replace it after install. A self-signed certificate is only for evaluation |
+| Whether hosts connect by address or by name | By default, hosts use the appliance's IP address, which then can't change. If you choose the name, you can move the appliance to another address later |
+| Secure Boot for hosts, or an external key service | `directorctl setup` doesn't offer these. If you need either one, contact Sidero Labs before you install |
+
+### Prepare a libvirt hypervisor
+
+If you want setup to create the virtual machine on a KVM hypervisor that uses libvirt, check the following first:
+
+- Your workstation can connect to the hypervisor over SSH with a key. Setup can't enter a password.
+- The hypervisor has `virsh` and `qemu-img`.
+- The SSH user can manage virtual machines and write to `/var/lib/libvirt/images`.
+
+## Step 1: Check the network
+
+From your workstation or another machine on the appliance's network, run the following command with your updater image and time server:
+
+```bash
+directorctl preflight \
+  --updater-image oci.director.siderolabs.io/director-updater@sha256:... \
+  --time-server ntp.example.com
+```
+
+If the appliance will use a proxy, add `--proxy` with the proxy's address.
+
+Fix every line that starts with `FAIL` before you continue. A time server that doesn't answer shows as `warn`. Fix that too, because a wrong clock breaks certificates.
+
+## Step 2: Get the disk image
+
+1. Download the appliance's disk image:
+
+   ```bash
+   directorctl download appliance --factory --dest .
+   ```
+
+   The command warns that the download isn't checked against a checksum. If Sidero Labs gave you the image's SHA-256, add `--sha256` with that value.
+
+2. Unpack the image and convert it to qcow2:
+
+   ```bash
+   xz -d nocloud-amd64.raw.xz
+   qemu-img convert -f raw -O qcow2 nocloud-amd64.raw director-appliance.qcow2
+   ```
+
+## Step 3: Write the answers file
+
+`directorctl setup` can ask for each setting, but it doesn't ask about every choice, such as whether hosts connect by name. An answers file covers them all, and you can use it again if you ever need to reinstall.
+
+Save the following as `setup-answers.yaml`, next to the disk image and the certificate files, and replace the example values with your own:
+
+```yaml
+apiVersion: appliance/v1
+kind: ApplianceSetup
+
+appliance:
+  hostname: director.example.com
+  advertiseAddress: 192.0.2.10
+  hostEndpoint: fqdn
+  adminEmail: admin@example.com
+  tls:
+    certFile: director.crt
+    keyFile: director.key
+  network:
+    address: 192.0.2.10/24
+    gateway: 192.0.2.1
+    nameservers: [192.0.2.53]
+    timeServers: [ntp.example.com]
+  guestNetwork:
+    subnet: 198.51.100.0/24
+    gateway: 198.51.100.1
+    vlan: 20
+  updater:
+    image: oci.director.siderolabs.io/director-updater@sha256:...
+  backup:
+    endpoint: https://s3.example.com
+    bucket: director-backup
+    recipients: [age1...]
+
+hypervisor:
+  driver: libvirt
+  host: root@kvm.example.com
+  image: director-appliance.qcow2
+  network: br0
+
+admin:
+  passwordEnv: APPLIANCE_ADMIN_PASSWORD
+
+hostProfile:
+  nameservers: [192.0.2.53]
+  ntpServers: [ntp.example.com]
+  vmBond: active-backup
+
+hosts:
+  - name: host-1
+    mgmtMac: "02:00:00:00:00:01"
+    vmMacs: ["02:00:00:00:00:02", "02:00:00:00:00:03"]
+    address: 192.0.2.21/24
+    gateway: 192.0.2.1
+    interface: enp1s0
+    mgmtVlan: 10
+    installDisk: /dev/sda
+```
+
+These settings need some explanation:
+
+| **Setting** | **What to enter** |
+| --- | --- |
+| `appliance.hostEndpoint` | `fqdn` for hosts to connect by name, or `ip` to connect by address. With `fqdn`, the name must resolve from the networks of your hosts and Kubernetes nodes |
+| `appliance.adminEmail` | The sign-in name for Omni, which the appliance uses to manage Kubernetes clusters. Omni's license terms are also accepted in this name |
+| `appliance.guestNetwork` | The first VM network, which is named `default`. Leave out `vlan` if the network is untagged |
+| `appliance.updater` | If the appliance needs a proxy, also set `httpsProxy` and `noProxy`. `noProxy` must include `localhost`, `127.0.0.1`, and the appliance's own address and host name. Setup doesn't check this |
+| `appliance.backup` | The bucket for the appliance's own backup, and your age public key. The bucket's access key doesn't go in this file. You enter it after the install |
+| `hypervisor` | Where to create the appliance's virtual machine. `host` is an SSH destination, and `network` is a libvirt network or a bridge. A name that starts with `br` is treated as a bridge. If you leave `network` out, setup uses the libvirt network named `default`, which usually can't be reached from other machines. Leave out `host` if you run `directorctl` on the hypervisor itself. If you don't use libvirt, leave out the whole section |
+| `hostProfile.nameservers` | The DNS servers for your hosts. Don't use a DNS server that runs as a VM on this deployment, because hosts need it before any VM can start |
+| `hostProfile.vmBond` | `active-backup` works with any switch. `lacp` needs a matching port channel on the switch |
+| `hosts` | The servers to connect during the install. Leave this section out to add them later |
+
+For each host, set the following:
+
+- **`mgmtMac`** is the MAC address of its management port. If it has a second management port, list that one in `mgmtBondMacs`.
+- **`vmMacs`** lists its VM ports.
+- **`address`**, **`gateway`**, and **`interface`** give it a fixed management address. `interface` is the management port's name in Linux, such as `enp1s0`. Leave out all three to use DHCP.
+- **`mgmtVlan`** is the management VLAN, if the switch tags it. It needs a fixed address, because a host that starts with DHCP can't join on a tagged VLAN.
+- **`installDisk`** is a kernel device path, such as `/dev/sda`. Setup doesn't accept `/dev/disk/by-id` paths.
+
+<Warning>
+The disk that you name in `installDisk` is erased when the host is installed.
+</Warning>
+
+## Step 4: Run setup
+
+1. Set the password for the console's `admin` user. It needs at least 12 characters. This command reads it without showing it or saving it in your shell history:
+
+   ```bash
+   read -rs APPLIANCE_ADMIN_PASSWORD && export APPLIANCE_ADMIN_PASSWORD
+   ```
+
+2. Check the answers file. This doesn't create or change the appliance:
+
+   ```bash
+   directorctl setup --config setup-answers.yaml --out deploy --dry-run
+   ```
+
+3. Start the install:
+
+   ```bash
+   directorctl setup --config setup-answers.yaml --out deploy
+   ```
+
+Leave the command running. It waits while you do the next steps, for up to 45 minutes at each one.
+
+If it stops, keep the `deploy` folder and run the same command again. In a new terminal, set the password again first. Setup skips the steps that are already done. Once the virtual machine exists, setup doesn't apply changes to the `appliance` or `hypervisor` sections.
+
+<Warning>
+The `deploy` folder gives full access to the appliance. Only administrators should be able to read it, and it should never go in a Git repository.
+</Warning>
+
+### If you don't use libvirt
+
+Without a `hypervisor` section, setup writes the configuration and then waits for you to create the virtual machine:
+
+1. Grow the disk image to 200 GiB:
+
+   ```bash
+   qemu-img resize director-appliance.qcow2 200G
+   ```
+
+2. Create a virtual machine with 8 vCPU, 32 GiB of memory, BIOS firmware, and a virtio disk and network adapter. Use `director-appliance.qcow2` as its disk.
+3. Attach `deploy/cidata.iso` as a CD-ROM.
+4. Start the virtual machine.
+
+## Step 5: Have the appliance claimed
+
+When the appliance starts, it registers with the Sidero Portal and shows a claim code. It downloads Talos Director only after Sidero Labs claims it for your company.
+
+1. In a second terminal, get the claim code:
+
+   ```bash
+   directorctl status --endpoint https://192.0.2.10:9500 --talosconfig deploy/talosconfig
+   ```
+
+   The code also appears on the virtual machine's console.
+
+2. Send the claim code to Sidero Labs. Treat it like a password until the appliance is claimed.
+
+After the appliance is claimed, it downloads and starts the latest stable release by itself. The download is several gigabytes. To follow the progress, run the `status` command again. The appliance is ready when the output shows `"ready": true`.
+
+Setup then sets the admin password and copies the appliance's keys and certificate to `deploy/backup`.
+
+## Step 6: Start the hosts
+
+Skip this step if you left out the `hosts` section.
+
+For each host, setup builds an ISO in `deploy/boot-media` and waits for the server to start from it. The ISO contains the token that lets a server join, so keep it private.
+
+1. Start the server from its ISO, using its BMC's virtual media or a USB stick. Secure Boot must be off in the server's firmware.
+2. Wait for setup to report that the host is connected and out of maintenance.
+3. Remove the ISO, and make sure the server starts from its install disk next time.
+
+If a server restarts from the ISO after it's installed, it stops there and shows up as a new pending machine. Don't accept that machine. Remove the ISO and restart the server.
+
+## Step 7: Sign in
+
+Open `https://director.example.com`, using your appliance's name, and sign in as `admin` with the password that you set.
+
+The install creates the following:
+
+| **What** | **Details** |
+| --- | --- |
+| A cluster | Named `director-cluster`. High Availability is off |
+| A VM network | Named `default`, with the subnet, gateway, and VLAN from your answers file. **Enforce ACLs** is off, so firewall rules don't apply to it yet |
+| A backup target | Named `director-backups`. It's on the appliance's own disk, so it doesn't protect you if you lose the appliance |
+| A config profile | The network, DNS, and time settings for hosts in the cluster |
+
+## Finish the setup
+
+Do the following before you run production workloads:
+
+1. **Store the `deploy` folder somewhere safe.** Keep an encrypted copy away from the appliance and your workstation. Without the keys in it, the appliance's data can't be decrypted.
+2. **Turn on the appliance's own backup.** It can't run until you give the appliance the bucket's access key. The first command asks for the key and tests it, and the second takes a backup right away:
+
+   ```bash
+   directorctl openbao backup-credentials --endpoint https://192.0.2.10:9500 --talosconfig deploy/talosconfig
+   directorctl backup now --endpoint https://192.0.2.10:9500 --talosconfig deploy/talosconfig
+   ```
+
+3. **Add a backup target outside the appliance** for your VM backups. See [Back Up and Restore a Virtual Machine](/director/compute/back-up-and-restore-a-virtual-machine).
+4. **Add the management, storage, and live migration networks** to the cluster's config profile. The install doesn't add them. See [Set up the host networks](/director/plan/plan-the-networks#set-up-the-host-networks).
+5. **Set the cluster's memory overcommit to 1.0.** The install sets it to 1.5. See [Memory](/director/plan/size-a-deployment#memory).
+6. **Add the rest of your hosts.** See [Add a Host](/director/compute/add-a-host).
+7. **Turn on High Availability.** See [Configure High Availability and Resource Scheduler](/director/compute/configure-ha-resource-scheduler).
+8. **Set a mail server** if you want alerts by email. Run `directorctl mail-server` to see the options it needs.
+
+## Troubleshooting
+
+Each time setup runs, it writes a log to the `deploy` folder that names every step and what failed.
+
+| **Problem** | **What to do** |
+| --- | --- |
+| Setup stopped while it waited for the claim | Check with Sidero Labs that the appliance was claimed, then run the same setup command again |
+| `status` lists the first release as failed | Fix the cause, such as a proxy or firewall rule. Then run `directorctl upgrade --version` with the version that failed, and the same `--endpoint` and `--talosconfig` options as `status`, and confirm when it asks. The appliance doesn't retry by itself |
+| The appliance's console says `no disks matched` | The virtual machine's disk is too small. See [The appliance](/director/overview/requirements#the-appliance) for the minimum size |
+| A host never appears | Check that the server started from the ISO, that Secure Boot is off, and that it can reach the appliance on TCP port 4180 and UDP port 51821. If management is on a tagged VLAN, the host also needs `mgmtVlan` and a fixed address |
+| The console lists a host as pending, but setup keeps waiting | The `mgmtMac` in your answers file doesn't match any port on the server. Correct it, then run setup again |
+| A host installs but never connects | Check that its management network can reach the appliance on every port in [Ports and Firewall Rules](/director/reference/ports-and-firewall-rules). With `hostEndpoint: fqdn`, also check that the appliance's name resolves there |
+
+If you're still stuck, contact Sidero Labs and include the setup log.
+
+## Next steps
+
+- [Add a Host](/director/compute/add-a-host)
+- [Create a Virtual Machine](/director/compute/create-a-virtual-machine)
+- [Known Limitations](/director/reference/known-limitations)
