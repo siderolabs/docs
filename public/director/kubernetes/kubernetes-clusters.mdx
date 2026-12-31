@@ -69,18 +69,7 @@ The controls above the table let you search, shape, and export the view:
 
 ### The management cluster
 
-Talos Director builds every workload cluster with Cluster API, which runs on a dedicated management cluster. An administrator creates the management cluster once, before the first workload cluster. Until it exists, the create workflow stops on its first step with **No management cluster found.**
-
-Until the first cluster exists, the **Kubernetes** > **Overview** page shows a **Get started** panel that lists what a cluster needs and what is still missing: **IP pools**, **Zone**, **Kubernetes version**, **Storage provider**, and **Management cluster**. An administrator creates the management cluster from the panel or from **Kubernetes** > **Setup** > **Management clusters**. By default it has three control-plane VMs with 4 vCPUs, 8 GiB of memory, and a 200 GiB disk each. Creating it takes about 25 minutes.
-
-**Control plane anti-affinity** is off by default for the management cluster, so all three VMs can land on one host. Turn it on when you create the management cluster if the zone has at least three hosts.
-
-The management cluster needs more than the appliance while it is created:
-
-- Outbound internet access from the appliance and from the management cluster's VM network to `github.com`, `registry.k8s.io`, and `quay.io`. Its nodes also pull their Kubernetes images from the public registries.
-- The appliance on TCP port 5005, from the management cluster's VM network.
-- The console host name, resolvable from the management cluster's VM network.
-- `time.cloudflare.com` on TCP port 4460 and UDP port 123, or the servers you enter in **NTP servers** when you create the management cluster, on UDP port 123. You can't change them afterward.
+Talos Director builds every workload cluster with Cluster API, which runs on a dedicated management cluster. An administrator creates the management cluster once, before the first workload cluster. Until it exists, the create workflow stops on its first step with **No management cluster found.** To create it, see [Set Up Kubernetes](/director/kubernetes/set-up-kubernetes).
 
 ### Network requirements for workload clusters
 

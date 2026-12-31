@@ -50,7 +50,7 @@ The **Actions** menu on each row shows the power actions that fit the VM's curre
 
 **Shutdown (guest)** and **Restart (guest)** ask the guest operating system to shut down or restart, so the guest must respond. If the guest ignores a shutdown, the VM stays on. If it ignores a restart, Talos Director forces one after 30 seconds, and data the guest has not written to disk is lost. **Force off** cuts power immediately, the equivalent of pulling the plug, and can lose data the guest has not written to disk. **Reset** restarts the VM's virtual hardware without telling the guest, and can lose data the same way.
 
-**Migrate VM** moves the VM to another host, and **Migrate storage** moves its disks to another storage pool. Live migration doesn't need shared storage: when the destination host doesn't share the VM's storage, Talos Director copies the disks. See [Live-Migrate a Virtual Machine](/director/compute/live-migrate-a-virtual-machine). **Migrate storage** works only between pools in the same cluster, and only when the VM has no snapshots, so delete its snapshots first.
+**Migrate VM** moves the VM to another host, and **Migrate storage** [moves its disks to another storage pool](/director/compute/move-a-virtual-machines-disks). Live migration doesn't need shared storage: when the destination host doesn't share the VM's storage, Talos Director copies the disks. See [Live-Migrate a Virtual Machine](/director/compute/live-migrate-a-virtual-machine). **Migrate storage** works only between pools in the same cluster, and only when the VM has no snapshots, so delete its snapshots first.
 
 ## Create a virtual machine
 
@@ -83,7 +83,7 @@ Pick a preset size, from **Micro** (1 vCPU, 1 GB) to **2XL** (32 vCPU, 64 GB), o
 | **Storage pool** | The [storage pool](/director/compute/storage-pools) that holds the VM's disk. The list is filtered to pools the selected cluster or host can reach. |
 | **Disk source** | Create a new disk, or use an existing disk from the storage pool. |
 | **Disk size (GiB)** | The size of a new disk. |
-| **Disk format** | **Raw** (the default: fully allocated, best performance and NFS stability) or **QCOW2** (thin-provisioned, with snapshots and incremental backup). |
+| **Disk format** | **Raw** (the default, with the best performance and NFS stability) or **QCOW2** (with snapshots and incremental backup). Both take up space only as the guest writes, except on Fibre Channel and shared iSCSI pools, where every disk takes its full size when it's created. |
 | **Disk bus type** | **VirtIO-SCSI** (recommended, especially on NFS storage), **VirtIO-blk**, **SATA** (works with Windows without extra drivers), or **IDE** (legacy). |
 | **Dedicated I/O thread** | Runs the disk's I/O on its own host thread, for databases and other write-heavy guests. Off by default, and available only with **VirtIO-SCSI**. |
 | **Boot from installer ISO** | Attaches an ISO from the selected storage pool as a bootable CD-ROM, to install an operating system on a new disk. |

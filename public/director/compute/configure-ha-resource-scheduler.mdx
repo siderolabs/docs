@@ -38,13 +38,13 @@ Defaults depend on how the cluster was made. A cluster created in the console st
 | **Migration aggressiveness** | 3 (Moderate) | How readily the scheduler migrates, from **Conservative (1)** to **Aggressive (5)**. At 3, a balancing move needs a load-score spread of at least 0.15 between the source and destination hosts, and an expected benefit greater than 1.2× the migration cost. |
 | **Imbalance threshold** | 20% (50% on the cluster created at install) | The minimum imbalance before the scheduler looks for load-balancing moves, from 5% to 100%. |
 | **Max concurrent migrations** | 5 | The maximum number of live migrations that run at the same time across the cluster, from 1 to 32. |
-| **Let live migrations finish in post-copy** | On | A migration that can't keep up with a busy VM finishes by running the VM on the destination host while the rest of its memory follows. Used only between hosts that support it. If the migration network fails during that phase, the VM stays paused until the transfer resumes. |
+| **Let live migrations finish in post-copy** | On | A migration that can't keep up with a busy VM finishes by running the VM on the destination host while the rest of its memory follows. Used only between hosts that support it. If the migration network fails during that phase, the VM is paused, and Talos Director tries to resume the transfer for 10 minutes. After that it raises an alert, and you have to restart the VM. |
 | **Max outbound migrations per host** | 5 | How many migrations one host can send at once, for example while it is emptied for maintenance, from 1 to 16. |
 | **Max inbound migrations per host** | 2 | How many migrations one host can receive at once, from 1 to 8. |
 | **Maintenance mode exit cool down** | 2 minutes | How long a host that just exited maintenance mode must stay healthy before the scheduler rebalances workloads back onto it. |
-| **Moves that copy VM disks (Resource Scheduler and maintenance evacuation)** | Inherit platform setting | Whether scheduler moves and maintenance evacuations may copy a VM's disks.<br />**Inherit platform setting** uses the platform-wide setting, which is off by default. The option shows the current platform value.<br />**Allowed** means the Resource Scheduler may move a VM whose disks are on host-local storage by copying them, and maintenance evacuation may also move VMs to standalone hosts and other clusters.<br />**Not allowed** keeps those moves off for this cluster.<br />HA restarts never copy disks. |
+| **Moves that copy VM disks (Resource Scheduler and maintenance evacuation)** | Inherit platform setting | Whether the Resource Scheduler may make moves that copy a VM's disks, and whether maintenance evacuation may copy VMs to hosts outside the cluster. Evacuation to another host in the same cluster copies host-local disks whether this is on or off.<br />**Inherit platform setting** uses the platform-wide setting, which is off by default. The option shows the current platform value.<br />**Allowed** means the Resource Scheduler may move a VM whose disks are on host-local storage by copying them, and maintenance evacuation may also move VMs to standalone hosts and other clusters.<br />**Not allowed** keeps those moves off for this cluster.<br />HA restarts never copy disks. |
 
-The migration limits and the post-copy setting also apply to manual moves and maintenance evacuations, and **Moves that copy VM disks** also applies to maintenance evacuations, even while the Resource Scheduler is off.
+The migration limits and the post-copy setting also apply to manual moves and maintenance evacuations. Even while the Resource Scheduler is off, **Moves that copy VM disks** controls whether maintenance evacuation can copy VMs to hosts outside the cluster.
 
 ### When does a move happen?
 
@@ -148,7 +148,7 @@ The heartbeat pool must be mounted on every host in the cluster. Check the pool'
 </Note>
 
 <Note>
-While Talos Director itself is down, the hosts can restart a failed host's VMs on their own. This works only for VMs whose disks are on the cluster's heartbeat pool and whose restart priority is not **Disabled**, and only when every host runs host agent v0.26.7 or later. Hosts installed from the current release already do. After you turn on the datastore heartbeat, restart each host in the cluster once. A host agent that was already running when the heartbeat was turned on doesn't take part until it restarts.
+While Talos Director itself is down, the hosts can restart a failed host's VMs on their own. This works only for VMs whose disks are on the cluster's heartbeat pool and whose restart priority is not **Disabled**, and only when every host runs host agent v0.26.7 or later. Hosts installed from the current release already do. Hosts don't need a restart after you turn on the datastore heartbeat, but they take a few minutes to start writing it.
 </Note>
 
 <Tip>
