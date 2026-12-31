@@ -16,7 +16,7 @@ The management cluster is a small Kubernetes cluster that creates, upgrades, and
 You need the following:
 
 - **The administrator or Kubernetes admin role.** Other roles can't create the management cluster.
-- **A compute cluster with free capacity.** With the default sizes, the management cluster uses three VMs, with 12 vCPU, 24 GiB of memory, and 600 GiB of disk in all. Use at least three hosts, so that each VM can run on its own host.
+- **A compute cluster with free capacity.** With the default sizes, the management cluster uses three VMs, with 12 vCPU, 24 GiB of memory, and 600 GiB of disk in all. We recommend at least three hosts, so that each VM can run on its own host. With fewer, one host failure can stop the management cluster.
 - **A VM network** for the Kubernetes nodes. See [Virtual Networks](/director/networking/virtual-networks).
 - **Free addresses on that network.** The management cluster takes three for its nodes and one for its virtual IP address (VIP). Every cluster that you create later needs its own.
 
@@ -27,10 +27,10 @@ The management cluster needs more access than other clusters while it's being cr
 | **From** | **To** |
 | --- | --- |
 | The appliance and the VM network | `github.com`, `registry.k8s.io`, and `quay.io` on TCP port 443, and the hosts they redirect downloads to |
-| The VM network | The appliance on TCP ports 443, 5005, and 8099. The appliance's host name must also resolve there |
+| The VM network | The appliance on TCP ports 443, 5005, 8090, 8092, and 8099, and UDP port 50180. The appliance's host name must also resolve there |
 | The VM network | `time.cloudflare.com` on UDP port 123 and TCP port 4460, or your own time servers on UDP port 123 |
 
-An appliance without internet access can't create a management cluster this way. Contact Sidero Labs before you plan Kubernetes for an offline site.
+You can't create the management cluster without internet access. For a site that's normally offline, plan temporary access for this step, or contact Sidero Labs before you commit to Kubernetes there.
 
 For every port, see [Ports and Firewall Rules](/director/reference/ports-and-firewall-rules).
 
@@ -46,7 +46,7 @@ Create a node pool and two VIP pools, so that the management cluster has a VIP p
 2. Enter a **Name**, and select the **Virtual network** for your Kubernetes nodes.
 3. Under **Purpose**, select **Node IPs**.
 4. Enter the network's **CIDR** and **Gateway**, then the **Start IP** and **End IP** of the range to use. Include enough addresses for the nodes of every cluster that you plan to create.
-5. Enter your **DNS servers**. They must resolve the appliance's host name.
+5. Enter your **DNS servers**. The form lets you leave this field empty, but the nodes need DNS servers that resolve the appliance's host name.
 6. Select **Create pool**.
 7. Create the management cluster's VIP pool the same way, but select **LoadBalancer** under **Purpose**. It needs only one address.
 8. Create another **LoadBalancer** pool for your first Kubernetes cluster. Include one address for its API server and one for each load balancer service.
@@ -76,40 +76,40 @@ Kubernetes nodes start from a template for their Talos Linux version. The applia
 If the **Get started** panel already shows **Kubernetes version** as **Done**, skip this step. Otherwise:
 
 1. Navigate to **Kubernetes** > **Setup** > **Versions**.
-2. Edit the Talos Linux version that you want to use.
+2. Find the Talos Linux version that you want to use, then select **Edit release**.
 3. Select its **Control plane template** and **Worker template**.
 4. Select **Save changes**.
 
 ## Step 4: Create the management cluster
 
 1. Navigate to **Kubernetes** > **Setup** > **Management clusters**, then select **Create management cluster**.
-2. Under **Basics**, enter a **Name**, and select Talos Linux 1.14.7 and Kubernetes 1.36.6. For production, turn on **Delete protection**.
-3. Under **Infrastructure**, select the zone. If it has at least three hosts, turn on **Control plane anti-affinity** to keep the three VMs on separate hosts. It's off by default, so without it, one host failure can stop the management cluster.
+2. Under **Basics**, enter a **Name**. Set **OS version** to 1.14.7 and **Kubernetes version** to 1.36.6. Leave **Delete protection** on.
+3. Under **Infrastructure**, check that **Control plane zone** names the zone you created. If you have several zones, select **Custom** to choose one. If the zone has at least three hosts, turn on **Control plane anti-affinity** to keep the three VMs on separate hosts. It's off by default, so without it, one host failure can stop the management cluster.
 4. Under **Network**, select the **Network**, the **Node IP pool**, and the management cluster's own **VIP IP pool**.
 5. If the VM network can't reach `time.cloudflare.com`, enter your time servers in **NTP servers**. You can't change them after the management cluster is created.
 6. Under **Resources**, keep the default sizes unless Sidero Labs advises otherwise.
 7. Under **Review**, check your choices, then select **Bootstrap**.
 
-This usually takes 20 to 25 minutes. To follow along, open the management cluster and look at **Bootstrap progress**.
+This can take up to 25 minutes. To follow along, open the management cluster and look at **Bootstrap progress**.
 
 ## Check that it's ready
 
 The setup is finished when both of these are true:
 
-- The management cluster's status is `ready`.
+- The management cluster's status is **Ready**.
 - The **Get started** panel shows **Done** for **IP pools**, **Zone**, **Kubernetes version**, and **Management cluster**.
 
-If the management cluster stops working later, your other Kubernetes clusters keep running, but you can't create, scale, or upgrade them until it's back.
+If the management cluster stops working later, your other Kubernetes clusters keep running, but you can't create, scale, upgrade, or delete them until it's back.
 
 ## Troubleshooting
 
-If the management cluster's status is `error`, its page shows which step failed. Fix the cause, then select **Retry from failed phase**.
+If creating the management cluster fails, its status changes to **Error** and its page shows which step failed. Fix the cause, then select **Retry from failed phase**. The button appears only when the creation failed, not when a working management cluster has a problem later.
 
 | **Problem** | **What to check** |
 | --- | --- |
-| It stays on an early step without an error | The nodes can't get the time. Check that the VM network can reach `time.cloudflare.com`, or the time servers that you entered |
+| It stops on an early step, before **Install providers** | The nodes may not be able to get the time or reach the appliance. Check the ports in [Check the network](#check-the-network), and that the VM network can reach `time.cloudflare.com`, or the time servers that you entered |
 | It fails on **Install providers** | The appliance and the VM network need internet access, and the VM network has to reach the appliance on TCP port 5005 |
-| The form refuses the zone because of anti-affinity | The zone has fewer than three hosts that can take a node. Add hosts, or turn **Control plane anti-affinity** off |
+| Talos Director refuses to create it because there aren't enough hosts | **Control plane anti-affinity** is on, and the zone has fewer than three hosts that can take a node. Add hosts, or turn the setting off |
 | No pool is listed on the **Network** step | The pool has to be on the network that you selected. The VIP pool's purpose has to be **LoadBalancer** |
 | The zone isn't healthy | Check that the compute cluster's hosts are connected and aren't in maintenance mode |
 
