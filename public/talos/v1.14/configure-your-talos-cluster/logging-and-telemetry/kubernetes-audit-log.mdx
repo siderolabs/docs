@@ -1,0 +1,243 @@
+---
+title: "Collect the Kubernetes API Server Audit Log"
+description: "Find, tune, and ship the kube-apiserver audit log that Talos Linux writes on control plane nodes."
+canonical: https://docs.siderolabs.com/talos/v1.15/configure-your-talos-cluster/logging-and-telemetry/kubernetes-audit-log
+---
+
+import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
+
+<VersionWarningBanner />
+
+Talos Linux enables the [Kubernetes API server audit log](https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/) by default.
+It is the complete record of access to the Kubernetes API: every request is logged, whichever way it reached the API server and whoever made it.
+
+This matters most when the cluster is managed by Omni.
+The [Omni audit log](../../../../omni/cluster-management/using-audit-log) records changes made through Omni, but it leaves out Kubernetes read requests such as `get`, `list`, and `watch`, and it never sees requests that do not go through Omni, such as workloads using in-cluster service account tokens.
+The API server audit log has all of them.
+
+This guide covers where the log is, how to change what it records, how to ship it off the node, and how to read the entries for requests that came through Omni.
+
+## Where the log is written
+
+Each control plane node writes its own log to `/var/log/audit/kube/kube-apiserver.log`.
+A request is recorded only on the node whose API server handled it, so the full picture is the logs of all control plane nodes together.
+
+To look at the log on a node, list the directory and read the file with `talosctl`, replacing `<control-plane-ip>` with the address of a control plane node:
+
+```bash
+talosctl ls -l /var/log/audit/kube --nodes <control-plane-ip>
+talosctl read /var/log/audit/kube/kube-apiserver.log --nodes <control-plane-ip>
+```
+
+Every line is one JSON object in the Kubernetes `audit.k8s.io/v1` event format.
+
+## Rotation and retention
+
+Talos configures the API server to rotate the log on the node:
+
+| Setting | Value |
+| --- | --- |
+| Maximum size of a file before it is rotated | 100 MB |
+| Rotated files kept | 10 |
+| Maximum age of a rotated file | 30 days |
+
+A node therefore holds about 1.1 GB of audit log at most.
+On a busy cluster that is far less than 30 days of history, and the log lives on the node's own disk, so it is gone when the node is reset or replaced.
+To keep the audit log for longer, or to keep it at all when a node is lost, [ship it off the node](#ship-the-log-off-the-node).
+
+## Change the audit policy
+
+The default policy records every request at the `Metadata` level: who made the request, when, from where, on which resource, and with what result, but not the request or response bodies.
+
+```yaml
+apiVersion: audit.k8s.io/v1
+kind: Policy
+rules:
+  - level: Metadata
+```
+
+To change it, patch the control plane machine configuration with a [`KubeAuditPolicyConfig`](../../reference/configuration/kubernetes/kubeauditpolicyconfig) document.
+Its `configuration` field is a literal [Kubernetes audit policy](https://kubernetes.io/docs/tasks/debug/debug-cluster/audit/#audit-policy), and the one you supply replaces the default policy as a whole rather than being merged into it.
+
+1. Save the policy as `audit-policy.yaml`. This example stops logging health checks and the `RequestReceived` stage, which halves the volume, and keeps everything else at `Metadata`:
+
+    ```yaml
+    apiVersion: v1alpha1
+    kind: KubeAuditPolicyConfig
+    configuration:
+      apiVersion: audit.k8s.io/v1
+      kind: Policy
+      omitStages:
+        - RequestReceived
+      rules:
+        - level: None
+          nonResourceURLs:
+            - /healthz*
+            - /livez*
+            - /readyz*
+        - level: Metadata
+    ```
+
+2. Apply the patch to every control plane node, replacing `<control-plane-ips>` with a comma-separated list of their addresses:
+
+    ```bash
+    talosctl patch machineconfig --patch @audit-policy.yaml --nodes <control-plane-ips>
+    ```
+
+    On a cluster managed by Omni, add the same document as a [config patch](../../../../omni/omni-cluster-setup/create-a-patch-for-cluster-machines) on the control plane machines instead.
+
+Rules are evaluated in order and the first match wins, so put narrow rules before the catch-all.
+Levels above `Metadata` (`Request` and `RequestResponse`) write request bodies into the log, which for resources such as Secrets means writing their contents to disk and to wherever the log is shipped.
+
+<Note>
+`KubeAuditPolicyConfig` is available from Talos Linux v1.14.
+Machine configuration written for earlier versions sets the policy in the `.cluster.apiServer.auditPolicy` field, which is deprecated but still honored.
+A configuration cannot set the policy in both places.
+</Note>
+
+## Ship the log off the node
+
+Collect the log with an agent that runs on every control plane node and tails the files.
+Any log shipper that can follow rotated files works. Whichever you use, it needs the following:
+
+- **To run on control plane nodes only.** Select the `node-role.kubernetes.io/control-plane` label and tolerate the control plane taint.
+- **A read-only `hostPath` mount of `/var/log/audit/kube`.**
+- **The `DAC_READ_SEARCH` capability.** The API server writes the directory and its files as the `nobody` user (UID 65534) with access for the owner only, so even a container running as root cannot read them once its other capabilities are dropped.
+- **A namespace that allows privileged pods.** The `hostPath` volume and the added capability are both rejected by the `baseline` Pod Security Standard that Talos enforces by default.
+
+The following example uses [Fluent Bit](https://fluentbit.io/) and prints the events to its own standard output.
+Replace the `stdout` output with the one for your log store, and replace `<fluent-bit-version>` with a release tag.
+
+```yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kube-audit
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fluent-bit
+  namespace: kube-audit
+data:
+  fluent-bit.yaml: |
+    parsers:
+      - name: json
+        format: json
+    pipeline:
+      inputs:
+        - name: tail
+          tag: kube.audit
+          path: /var/log/audit/kube/*.log
+          parser: json
+          read_from_head: true
+          db: /var/lib/fluent-bit/audit.db
+      outputs:
+        - name: stdout
+          match: kube.audit
+          format: json_lines
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: kube-audit-collector
+  namespace: kube-audit
+spec:
+  selector:
+    matchLabels:
+      app: kube-audit-collector
+  template:
+    metadata:
+      labels:
+        app: kube-audit-collector
+    spec:
+      nodeSelector:
+        node-role.kubernetes.io/control-plane: ""
+      tolerations:
+        - key: node-role.kubernetes.io/control-plane
+          operator: Exists
+          effect: NoSchedule
+      automountServiceAccountToken: false
+      containers:
+        - name: fluent-bit
+          image: cr.fluentbit.io/fluent/fluent-bit:<fluent-bit-version>
+          args:
+            - --config=/fluent-bit/etc/fluent-bit.yaml
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+              add:
+                - DAC_READ_SEARCH
+          volumeMounts:
+            - name: audit-logs
+              mountPath: /var/log/audit/kube
+              readOnly: true
+            - name: config
+              mountPath: /fluent-bit/etc
+            - name: state
+              mountPath: /var/lib/fluent-bit
+      volumes:
+        - name: audit-logs
+          hostPath:
+            path: /var/log/audit/kube
+            type: Directory
+        - name: config
+          configMap:
+            name: fluent-bit
+        - name: state
+          emptyDir: {}
+```
+
+The `tail` input matches the live file and the rotated ones, and `read_from_head` makes a new agent start with everything the node still holds rather than with new events only.
+The position database lives in an `emptyDir` volume, so it survives a container restart but not a replaced pod.
+A new pod, for example after a rollout of the DaemonSet, ships the retained files again, so the log store must tolerate duplicates.
+Use the `auditID` and `stage` fields of an event to recognize them.
+
+## Read entries for requests through Omni
+
+Omni proxies `kubectl` and other API clients to the cluster. It authenticates to the API server with its own credential and [impersonates](https://kubernetes.io/docs/reference/access-authn-authz/authentication/#user-impersonation) the identity that made the request.
+An audit event for such a request looks like this, shortened to the fields that identify the caller:
+
+```json
+{
+  "kind": "Event",
+  "apiVersion": "audit.k8s.io/v1",
+  "level": "Metadata",
+  "stage": "ResponseComplete",
+  "verb": "list",
+  "requestURI": "/api/v1/namespaces/default/pods?limit=500",
+  "user": {
+    "username": "omni:admin",
+    "groups": ["system:masters", "system:authenticated"]
+  },
+  "impersonatedUser": {
+    "username": "alice@example.com",
+    "groups": ["system:masters", "system:authenticated"]
+  },
+  "sourceIPs": ["203.0.113.7", "10.5.0.2"],
+  "userAgent": "kubectl/v1.34.1 (linux/amd64) kubernetes/93248f9",
+  "responseStatus": {"code": 200}
+}
+```
+
+Read the three fields as follows:
+
+| Field | What it holds |
+| --- | --- |
+| `user` | Omni's own credential, `omni:admin`. It is the same for every request through Omni, so it tells you the request was proxied but not who made it. |
+| `impersonatedUser` | The caller. For a user it is the Omni identity, which is the email address. For a [service account kubeconfig](../../../../omni/omni-cluster-setup/create-a-kubeconfig-for-a-service-account) it is the user name the kubeconfig was created with. The groups are the Kubernetes groups Omni granted that identity. |
+| `sourceIPs` | The addresses the request passed through. The first one is the address of the caller, and the rest are the hops between the caller and the API server. |
+
+<Note>
+The caller's address is first in `sourceIPs` from Omni v1.15.0.
+With earlier versions of Omni, the list starts with the proxy or load balancer in front of Omni, and the caller's address is only in the `client_address` field of the matching `k8s_access` event in the Omni audit log.
+</Note>
+
+An event with no `impersonatedUser` did not come through Omni.
+Its `user` is the client itself: a workload's service account, a Kubernetes component, or the holder of a client certificate.

@@ -101,6 +101,12 @@ Downstream consumers must therefore tolerate duplicates. Exported events carry n
 
 A stopped or slow exporter does not hold events open on the Omni side. Retention keeps deleting old events regardless, so anything that ages out before the exporter reads it is gone. Keep the exporter running, and if you need to re-export, delete the state file or point `--state-file` at a new path and use `--start-from beginning` to pick up everything still retained. Delete it rather than emptying it, because an existing file that cannot be parsed is treated as an error rather than as a fresh start.
 
+## Kubernetes read requests
+
+The Omni audit log records Kubernetes access through Omni as `k8s_access` events, but it leaves out read requests such as `get`, `list`, and `watch`. A client like a GitOps controller reads constantly, and recording every read would bury the events that change something. Requests that do not go through Omni, such as workloads using in-cluster service account tokens, never reach Omni at all.
+
+The complete record of Kubernetes API access, reads included, is the audit log of the cluster's own API server, which Talos Linux writes on every control plane node by default. To export it alongside the Omni audit log, see [Collect the Kubernetes API Server Audit Log](../../talos/v1.15/configure-your-talos-cluster/logging-and-telemetry/kubernetes-audit-log), which also explains how to find the Omni identity behind a request in that log.
+
 ## Troubleshoot
 
 The exporter retries transient problems forever with backoff, including an unreachable server, and resumes without loss once the instance is back. A retry loop that never settles usually means one of two things: the service account key has expired, or the instance has audit logging disabled. Both look like repeating warnings rather than an exit.
