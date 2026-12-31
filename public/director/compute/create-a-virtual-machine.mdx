@@ -1,0 +1,310 @@
+---
+title: Create a Virtual Machine
+description: Create a virtual machine in Talos Director with the Create virtual machine form, from choosing where it runs to sizing it, giving it a disk and a network, and powering it on.
+---
+
+import DirectorLimitedAvailability from '/snippets/director-limited-availability.mdx';
+
+<DirectorLimitedAvailability />
+
+A virtual machine (VM) in Talos Director is a computer that runs on one of your hosts, with its own share of the host's CPU, memory, storage, and network. This page shows how to create a VM with the **Create virtual machine** form and power it on, and lists the other ways Talos Director creates VMs.
+
+## Before you begin
+
+Ensure you have the following:
+
+- At least one host. To add a host, see [Hosts](/director/compute/hosts).
+- A storage pool that the host can reach. The VM's disk is stored in this pool. To add a storage pool, see [Add a storage pool](/director/compute/storage-pools#add-a-storage-pool).
+- A virtual network for the VM to join. To create a network, see [Create a virtual network](/director/networking/virtual-networks#create-a-virtual-network).
+- An ISO or disk image of the operating system, such as [Ubuntu Server](https://ubuntu.com/download/server). You don't need one if you use a template.
+
+On a new Talos Director appliance, each host has a local storage pool named `<host>-local`, and a virtual network named `default` exists. Both are enough for a first VM. For High Availability, and for live migration without copying the VM's disks, use a shared pool instead.
+
+## Create a VM from the console
+
+You create a VM in five steps. First, choose where its operating system comes from. Then, fill in the **Create virtual machine** form. Next, review your settings and create the VM, and check that it's running. Finally, sign in to it.
+
+### Step 1: Choose an operating system source
+
+Every VM needs an operating system. Talos Director can get it from three sources:
+
+- **Installer ISO**: The VM boots from an installation image, and you install the operating system on it, the same way as on a physical server.
+- **Template**: The VM is a copy of a prepared VM from a content library. It starts with the operating system already installed.
+- **Existing disk**: The VM boots from a disk image that already has an operating system installed.
+
+Select the tab for your source:
+
+<Tabs>
+  <Tab title="Installer ISO">
+    Upload the ISO to a storage pool. Fibre Channel and iSCSI shared LUN pools hold VM disks only, so an ISO can't be uploaded to them.
+
+    An ISO that is already in a content library doesn't need uploading. In Step 2, select it under **Select template** instead. If the content library is on S3-compatible storage, the VM's disk can't be on a Fibre Channel or iSCSI shared LUN pool, because the ISO is copied to the VM's pool.
+
+    To upload an ISO:
+
+    1. Navigate to **Storage** > **Storage pools** and select the storage pool.
+    2. Select the **Browse** tab, then select **Upload**.
+    3. Under **Source**, choose where the ISO comes from:
+       - **From this computer**: Select **Select file** and choose the ISO.
+       - **From URL**: Enter the ISO's download link under **URL**. Talos Director downloads the file into the pool. Optionally, change the **File name**, or enter a **SHA-256 checksum** so the download fails if the file doesn't match.
+    4. Under **Upload to**, choose the folder for the ISO, or leave it set to **/ (pool root)**.
+    5. Select **Upload**, or **Download** for a URL.
+
+    To check the upload's progress, select **Transfers** in the top bar.
+
+    In Step 2, you select this ISO in the **Storage** section of the form.
+  </Tab>
+  <Tab title="Template">
+    Templates are stored in content libraries. A Talos Director appliance comes with a content library named `templates`. It holds the Talos Linux node images that Kubernetes clusters use, which aren't meant for general-purpose VMs. When the release's templates archive has been imported, the library also holds Debian 13 (`debian-13`) and Ubuntu 24.04 (`ubuntu-24.04`) cloud images that include cloud-init. To add a template of your own, see [Templates and Content Libraries](/director/compute/templates-and-content-libraries).
+
+    The form can't create a VM from a template that holds more than one disk. Use the API call `POST /api/v1/vms/deploy-from-template` for those. The template's library must be on S3-compatible storage, and the VM can't go on a Fibre Channel or iSCSI pool, or on a ZFS pool that makes linked clones. See [API and Automation](/director/overview/api-and-automation).
+
+    In Step 2, you select the template in the **Basic configuration** section of the form.
+  </Tab>
+  <Tab title="Existing disk">
+    Upload the disk image to a storage pool. The disk image must be a raw, QCOW2, or IMG file. Fibre Channel and iSCSI shared LUN pools hold VM disks only, so a disk image can't be uploaded to them.
+
+    To upload a disk image:
+
+    1. Navigate to **Storage** > **Storage pools** and select the storage pool.
+    2. Select the **Browse** tab, then select **Upload**.
+    3. Under **Source**, choose where the disk image comes from:
+       - **From this computer**: Select **Select file** and choose the disk image.
+       - **From URL**: Enter the disk image's download link under **URL**. Talos Director downloads the file into the pool. Optionally, change the **File name**, or enter a **SHA-256 checksum** so the download fails if the file doesn't match.
+    4. Leave **Upload to** set to **/ (pool root)**. The form lists only the disk images in the root folder. A disk image in another folder must be entered by its full path.
+    5. Select **Upload**, or **Download** for a URL.
+
+    To check the upload's progress, select **Transfers** in the top bar.
+
+    In Step 2, you select this disk image in the **Storage** section of the form.
+  </Tab>
+</Tabs>
+
+### Step 2: Configure the virtual machine
+
+To open the form, navigate to **Compute** > **Virtual machines** > **All VMs** and select **Create VM**.
+
+The optional sections are collapsed, and their defaults suit most VMs.
+
+The form has the following sections, from top to bottom:
+
+- **Basic configuration**: The VM's name, owner, template, host, and operating system.
+- **CPU & memory**: How many vCPUs and how much memory the VM gets.
+- **Storage**: The VM's disk, and the installer ISO it boots from.
+- **Network**: The virtual network the VM joins.
+- **Firmware & console (optional)**: How the VM boots, and how its console is reached.
+- **Advanced CPU topology (optional)**: How the vCPUs are presented to the guest, and whether CPU and memory can be added while the VM runs.
+- **Scheduling & NUMA (optional)**: How the host shares CPU time with the VM, and whether the VM can be moved.
+- **Advanced VM parameters (optional)**: A read-only preview of the VM's hypervisor configuration.
+- **Guest customization (optional)**: The hostname, network, and SSH keys applied when the VM first boots.
+
+#### Basic configuration
+
+**Basic configuration** names the VM and decides which host it runs on.
+
+<Note>
+Legacy operating systems, such as Windows Server 2012 R2 and Red Hat Enterprise Linux 6, run on the older `pc-i440fx` machine type with IDE disks and an e1000 network adapter. The cluster needs a host that offers `pc-i440fx` to run them.
+</Note>
+
+Complete the following fields:
+
+| **Field** | **Description** |
+| --- | --- |
+| **VM name** | Required. A unique name for the VM, up to 63 characters. It can contain letters, digits, hyphens, and underscores, and can't start or end with a hyphen. |
+| **Project** | The project that owns the VM. Defaults to the project selected in the top bar. |
+| **Content library** | If you chose **Template** in Step 1, select the content library that holds the template. Otherwise, leave it on **No template (from scratch)**. |
+| **Select template** | If you chose **Template** in Step 1, select the template to clone the VM from. The form fills in the vCPUs, memory, and disk size that the template records. This field appears once a content library is selected. The list also shows the library's installer ISOs, marked **installer ISO**. Selecting one gives the VM a new empty disk that boots from that ISO. |
+| **Target cluster** | The cluster the VM belongs to, or **No cluster (standalone hosts)**. |
+| **Target host** | In a cluster, **Any host in cluster (scheduler decides)** lets Talos Director pick the host, or a specific host can be selected. Without a cluster, a host is required. Selecting a host that belongs to a cluster also sets **Target cluster**. |
+| **Operating system type** | The guest operating system, such as Ubuntu 24.04 LTS or Windows Server 2025. It sets the default disk bus, network adapter, firmware, and Secure Boot in the later sections, and each default can still be changed. |
+| **Description** | Optional. This release doesn't save what you enter here. To describe the VM, add **Notes** on its **Overview** tab after it's created. |
+
+![The Basic configuration section of the Create virtual machine form](./images/create-vm-basic-configuration.png)
+
+#### CPU & memory
+
+**CPU & memory** sets the VM's size. Select a preset, from **Micro** (1 vCPU and 1 GiB) to **2XL** (32 vCPUs and 64 GiB), or set **vCPUs** and **Memory (GiB)** directly. Editing either value switches the size to **Custom**. The presets are managed under **Compute** > **Virtual machines** > **Presets**.
+
+The form accepts up to 256 vCPUs. Through the API, a VM can have up to 512 vCPUs and 4 TiB of memory. A VM on the legacy `pc-i440fx` machine type is limited to 255 vCPUs.
+
+By default, the vCPUs are presented to the guest as one socket with one thread per core. The **2XL** preset uses two sockets of 16 cores. To change that layout, see [Advanced CPU topology](#advanced-cpu-topology-optional).
+
+![The CPU & memory section of the Create virtual machine form](./images/create-vm-cpu-memory.png)
+
+#### Storage
+
+**Storage** creates the VM's disk, or attaches a disk that already exists.
+
+Complete the following fields:
+
+| **Field** | **Description** |
+| --- | --- |
+| **Storage pool** | Required. The storage pool that holds the disk. An installer ISO is also taken from this pool. The list shows only the pools that the selected cluster or host can reach. |
+| **Disk source** | How you set this depends on the source you chose in Step 1. Follow the matching steps:<ul><li>**Installer ISO**: Select **Create new disk** to create an empty disk. Then select **Boot from installer ISO** and choose the ISO under **ISO file**, opening folders as needed, or enter its path under **Or enter the ISO path manually**, relative to the pool root. The VM starts from the ISO first, then from its disk. An ISO selected under **Select template** is already set. If its content library is on S3-compatible storage and the ISO isn't in the VM's storage pool yet, it is copied there first, and the copy shows under **Transfers**. The console leaves the VM off while the ISO copies. Wait until the copy finishes, then power the VM on from its detail screen. If you power it on earlier, it starts from the empty disk.</li><li>**Existing disk**: Select **Use existing disk from storage pool**, then choose the disk under **Select existing disk**, or enter its full path under **Or enter disk path manually**. The VM uses this disk file directly, without copying it.</li><li>**Template**: This field is hidden, because the disk is cloned from the template.</li></ul> |
+| **Disk size (GiB)** | Required for a new disk or a template. The size of the disk. The default is 40, and the minimum is 10. For a template, the cloned disk is resized to this size, which can't be smaller than the template's disk. Not shown for an existing disk. |
+| **Disk format** | **Raw (recommended)** gives the best performance and stability on NFS. **QCOW2** supports snapshots and is required for CBT incremental backups. Both take up space only as the guest writes, except on Fibre Channel and shared iSCSI pools, where every disk takes its full size when it's created. |
+| **Disk bus type** | **VirtIO-SCSI (recommended)** suits most VMs and is recommended on NFS storage. **VirtIO-blk** is the fastest option for Linux guests. **SATA** needs no extra drivers, and **IDE** is for legacy guests. |
+| **Dedicated I/O thread** | Off by default. Runs the disk's I/O on its own host thread, away from the vCPUs, which suits databases and other write-heavy guests. Available only with **VirtIO-SCSI**. |
+
+![The Storage section of the Create virtual machine form](./images/create-vm-storage.png)
+
+#### Network
+
+**Network** attaches the VM's first network interface. More interfaces can be added after the VM is created, from **Hardware** > **Network** on the VM's detail screen.
+
+Complete the following fields:
+
+| **Field** | **Description** |
+| --- | --- |
+| **Network** | Required. The virtual network the interface joins. This is the network listed in [Before you begin](#before-you-begin). |
+| **Network adapter model** | **VirtIO** gives the best performance, and Windows guests need VirtIO drivers to use it. **Intel E1000E** and **Intel E1000** work with Windows without extra drivers, and **Realtek RTL8139** is for legacy guests. |
+
+![The Network section of the Create virtual machine form](./images/create-vm-network.png)
+
+#### Firmware & console (optional)
+
+**Firmware & console** sets how the VM boots and how its console is reached. The defaults come from the **Operating system type** and suit most VMs. Change them only for a specific need, such as matching the firmware a template was built for.
+
+The firmware and Secure Boot settings can't be changed after the VM is created.
+
+Set the following options:
+
+- **Firmware**: **UEFI** or **BIOS (legacy)**.
+- **Enable Secure Boot (UEFI only)**: Boots only signed boot loaders and kernels.
+- **Enable virtual TPM 2.0 (UEFI only)**: Gives the guest an emulated TPM. Windows 11 and Windows Server 2025 require one, so it is on by default for Windows guests on UEFI. The VM is placed only on hosts that provide the TPM emulator.
+- **Enable VNC console**: Adds a graphical console. A serial console is always available.
+
+#### Advanced CPU topology (optional)
+
+**Advanced CPU topology** sets the CPU model the guest sees, how the vCPUs are laid out, and whether CPU and memory can be added while the VM runs. The defaults suit most VMs. Change the sockets, cores, and threads only for workloads that are sensitive to NUMA, such as databases.
+
+Set the following options:
+
+- **CPU profile**: The CPU model and features that the guest sees. **Default** uses the cluster's baseline for the operating system. A VM can live-migrate only to hosts whose CPUs support its profile. A VM whose profile is marked **Not live-migratable (pinned to host CPU)** can't live-migrate at all, including when its host enters maintenance mode.
+- **CPU sockets**, **Cores per socket**, and **Threads per core**: The layout of the vCPUs. Their product is the total number of vCPUs.
+- **Enable CPU hot-add** and **Enable memory hot-add**: Let vCPUs and memory be added while the VM is running. Both are on by default, and neither can be changed after the VM is created.
+
+#### Scheduling & NUMA (optional)
+
+**Scheduling & NUMA (advanced)** controls how the host shares CPU time with the VM, and whether the Resource Scheduler moves it. The defaults suit most VMs. Change them only to control how the VM shares CPU time, or to keep the Resource Scheduler from moving it.
+
+Set the following options:
+
+- **Scheduler QoS class**: **Burstable** reserves a baseline and lets the VM use more CPU when the host has capacity free. It suits most workloads. The other classes are **Guaranteed** and **Best-effort**.
+- **CPU reservation (%)**: A guaranteed share of the VM's vCPUs. Any value above 0 reserves dedicated host CPUs, and a host that cannot provide them refuses the VM.
+- **CPU limit (%)**: A hard ceiling on the VM's CPU use. 0 means unlimited.
+- **Do not move (pin to its host)**: Stops the Resource Scheduler from migrating the VM automatically. Manual migration still works.
+- **Guest NUMA topology**: How the host's memory layout, or NUMA, is presented to the guest. This matters only for VMs larger than one NUMA node on the host.
+  - **Auto (default)**: The platform decides.
+  - **None (flat UMA)**: The guest sees a single memory domain.
+  - **Explicit**: The guest's NUMA cells are set by hand. Their vCPUs and memory must add up to the VM's totals. This suits pinned, NUMA-aware workloads on standalone hosts.
+
+#### Advanced VM parameters (optional)
+
+**Advanced VM parameters** shows the KVM domain XML that the selections in the form describe. It is for reference only and is not sent with the request.
+
+#### Guest customization (optional)
+
+**Guest customization** is off by default, so the VM boots its image unchanged. When it is on, cloud-init on Linux or cloudbase-init on Windows applies its settings on first boot. The VM's image must include cloud-init or cloudbase-init, or the settings are ignored. **Start from a saved spec** fills the fields from a saved customization spec, and **Advanced: extra cloud-config** adds raw cloud-config for Linux guests.
+
+Set the following options:
+
+- **OS family**: **Auto-detect** reads the operating system from the template or VM. **Linux (cloud-init)** and **Windows (cloudbase-init)** set it explicitly.
+- **Hostname**: Defaults to the VM name.
+- **IP address**, **Gateway**, and **DNS servers**: A static network configuration. An empty IP address uses DHCP.
+- **SSH authorized keys**: Public keys allowed to sign in, one per line.
+
+After the VM is created, its settings are listed under the **Configuration** > **Customization** tab of the VM's detail screen. Without a guest agent in the VM, Talos Director can't confirm whether the guest applied them.
+
+### Step 3: Review and create the virtual machine
+
+The **VM summary** panel beside the form lists the VM's template, cluster, host, storage, size, disk, boot order, network adapter, operating system, firmware, TPM, and console as they are currently set. The **Equivalent API** panel shows the same request as a `curl` command or a JSON body, for creating similar VMs from a script.
+
+Once a host or cluster is selected, the **Capacity** panel shows its vCPUs and memory in use before and after the new VM, and how far they are overcommitted. If the VM doesn't fit, or the host isn't taking VMs, the panel says so. Selecting **Create virtual machine** then creates nothing, and the form shows the reason under **Target host** or **Target cluster**.
+
+To review and create the VM:
+
+1. Check the values in the **VM summary** panel and the **Capacity** panel, and correct any section that needs it.
+2. To leave the VM powered off after it is created, turn off **Power on after creation**. It is on by default.
+3. Select **Create virtual machine**.
+
+### Step 4: Check the virtual machine
+
+After the VM is created, check that it's running and connect to its console.
+
+To check the VM:
+
+1. Open the VM's detail screen. It opens on its own after the VM is created. To open it later, navigate to **Compute** > **Virtual machines** > **All VMs** and select the VM's name.
+
+   The detail screen opens on the **Overview** tab, with the VM's state, such as **Running**, and the host it runs on.
+
+2. In the **Console preview** panel, select **Click to interact** to use the console on the page, or select **Open full console** to open it in its own window.
+
+   The console window has controls for restarting the VM, attaching media, pasting text, choosing the keyboard layout, and sending **Ctrl+Alt+Del**.
+
+For everything else on the detail screen, see [Virtual Machines](/director/compute/virtual-machines#the-vm-detail-screen).
+
+### Step 5: Sign in to the virtual machine
+
+A VM can be signed in to in two ways:
+
+- **At the console**: Open the VM's console from its detail screen, as in Step 4. The console needs no network connection, but it needs an account with a password.
+- **Over SSH**: Connect from another computer with an SSH client. SSH needs the following:
+  - An SSH server running in the VM.
+  - A network route from your computer to the VM's virtual network.
+  - The VM's IP address. If a guest agent, such as `qemu-guest-agent`, runs in the VM, the address is shown under **IP address** on the VM's **Overview** tab. A static address set under **Guest customization** is shown there without an agent. With DHCP and no guest agent, the field shows a dash. In that case, sign in at the console and run `ip address`, look up the address on your network's DHCP server, or give the VM a static address under **Guest customization** when you create it.
+
+Which of the two works, and with which account, depends on where the VM's operating system came from in Step 1.
+
+Select the tab for the source you chose in Step 1:
+
+<Tabs>
+  <Tab title="Installer ISO">
+    The operating system's installer asks you to create an account, such as a user name and password, while it installs. Sign in at the console with that account. To sign in over SSH, also select the installer's SSH server option, if it offers one.
+
+    When the installation finishes, unmount the ISO so that the VM starts from its disk instead of the installer.
+
+    To unmount the ISO:
+
+    1. On the VM's detail screen, select **Hardware** > **Drives**.
+    2. Under **CD/DVD drives**, select **Unmount** on the ISO's row.
+    3. Leave **Boot from disk first after ejecting** selected, then select **Unmount**.
+
+    The boot order changes to the disk first at the VM's next power cycle.
+  </Tab>
+  <Tab title="Template">
+    A template made from a cloud image, such as a Debian or Ubuntu cloud image, has no password set, so it can't be signed in to at the console. If the image includes cloud-init, sign in over SSH as the image's default user, such as `debian` for Debian cloud images or `ubuntu` for Ubuntu cloud images, with the key added under **SSH authorized keys** when you created the VM.
+
+    Images without cloud-init, such as Debian's `nocloud` images, ignore **Guest customization**. Debian's `nocloud` images start at a root prompt on the console, with no password. For how to sign in to other images, see the image provider's documentation. A template made from a VM that already had accounts set up keeps those accounts.
+
+    If no key was added when the VM was created, add one.
+
+    To add an SSH key to an existing VM:
+
+    1. Shut down the VM. Select **Actions** at the top right of the VM's detail screen, then **Shutdown (guest)**, and then select **Shutdown** to confirm. If the guest doesn't shut down, select **Actions** > **Force off**.
+    2. Select the **Configuration** tab, then **Customization**.
+    3. Select **Re-apply…**, or **Apply customization…** if the VM was created without guest customization.
+
+       The dialog that opens shows the VM's current settings, if it has any.
+
+    4. Add the public key under **SSH authorized keys**, one key per line. Leave **Reset identity** off, unless the VM needs a new machine ID and new SSH host keys.
+    5. Select **Apply**.
+    6. Select **Power on**.
+
+       The guest applies the key as it boots.
+  </Tab>
+  <Tab title="Existing disk">
+    The VM starts with the accounts that are already on the disk image. Sign in with one of them, at the console or over SSH.
+
+    If the disk image is a cloud image with no password set, sign in the same way as for a template. See the **Template** tab.
+  </Tab>
+</Tabs>
+
+## Other ways to create a virtual machine
+
+The form suits creating one VM at a time from scratch or from a template. Talos Director also creates VMs in the following ways:
+
+- **Clone an existing VM**: **Clone VM** in a VM's **Actions** menu creates an independent copy of that VM, with its own copy of the disks in the same storage pool and new MAC addresses. A running VM can be cloned, except when its disks are on Ceph or on a Fibre Channel or iSCSI shared LUN pool, where it must be powered off first. On a shared LUN pool, the VM also can't have snapshots. It is the quickest way to make another VM like one that already works. See [Row actions](/director/compute/virtual-machines#row-actions).
+- **Import from VMware**: Talos Director connects to VMware vCenter and converts its VMs to run on Talos Director. See [Migrate from VMware](/director/compute/migrate-from-vmware).
+- **Use the API**: The form sends a single request to the Talos Director API, which scripts and automation can send directly. The form's **Equivalent API** panel shows that request for the current settings. See [API and Automation](/director/overview/api-and-automation).
+- **Create a Kubernetes cluster**: Talos Director creates and manages the VMs that run the cluster's nodes, so they are not created one by one. See [Kubernetes Clusters](/director/kubernetes/kubernetes-clusters).
