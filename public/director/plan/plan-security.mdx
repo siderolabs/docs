@@ -1,0 +1,143 @@
+---
+title: Plan Security
+description: The security choices to make before you install Talos Director, what is and isn't encrypted, which keys to protect, and what a deployment sends outside your network.
+---
+
+import DirectorLimitedAvailability from '/snippets/director-limited-availability.mdx';
+
+<DirectorLimitedAvailability />
+
+Use this page to review a Talos Director deployment with your security team before you install. It covers the choices to make and the gaps to plan around. For how to use the security features, see [Security](/director/security/security).
+
+In Sidero Cloud, Sidero Labs runs the control plane for you, so skip the parts about the appliance.
+
+## Decide before you install
+
+These choices are hard or impossible to change later. They apply to self-hosted deployments.
+
+| **Decision** | **Why** | **What to do** |
+| --- | --- | --- |
+| The console's host name and TLS certificate | Hosts trust this exact certificate when they join. There's no supported way to replace it afterward | Choose a host name you'll keep. Get a certificate that covers the host name and the appliance's IP address, and that stays valid for as long as you expect to run the appliance. The self-signed option lasts two years, so use it only for evaluation |
+| Whether hosts use Secure Boot | It's off by default. Turning it on later isn't a tested path | If your policy requires it, contact Sidero Labs before you install. See [Host security](#host-security) |
+| Whether to use a key manager | It's off by default, and you choose the provider before you turn it on for the first time | See [Keys and secrets](#keys-and-secrets) |
+| What the appliance reports to Sidero Labs | Reporting is on by default when the appliance has internet access | See [What leaves your network](#what-leaves-your-network) |
+
+## Decide before you go live
+
+| **Decision** | **Why** | **What to do** |
+| --- | --- | --- |
+| How people sign in | Accounts in your own directory are closed when someone leaves | Use Microsoft Entra ID, or LDAP over TLS. Keep one local administrator account for when the directory is unavailable |
+| Multi-factor authentication | It isn't required by default | Require it for local and LDAP users in Talos Director. For Entra ID, require it in Entra Conditional Access |
+| The role new users get | By default, it's **Viewer**, which can see VMs in every project | Set **Default role for new users** to **Baseline** before you connect a directory |
+| What traffic VMs can send each other | Traffic between VMs is allowed until you write policies. Filtering it is part of Talos Director Plus | Write and test your policies, then set the default action to **Deny** |
+| Where audit events go | Talos Director keeps most of them for 30 days, and they aren't signed | Forward them to your SIEM, and set the retention period to match your policy |
+
+The steps are in [Sign-in and access](/director/security/security#sign-in-and-access), [VM micro-segmentation](/director/security/security#vm-micro-segmentation), and [Audit logs](/director/security/audit-logs#retention).
+
+## What's encrypted
+
+Talos Director encrypts its own credentials, connections, and backups. VM disks and some of the traffic between hosts are yours to protect.
+
+### Stored data
+
+| **Data** | **Encrypted** | **What to plan** |
+| --- | --- | --- |
+| VM disks | No | Encrypt on the storage array or inside the guest. For local pools, encrypt inside the guest or use self-encrypting drives |
+| VM backups | Yes, by default. Each host encrypts the data before it uploads it | The keys are in the appliance's database, so [back up the appliance](/director/plan/plan-storage-and-backup) |
+| The appliance's own backup | Yes, with a key pair you create | Keep the private key away from the appliance and the backup bucket |
+| Passwords and keys saved in Talos Director | Yes | See [Keys and secrets](#keys-and-secrets) |
+| The appliance's disk | No | Encrypt it on the hypervisor or storage that holds it |
+| Templates and ISO images in the content library | Not by Talos Director | Don't put passwords or keys in templates and ISO images |
+
+### Network traffic
+
+| **Traffic** | **Encrypted** | **What to plan** |
+| --- | --- | --- |
+| Console and API | Yes, TLS 1.2 or later | |
+| Hosts' management connections to the appliance | Yes, with certificates on both sides | |
+| Live migration, including a VM's memory and copied disks | No | Give it a VLAN that only the hosts can reach |
+| NFS storage | No, unless the pool uses Kerberos privacy (`krb5p`) | Give it a VLAN that only the hosts and the storage server can reach |
+| The appliance's image, object store, and Grafana services | No | Limit who can reach them with a firewall. See [Network exposure](/director/security/security#network-exposure) |
+| VM backups to a bucket outside the appliance | Yes, if its endpoint uses `https://` | Use an `https://` endpoint |
+| LDAP sign-in | Only with `ldaps://`, or with **STARTTLS** turned on | Don't use plain `ldap://` |
+
+For the VLANs, see [Plan the Networks](/director/plan/plan-the-networks).
+
+## Keys and secrets
+
+This section applies to self-hosted deployments.
+
+Talos Director encrypts the passwords and keys that you save in it, such as directory, BMC, and backup credentials. The master key that protects them is a file on the appliance's disk, and that disk isn't encrypted. Anyone who can copy the disk can read them all, so:
+
+- **Encrypt the storage** that holds the appliance's VM, and its snapshots and backups.
+- **Limit who can manage the hypervisor** that runs the appliance. Treat them as Talos Director administrators.
+
+### Key managers
+
+You can also turn on a key manager. It can be the built-in key store (OpenBao), your own OpenBao or Vault server, a cloud key service from AWS, Azure, or Google Cloud, or a hardware security module.
+
+A key manager protects only some of the stored secrets, such as the credentials hosts use to connect. The master key still protects the rest, including directory, BMC, and backup credentials. So a key manager doesn't replace encrypting the appliance's storage.
+
+If you use one:
+
+- **Choose the provider before you turn it on.** Test it in a separate deployment first, especially a cloud key service or a hardware security module.
+- **For the built-in key store, choose five people to hold its recovery keys.** Recovery needs any three of the five, so keep track of who holds them. When a holder leaves, make a new set of five keys.
+- **Plan for it to be available.** Talos Director needs your key manager to read the secrets that it protects.
+
+### Files to protect
+
+| **What** | **Why it matters** |
+| --- | --- |
+| The files created at install, including `talosconfig` and `secrets.yaml` | They give full control of the appliance |
+| The private key for the appliance's backups | It opens every backup, and you can't restore the appliance without it |
+| The built-in key store's login files and unlock key, if you use it | You can't restore the key store without them |
+| Emergency access exports | They contain a cluster's secrets and can't be revoked. See [Plan for Failures](/director/plan/plan-for-failures#reaching-a-host-that-talos-director-cant) |
+| Kubeconfig files | They can give full control of a Kubernetes cluster |
+
+Keep them in your password or secrets manager, not on the appliance or in the backup bucket. Keep a copy that you can reach if you lose the site.
+
+## Access
+
+- **Give people roles inside a project** when they need only that project's VMs. The built-in **Viewer**, **Operator**, and **VM Admin** roles can see VMs in every project when you grant them for the whole deployment.
+- **Put every VM in a project.** VMs outside a project can be reached by every signed-in user, within what their role allows.
+- **Limit who is an administrator.** Administrators can create emergency access exports, which give direct control of hosts.
+- **Give each script its own API key**, with only the permissions that it needs. Keys that you create in the console last a year at most, so plan how you'll replace them.
+- **Treat Omni as a separate sign-in.** The appliance includes Omni for Kubernetes administration. It has one administrator account of its own, which doesn't use your directory or your multi-factor authentication settings. Limit who can reach its ports.
+
+### Separate tenants
+
+Projects separate what people can see and do. They don't separate hardware: VMs in different projects can share hosts, storage, and networks. If tenants must be isolated from each other, give each one its own cluster and storage. If they can't share a control plane either, give each one its own Talos Director deployment.
+
+## Host security
+
+Hosts run Talos Linux, which has no shell, SSH, or package manager. You manage them through Talos Director, and you don't need to harden the operating system yourself.
+
+- **BMCs.** Put them on a network that only the appliance and your administrators can reach. Talos Director refuses a BMC whose certificate it doesn't trust, and most BMCs come with a self-signed one. An administrator has to check and accept the certificate in each host's fencing settings. Until then, Talos Director can't power the host off after a failure.
+- **Host firewall.** It's on by default for new clusters, unless the management network uses DHCP. Check that it's on for every cluster. See [The hosts' own firewall](/director/reference/ports-and-firewall-rules#the-hosts-own-firewall).
+- **Secure Boot.** With it off, the server's firmware doesn't check what it boots, so control who has physical and BMC access. If you turn it on, the appliance creates the signing keys, and every host's firmware has to trust its certificate. Those keys are part of the appliance's backup. If you lose them, you have to set up Secure Boot on every host again.
+
+VMs can use UEFI Secure Boot and a virtual TPM whether or not their hosts use Secure Boot. See [Create a Virtual Machine](/director/compute/create-a-virtual-machine).
+
+## What leaves your network
+
+| **What** | **Sent to** | **How to turn it off** |
+| --- | --- | --- |
+| A status report every five minutes: host and cluster names, status, size, and versions, and by default some configuration details. It has no VM names, guest data, or credentials | Sidero Labs | Go to **Administration** > **Settings** > **Sidero Portal**. You can turn off the whole report, or only the configuration details |
+| Each host's name and internal IP addresses, encrypted, so that hosts in a cluster can find each other | The public discovery service at `discovery.talos.dev` | Go to **Administration** > **Settings** > **Platform** > **General**. Under **Operational**, turn off **Talos cluster member discovery**, then apply the configuration to your hosts again |
+| A daily support bundle, only if you turn it on. It has the configuration, errors, and the audit, activity, and alert logs. Passwords, keys, and tokens are removed, but names and IP addresses stay | Sidero Labs | It's off by default. The setting is **Send a daily support bundle**, on the same **Sidero Portal** page |
+| Requests for new releases, and the downloads | Sidero Labs | Install and upgrade the appliance offline |
+
+Nobody has to open a connection from the internet to the appliance. By default, the appliance tells you about new releases and waits for you to install them.
+
+For every address and port, see [Outbound internet access](/director/reference/ports-and-firewall-rules#outbound-internet-access). [Known Limitations](/director/reference/known-limitations#security-and-access) lists what the status report includes.
+
+## Check before you go live
+
+- Sign in with a directory account that has no group assigned, and check what it can see.
+- Check that local and LDAP users can't sign in without a second factor.
+- From a network that shouldn't reach the appliance, check that its ports are closed. Check the live migration and storage networks the same way.
+- Use the policy simulator to check the traffic your VMs need, and some that should be blocked.
+- Change a test VM, and check that the event reaches your SIEM.
+- Check that Talos Director can read the power state of every host through its BMC.
+- Open the appliance's backup with your stored copy of the private key.
+- Check that everything in [Files to protect](#files-to-protect) is stored, and that more than one person can get to it.
