@@ -1,0 +1,154 @@
+---
+title: "Run Talos Linux Without Kubernetes"
+sidebarTitle: "Run Without Kubernetes"
+description: "Configure a machine to run Talos Linux without Kubernetes and etcd, upgrade it, and add Kubernetes later."
+canonical: https://docs.siderolabs.com/talos/v1.15/configure-your-talos-cluster/system-configuration/run-without-kubernetes
+---
+
+import { VersionWarningBanner } from "/snippets/version-warning-banner.jsx"
+
+<VersionWarningBanner />
+
+Talos Linux can run without Kubernetes and etcd, for example on machines that only run [Talos Containers](../../talos-containers/how-talos-containers-work) or [Talos Hypervisor](../../../../hypervisor/overview/what-is-talos-hypervisor) virtual machines.
+There is no cluster to bootstrap, so a machine is ready to use once it boots with its configuration.
+
+This page is for machines you manage with `talosctl`.
+In Omni, you can only turn Kubernetes off when you create a cluster or add workers to it, and you can't turn it on again for them.
+
+## Generate the configuration
+
+The `--with-kubernetes=false` flag of `talosctl gen config` leaves Kubernetes and etcd out of the machine configuration.
+Before you start, boot the machine into maintenance mode, and find its IP address and the ID of the disk to install to, as described in [Getting Started](../../getting-started/getting-started).
+
+1. Export the values for the machine:
+
+   ```bash
+   export CLUSTER_NAME=<cluster-name>
+   export CONTROL_PLANE_IP=<machine-ip>
+   export DISK_NAME=<disk-id>
+   ```
+
+2. Generate a secrets bundle:
+
+   ```bash
+   talosctl gen secrets --output-file secrets.yaml
+   ```
+
+   The bundle includes Kubernetes and etcd secrets, which the machine doesn't use yet.
+   Keep the file somewhere safe, because you need it to [add Kubernetes later](#add-kubernetes-later).
+
+3. Generate the machine configuration from the bundle:
+
+   ```bash
+   talosctl gen config $CLUSTER_NAME --with-kubernetes=false --with-secrets secrets.yaml --install-disk /dev/$DISK_NAME
+   ```
+
+   The command takes no cluster endpoint, because the endpoint is the address of the Kubernetes API.
+   It writes `controlplane.yaml`, `worker.yaml`, and a `talosconfig` file for `talosctl`.
+
+4. Apply the control plane configuration to the machine:
+
+   ```bash
+   talosctl apply-config --insecure --nodes $CONTROL_PLANE_IP --file controlplane.yaml
+   ```
+
+   The first machine must be a control plane machine, even without Kubernetes, because workers get their Talos API certificates from it.
+
+5. Point `talosctl` at the machine:
+
+   ```bash
+   export TALOSCONFIG=$(pwd)/talosconfig
+   talosctl config endpoints $CONTROL_PLANE_IP
+   ```
+
+6. After the machine boots, list its services:
+
+   ```bash
+   talosctl --nodes $CONTROL_PLANE_IP services
+   ```
+
+   The list includes neither `kubelet` nor `etcd`.
+
+## Write the configuration by hand
+
+If you write the machine configuration yourself, set `cluster` to an empty object and leave out every `Kube*` and `Etcd*` document:
+
+```yaml
+cluster: {}
+```
+
+- The `cluster` key is required even when it is empty. Without it, the configuration fails validation with `cluster instructions are required`.
+- Leftover `Kube*` documents can still start the kubelet, and leftover `Etcd*` documents let etcd start once the machine is bootstrapped. The configuration passes validation with these documents in it, so nothing warns you about them.
+
+## Upgrade the machine
+
+Upgrade the machine with `talosctl upgrade`, as described in [Upgrading Talos Linux](../lifecycle-management/upgrading-talos).
+There is no Kubernetes node to drain, and `talosctl` skips that step when both `talosctl` and the machine are on v1.15 or later.
+If either one is older, pass `--drain=false`.
+
+## Add Kubernetes later
+
+To run Kubernetes on machines that started without it, generate a full configuration from the secrets bundle you saved, and apply it to each machine.
+These steps don't work with a bundle generated with `talosctl gen secrets --with-kubernetes=false`, or without a saved bundle, because the Kubernetes secrets are missing.
+
+<Warning>
+The new configuration replaces the machine's current one.
+Anything you leave out is removed, including `ContainerConfig` documents and the containers they run.
+</Warning>
+
+Run the commands from the directory that holds `secrets.yaml` and `talosconfig`.
+
+1. Export the values for the cluster, using the same cluster name and disk as before:
+
+   ```bash
+   export TALOSCONFIG=$(pwd)/talosconfig
+   export CLUSTER_NAME=<cluster-name>
+   export CONTROL_PLANE_IP=<control-plane-ip>
+   export DISK_NAME=<disk-id>
+   ```
+
+2. Generate the full configuration in a new directory:
+
+   ```bash
+   talosctl gen config $CLUSTER_NAME https://$CONTROL_PLANE_IP:6443 --with-secrets secrets.yaml --install-disk /dev/$DISK_NAME --output with-kubernetes
+   ```
+
+   Add every other flag you used the first time, such as `--install-image` and `--config-patch`.
+   Then add any documents you applied to the machine since, such as `ContainerConfig`.
+
+3. Preview the change on the control plane machine:
+
+   ```bash
+   talosctl --nodes $CONTROL_PLANE_IP apply-config --file with-kubernetes/controlplane.yaml --dry-run
+   ```
+
+   Lines that start with `-` are removed from the machine, so check that nothing you need is among them.
+   The output includes private keys and tokens, so don't share it.
+
+4. Apply the configuration:
+
+   ```bash
+   talosctl --nodes $CONTROL_PLANE_IP apply-config --file with-kubernetes/controlplane.yaml
+   ```
+
+5. Bootstrap etcd. Run this command once, on one control plane machine only:
+
+   ```bash
+   talosctl --nodes $CONTROL_PLANE_IP bootstrap
+   ```
+
+6. Apply the new configuration to any other machines, using the file that matches each machine's type. For example, for a worker:
+
+   ```bash
+   talosctl --nodes <worker-ip> apply-config --file with-kubernetes/worker.yaml
+   ```
+
+7. Download the `kubeconfig` file and check that the nodes are `Ready`:
+
+   ```bash
+   talosctl --nodes $CONTROL_PLANE_IP kubeconfig
+   kubectl get nodes
+   ```
+
+By default, Kubernetes doesn't schedule your workloads on control plane nodes.
+If the cluster has no workers, see [Enable workloads on your control plane nodes](../../deploy-and-manage-workloads/workloads-on-controlplane).
