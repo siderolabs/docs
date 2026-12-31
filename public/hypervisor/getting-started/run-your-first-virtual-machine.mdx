@@ -389,9 +389,9 @@ The output shows the Talos Linux boot log and the line `entering maintenance ser
 
 ## Step 7: Clean up
 
-Deleting the virtual machine's document from the machine configuration powers it off and removes it from libvirt. The copy of the ISO stays in the storage pool, because Talos never deletes disk files or image copies from a pool.
+Deleting the virtual machine's document from the machine configuration powers it off and removes it from libvirt. The copy of the ISO stays in the storage pool, because Talos never deletes disk files or image copies from a pool on its own.
 
-The following steps remove the virtual machine, and then the ISO and its name from the library.
+The following steps remove the virtual machine, the copy of the ISO in the storage pool, and then the ISO and its name from the library.
 
 1. Run the following command to create `vm-delete.yaml`, a patch that deletes the `talos-guest` document:
 
@@ -416,13 +416,27 @@ The following steps remove the virtual machine, and then the ISO and its name fr
    talosctl get virtualmachinedomainstatuses --nodes $HOST_IP
    ```
 
-4. List the library to find the ISO's checksum, shown in the `SHA256` column in the form `sha256:<checksum>`:
+4. List the storage pool to find the copy of the ISO. Its name starts with `talos-guest__install__`:
+
+   ```bash
+   talosctl hypervisor storage-pool list pool1 --nodes $HOST_IP
+   ```
+
+5. Delete the copy, replacing `<file-name>` with its name from the `NAME` column:
+
+   ```bash
+   talosctl hypervisor storage-pool delete pool1 <file-name> --nodes $HOST_IP
+   ```
+
+   If the command fails with an error that the file is `still in use`, Talos hasn't finished removing the virtual machine. Wait a moment, then run it again.
+
+6. List the library to find the ISO's checksum, shown in the `SHA256` column in the form `sha256:<checksum>`:
 
    ```bash
    talosctl hypervisor content-library list images --nodes $HOST_IP
    ```
 
-5. Delete the ISO and its name, replacing `<digest>` with the `SHA256` value for `metal-${ARCH}.iso`:
+7. Delete the ISO and its name, replacing `<digest>` with the `SHA256` value for `metal-${ARCH}.iso`:
 
    ```bash
    talosctl hypervisor content-library delete images <digest> --force --nodes $HOST_IP

@@ -5,7 +5,7 @@ description: Install Talos Linux with the libvirtd system extension and prepare 
 
 import { version } from '/snippets/custom-variables.mdx';
 
-A hypervisor host is a Talos Linux machine that runs virtual machines. To set one up, this page builds a Talos Linux image with the `libvirtd` system extension, installs it on a server with the configuration files that the extension's services need, and checks that the host is ready. The host runs Talos Linux without Kubernetes and etcd, as virtual machines are managed with `talosctl` only.
+A hypervisor host is a Talos Linux machine that runs virtual machines. To set one up, this page builds a Talos Linux image with the `libvirtd` system extension, installs it on a server with the configuration files that the extension's services need, and checks that the host is ready. The host runs Talos Linux without Kubernetes and etcd, because virtual machines don't need them.
 
 <Note>
 This page installs Talos Linux on a server from an ISO. To use a cloud instance or a virtual machine on another hypervisor as the host, install Talos Linux with that platform's guide, such as <a href={`../../talos/${version}/platform-specific-installations/cloud-platforms/aws`}>AWS</a>, <a href={`../../talos/${version}/platform-specific-installations/cloud-platforms/gcp`}>GCP</a>, or <a href={`../../talos/${version}/platform-specific-installations/virtualized-platforms/proxmox`}>Proxmox</a>, using a Talos Linux image that includes the `libvirtd` extension. Where the guide generates the machine configuration, pass `--with-kubernetes=false` instead of the cluster endpoint, and skip its bootstrap step. Add the files from [Step 3](#step-3-create-the-configuration-files-the-extension-needs) to the machine configuration with `talosctl patch machineconfig --nodes <host-ip> --patch hypervisor-users.yaml`, then continue from [Step 6](#step-6-check-that-the-hosts-are-ready).
@@ -105,7 +105,7 @@ The following steps boot the server into maintenance mode and prepare it for ins
 
 ## Step 3: Create the configuration files the extension needs
 
-{/* Still required in v1.15.0-beta.1. Remove this step if Talos or the libvirtd extension starts providing /etc/passwd and /etc/group itself. */}
+{/* Still required in v1.15.0. Remove this step if Talos or the libvirtd extension starts providing /etc/passwd and /etc/group itself. */}
 
 Two of the `libvirtd` extension's services, `ext-virtqemud` and `ext-virtstoraged`, start only after the host has `/etc/passwd` and `/etc/group` files. Talos Linux does not create these files, so they are added through the machine configuration with <a href={`../../talos/${version}/reference/configuration/runtime/etcfileconfig`}>`EtcFileConfig`</a> documents. 
 
