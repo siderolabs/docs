@@ -1,0 +1,328 @@
+---
+title: Host Pools
+description: Run a group of Talos machines in Omni without Kubernetes or etcd.
+---
+
+A host pool is a group of Talos machines that Omni manages without running Kubernetes or etcd on them.
+
+This page explains how to create a host pool, how to run some workers of a Kubernetes cluster without Kubernetes, and which Omni features host pools do not support.
+
+## Requirements
+
+To create a host pool, or workers without Kubernetes, you need:
+
+- Omni v1.15.0 or later.
+- A [Talos config contract](./manage-the-talos-config-contract) of 1.15 or newer. For a new cluster, this means Talos 1.15.0 or later.
+- [`omnictl`](../getting-started/install-and-configure-omnictl).
+- Machines [registered with Omni](../omni-cluster-setup/registering-machines/register-machines-with-omni) that are not part of a cluster.
+
+<Warning>
+You can disable Kubernetes only when you create a host pool, machine set, or machine set node. You cannot disable it on an existing cluster, machine set, or machine, or enable it again later.
+</Warning>
+
+## Create a host pool
+
+A host pool is made of the same resources as any other Omni cluster: a `Cluster` resource, a control plane machine set, and a worker machine set. For how Omni resources are structured, see [Manage Omni Resources with omnictl](../reference/manage-omni-resources-with-omnictl).
+
+<Note>
+The Omni UI cannot create a host pool, so you create these resources with `omnictl`, then add machines.
+</Note>
+
+### Step 1: Create the host pool resources
+
+To create the resources:
+
+1. Run the following command to create a file named `host-pool.yaml` that contains the three resources: a `Cluster`, a control plane `MachineSet`, and a worker `MachineSet`.
+
+   Replace `<cluster-name>` with a name for the host pool, and `<talos-version>` with a Talos version of 1.15.0 or later:
+
+   ```bash
+   cat <<EOF > host-pool.yaml
+   metadata:
+     namespace: default
+     type: Clusters.omni.sidero.dev
+     id: <cluster-name>
+   spec:
+     talosversion: <talos-version>
+     features:
+       kubernetes: 2
+   ---
+   metadata:
+     namespace: default
+     type: MachineSets.omni.sidero.dev
+     id: <cluster-name>-control-planes
+     labels:
+       omni.sidero.dev/cluster: <cluster-name>
+       omni.sidero.dev/role-controlplane: ""
+   spec:
+     updatestrategy: 1
+   ---
+   metadata:
+     namespace: default
+     type: MachineSets.omni.sidero.dev
+     id: <cluster-name>-workers
+     labels:
+       omni.sidero.dev/cluster: <cluster-name>
+       omni.sidero.dev/role-worker: ""
+   spec:
+     updatestrategy: 1
+   EOF
+   ```
+
+   In this file:
+
+   - `features.kubernetes: 2` disables Kubernetes and etcd, which makes the cluster a host pool. The field takes `1` to enable Kubernetes or `2` to disable it. Without the field, the cluster runs Kubernetes.
+   - The `Cluster` resource has no `kubernetesversion`. Omni rejects a host pool that sets one.
+   - `updatestrategy: 1` updates the machines one at a time, like the machine sets that Omni creates.
+
+2. Apply the file:
+
+   ```bash
+   omnictl apply -f host-pool.yaml
+   ```
+
+3. Verify that Omni created the cluster as a host pool:
+
+   ```bash
+   omnictl get clusterstatus <cluster-name> -o yaml
+   ```
+
+   The end of the output shows that the cluster runs neither Kubernetes nor etcd:
+
+   ```yaml
+   spec:
+       ...
+       kubernetesenabled: false
+       etcdenabled: false
+   ```
+
+   In the Omni UI, the cluster appears under **Clusters** with a **Host Pool** label.
+
+### Step 2: Add machines
+
+Once the host pool exists, add machines to it with `omnictl` or in the Omni UI:
+
+<Tabs>
+<Tab title="omnictl">
+
+Add each machine with a `MachineSetNode` resource that assigns it to one of the host pool's machine sets:
+
+1. List the machines that are available to add to a cluster, and note the IDs of the machines you want to add:
+
+   ```bash
+   omnictl get machinestatus -l omni.sidero.dev/available
+   ```
+
+2. Run the following command to create a file named `host-pool-machines.yaml` that adds one control plane machine and one worker.
+
+   Replace `<cluster-name>` with the name of the host pool, and `<control-plane-machine-id>` and `<worker-machine-id>` with the IDs of the machines. Add a document for each additional machine:
+
+   ```bash
+   cat <<EOF > host-pool-machines.yaml
+   metadata:
+     namespace: default
+     type: MachineSetNodes.omni.sidero.dev
+     id: <control-plane-machine-id>
+     labels:
+       omni.sidero.dev/cluster: <cluster-name>
+       omni.sidero.dev/machine-set: <cluster-name>-control-planes
+       omni.sidero.dev/role-controlplane: ""
+   spec: {}
+   ---
+   metadata:
+     namespace: default
+     type: MachineSetNodes.omni.sidero.dev
+     id: <worker-machine-id>
+     labels:
+       omni.sidero.dev/cluster: <cluster-name>
+       omni.sidero.dev/machine-set: <cluster-name>-workers
+       omni.sidero.dev/role-worker: ""
+   spec: {}
+   EOF
+   ```
+
+3. Apply the file:
+
+   ```bash
+   omnictl apply -f host-pool-machines.yaml
+   ```
+
+</Tab>
+<Tab title="Omni UI">
+
+Add machines the same way you [scale any cluster](./scale-your-cluster/scale-a-cluster-up-or-down):
+
+1. Open **Clusters** from the left navigation and select the host pool.
+2. On the **Overview** tab, click **Host Pool Scaling**.
+3. Under **Available Machines**, click **CP** or **W0** on the row of each machine you want to add, to add it as a control plane or a worker.
+4. Click **Update**.
+
+</Tab>
+</Tabs>
+
+A host pool needs at least one control plane machine. Until it has one, it stays **Not Ready**.
+
+<Note>
+Without etcd, there is no quorum to keep, so the number of control plane machines does not need to be odd.
+</Note>
+
+## Run workers without Kubernetes
+
+In a cluster that runs Kubernetes, you can disable Kubernetes on a whole worker machine set or on a single worker. These workers run Talos but not the kubelet, so they do not join the Kubernetes cluster as nodes, and Kubernetes upgrades skip them. Control plane machines always run Kubernetes.
+
+### Create a worker machine set without Kubernetes
+
+To disable Kubernetes on a group of workers, create a worker machine set with `kubernetes: 2` in its spec:
+
+1. Run the following command to create a file named `workers-without-kubernetes.yaml` that contains the worker `MachineSet`.
+
+   Replace `<cluster-name>` with the name of your cluster, and `<name>` with a name for the machine set:
+
+   ```bash
+   cat <<EOF > workers-without-kubernetes.yaml
+   metadata:
+     namespace: default
+     type: MachineSets.omni.sidero.dev
+     id: <cluster-name>-<name>
+     labels:
+       omni.sidero.dev/cluster: <cluster-name>
+       omni.sidero.dev/role-worker: ""
+   spec:
+     updatestrategy: 1
+     kubernetes: 2
+   EOF
+   ```
+
+   In this file, `kubernetes: 2` disables Kubernetes on every machine in the machine set. Without the field, the machine set follows the cluster.
+
+2. Apply the file:
+
+   ```bash
+   omnictl apply -f workers-without-kubernetes.yaml
+   ```
+
+3. Add machines to the machine set with `omnictl` or in the Omni UI. Every machine you add runs without Kubernetes:
+
+   <Tabs>
+   <Tab title="omnictl">
+
+   Add each machine with a `MachineSetNode` resource that assigns it to the new machine set:
+
+   1. List the machines that are available to add to a cluster, and note the IDs of the machines you want to add:
+
+      ```bash
+      omnictl get machinestatus -l omni.sidero.dev/available
+      ```
+
+   2. Run the following command to create a file named `workers-without-kubernetes-machines.yaml` that adds a machine to the machine set.
+
+      Replace `<machine-id>` with the ID of the machine, and `<cluster-name>` and `<name>` with the values you used for the machine set. Add a document for each additional machine:
+
+      ```bash
+      cat <<EOF > workers-without-kubernetes-machines.yaml
+      metadata:
+        namespace: default
+        type: MachineSetNodes.omni.sidero.dev
+        id: <machine-id>
+        labels:
+          omni.sidero.dev/cluster: <cluster-name>
+          omni.sidero.dev/machine-set: <cluster-name>-<name>
+          omni.sidero.dev/role-worker: ""
+      spec: {}
+      EOF
+      ```
+
+      The `MachineSetNode` needs no `kubernetes: 2`, because the machine inherits the setting from the machine set.
+
+   3. Apply the file:
+
+      ```bash
+      omnictl apply -f workers-without-kubernetes-machines.yaml
+      ```
+
+   </Tab>
+   <Tab title="Omni UI">
+
+   Add machines the same way you [scale any cluster](./scale-your-cluster/scale-a-cluster-up-or-down):
+
+   1. Open **Clusters** from the left navigation and select the cluster.
+   2. On the **Overview** tab, click **Cluster Scaling**.
+   3. Under **Available Machines**, click the new machine set's button, such as **W1**, on the row of each machine you want to add. The **Machine Sets** list at the top of the page shows which button belongs to which machine set.
+   4. Click **Update**.
+
+   </Tab>
+   </Tabs>
+
+4. Verify that a machine you added runs without Kubernetes:
+
+   ```bash
+   omnictl get clustermachinestatus <machine-id> -o yaml
+   ```
+
+   The output shows `kubernetesenabled: false`.
+
+### Add a worker without Kubernetes
+
+To disable Kubernetes on a single worker, add the machine to a worker machine set with a `MachineSetNode` resource that has `kubernetes: 2` in its spec.
+
+<Note>
+The Omni UI cannot disable Kubernetes on a single machine, so use `omnictl`.
+</Note>
+
+Add the machine with `omnictl`:
+
+1. List the machines that are available to add to a cluster, and note the ID of the machine you want to add:
+
+   ```bash
+   omnictl get machinestatus -l omni.sidero.dev/available
+   ```
+
+2. Run the following command to create a file named `worker-without-kubernetes.yaml` that contains the `MachineSetNode`.
+
+   Replace `<machine-id>` with the ID of the machine, `<cluster-name>` with the name of your cluster, and `<machine-set-id>` with the ID of the worker machine set, such as `<cluster-name>-workers`:
+
+   ```bash
+   cat <<EOF > worker-without-kubernetes.yaml
+   metadata:
+     namespace: default
+     type: MachineSetNodes.omni.sidero.dev
+     id: <machine-id>
+     labels:
+       omni.sidero.dev/cluster: <cluster-name>
+       omni.sidero.dev/machine-set: <machine-set-id>
+       omni.sidero.dev/role-worker: ""
+   spec:
+     kubernetes: 2
+   EOF
+   ```
+
+   In this file, `kubernetes: 2` disables Kubernetes on this machine.
+
+3. Apply the file:
+
+   ```bash
+   omnictl apply -f worker-without-kubernetes.yaml
+   ```
+
+4. Verify that the machine runs without Kubernetes:
+
+   ```bash
+   omnictl get clustermachinestatus <machine-id> -o yaml
+   ```
+
+   The output shows `kubernetesenabled: false`.
+
+## Limitations
+
+Omni needs Kubernetes and etcd for some of its features, so a host pool does not support:
+
+- Downloading a `kubeconfig`.
+- Kubernetes upgrades and [Kubernetes manifest sync](./sync-kubernetes-manifests).
+- [Workload proxy](./expose-a-workload-via-service-proxy).
+- [etcd backups](./etcd-backups).
+- [Kubernetes healthchecks](./gate-talos-upgrades-with-healthchecks) to gate Talos upgrades.
+- Kubernetes CA and etcd CA [rotation](./ca-rotation). You can still rotate the Talos API CA.
+- [Importing](./importing-talos-clusters) a Talos cluster that runs without Kubernetes.
+- [Exporting](./export-a-cluster-template-from-a-cluster-created-in-the-ui) the host pool to a cluster template.
+
+You also cannot export a cluster with Kubernetes to a cluster template while any of its machine sets or machines have Kubernetes disabled.
