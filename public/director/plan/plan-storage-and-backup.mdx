@@ -129,7 +129,7 @@ The backup leaves out the following:
 | --- | --- | --- |
 | A host, with VMs on a shared pool | The VMs stop | High Availability restarts them on other hosts, if it's on and there's enough capacity |
 | A host, with VMs on its local, ZFS, or single-host iSCSI pool | The VMs stop. Disks on the host's own drives are lost if the drives are. Replicated VMs can restart from their replicas on another host | Repair the host, or restore the VMs from backup as new VMs in another cluster |
-| A shared pool | Every VM on it stops working | Repair the storage. If the data is lost, restore the VMs from backup |
+| A shared pool | Every VM on it stops working. If an NFS pool stops answering, the hosts that use it can also restart, which stops all of their VMs | Repair the storage. If the data is lost, restore the VMs from backup |
 | The appliance | Running VMs keep running, but you can't change anything, and no new VM backups start | Install a new appliance with the same settings and IP address, then restore the backup into it. See [Recover the appliance](#recover-the-appliance) |
 | The object store | VMs aren't affected, but new backups fail | Repair or replace it, then run new backups |
 | The whole site | Everything there stops | See [Prepare a second site](#prepare-a-second-site) |
