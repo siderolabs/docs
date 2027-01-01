@@ -94,7 +94,7 @@ You can set a **Capacity threshold** on the target. When backups reach it, sched
 ## Plan VM backups
 
 - **How often.** A VM can lose everything written since its last completed backup. Agree on that limit for each group of VMs, then create a backup policy for each group.
-- **Databases.** Backups made from the console are crash-consistent: they capture the disks as if the power had been cut. For databases, also run the database's own backup inside the guest.
+- **Databases.** In this release, backups made from the console are crash-consistent: they capture the disks as if the power had been cut. That includes schedules and policies set to **App consistent (quiesce guest)**. For databases, also run the database's own backup inside the guest.
 - **VMs that are powered off.** They can't be backed up, and a scheduled backup of one fails.
 - **Disks that aren't backed up.** Disks on Fibre Channel and shared iSCSI pools are left out. If a VM has other disks too, its backup completes without these, and the console doesn't tell you. Protect them with a backup agent inside the guest, or with your array's tools.
 - **Deleted VMs.** Talos Director can't restore a backup after its source VM is deleted. Keep a VM for as long as you might need its backups.
@@ -110,8 +110,8 @@ The backup doesn't run until you set it up. Once you do, it runs every 24 hours 
 - **A bucket outside the appliance**, with an access key that can write to it. Copies of OpenBao, the appliance's key store, go to the same bucket. Set up both when you install.
 - **An age key pair.** The appliance gets only the public key and encrypts its backups with it. Nobody can open them without the private key, so store that key somewhere that survives the loss of the appliance and the site.
 - **A safe place for the files created at install**, which give full access to the appliance. Keep an encrypted copy off the appliance.
-- **A reserved IP address.** Hosts connect to the appliance by address unless you set them up to use its DNS name, so plan to restore the backup at the same address.
-- **A record of the install settings.** You restore the backup into a newly installed appliance, and the restore is refused if its host name, cluster name, guest network, key provider, or OpenBao unlock mode is different.
+- **A reserved IP address.** You can restore the backup only on an appliance with the same IP address. In this release, a restore at any other address is refused, even if your hosts connect to the appliance by its DNS name.
+- **A record of the install settings.** You restore the backup into a newly installed appliance, and the restore is refused if its host name, cluster name, guest network, key provider, or OpenBao unlock mode is different. If you set `hostEndpoint: fqdn` on the old appliance, set it on the new one too.
 - **The OpenBao pieces**, if you chose to unlock OpenBao with pieces held by several people. They aren't in the backup.
 
 The backup leaves out the following:
@@ -149,10 +149,10 @@ The restored appliance has only what was there when its backup was made. Hosts, 
 A copy of the VM backups isn't enough to recover at another site. Only the Talos Director installation that made a backup can restore it, so you need to recover the appliance there too. Prepare the following:
 
 1. **A cluster of hosts at the second site**, managed by the same Talos Director as the first and with enough capacity for the VMs you need to recover. Add it before you need it, so that it's in the appliance's backup.
-2. **A place for the VMs' disks.** Give the second cluster a storage pool at the same path as the first one's, or create a cluster mapping that translates the pools and VLANs. Without either, the restore fails.
+2. **A place for the VMs' disks.** Give the second cluster a storage pool at the same path as the first one's, or create a cluster mapping that translates the pools and VLANs. Without either, the restore fails. If you don't use a mapping, select the **Hold** power-on policy for the restore, because the VM may have no network in the second cluster. Assign its networks there, then power it on.
 3. **An object store that survives the loss of the first site**, with both the VM backups and the appliance's backup. Keep it at the second site, or replicate it there.
 4. **A hypervisor for the appliance** at the second site.
-5. **The appliance's IP address.** The second site's network must be able to use the same address once the first site is down, and the hosts there must be able to reach it.
+5. **The appliance's IP address.** The second site's network must be able to use the same address once the first site is down, and the hosts there must be able to reach it. Pointing the appliance's DNS name at a new address isn't enough, because the restore is refused there. If your sites can't share an address, contact Sidero Labs before you rely on this plan.
 6. **The age private key, the install settings, and the files created at install**, stored where you can get them without the first site.
 
 To recover, [recover the appliance](#recover-the-appliance) first, then restore the VMs as new VMs in the second site's cluster.
